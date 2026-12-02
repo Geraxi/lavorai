@@ -725,7 +725,7 @@ async function processUser(
         // più online"): non sprecare crediti AI né quota giornaliera.
         jobFreshnessWhere(),
         {
-          OR: roleTitleTokenGroups(roles).map((toks) => ({
+          OR: roleTitleTokenGroups(roles, undefined, user).map((toks) => ({
             AND: toks.map(titleTokenWhere),
           })),
         },
