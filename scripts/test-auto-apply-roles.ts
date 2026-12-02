@@ -44,8 +44,9 @@ function satisfiesTitleClause(title: string, query: TitleClause): boolean {
     || (clause.endsWith !== undefined && value.endsWith(clause.endsWith.toLowerCase()))
     || (clause.contains !== undefined && value.includes(clause.contains.toLowerCase()));
 }
-const passesTitlePrefilter = (title: string, role: string) =>
-  roleTitleTokenGroups([role]).some((group) =>
+const paid = { tier: "pro", subscriptionStatus: "active" };
+const passesTitlePrefilter = (title: string, role: string, account = paid, currentPeriodEnd?: Date) =>
+  roleTitleTokenGroups([role], undefined, { ...account, currentPeriodEnd }, new Date("2026-12-02T00:00:00Z")).some((group) =>
     group.every((token) => satisfiesTitleClause(title, titleTokenWhere(token))));
 
 for (const [role, title] of [
@@ -62,4 +63,17 @@ for (const [role, title] of [
 assert.equal(titleMatchesRole("Software Engineer", "AI Engineer"), false, "a role-defining acronym still matters");
 assert.equal(titleMatchesRole("Software Engineer Intern", "Senior Software Engineer"), false, "internship guard does not change");
 assert.equal(passesTitlePrefilter("Marketing", "Marketing Intern"), false, "explicit internship search remains constrained");
-console.log("PASS title query retains supported role matches while leaving final eligibility unchanged");
+for (const account of [
+  { tier: "pro", subscriptionStatus: "trialing" },
+  { tier: "pro", subscriptionStatus: "past_due" },
+  { tier: "pro", subscriptionStatus: "canceled" },
+  { tier: "pro", subscriptionStatus: "paused" },
+  { tier: "pro_plus", subscriptionStatus: "" },
+  { tier: "free", subscriptionStatus: "active" },
+]) {
+  assert.equal(passesTitlePrefilter("Product Designer", "Senior Product Designer", account), false);
+}
+assert.equal(passesTitlePrefilter("Product Designer", "Senior Product Designer", paid, new Date("2026-12-01T00:00:00Z")), false);
+assert.equal(passesTitlePrefilter("Product Designer", "Senior Product Designer", { tier: "pro_plus", subscriptionStatus: "active" }), true);
+assert.deepEqual(roleTitleTokenGroups(["Senior Product Designer"]), [["Senior", "Product", "Designer"]]);
+console.log("PASS paid-only title retrieval keeps internship, trial and free safeguards unchanged");
