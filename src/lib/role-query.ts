@@ -41,11 +41,27 @@ function wholeWord(tok: string) {
   ] };
 }
 
-export function roleTitleTokenGroups(roles: string[], max = MAX_ROLE_GROUPS): string[][] {
+type RolePrefilterAccount = {
+  tier?: string | null;
+  subscriptionStatus?: string | null;
+  currentPeriodEnd?: Date | null;
+};
+
+export function roleTitleTokenGroups(
+  roles: string[],
+  max = MAX_ROLE_GROUPS,
+  account?: RolePrefilterAccount,
+  now = new Date(),
+): string[][] {
+  // Start with Stripe-active paid plans only. Trial, free, admin-granted
+  // and expired plans keep the same prefilter as production.
+  const normalize = account?.subscriptionStatus === "active"
+    && (account.tier === "pro" || account.tier === "pro_plus")
+    && (account.currentPeriodEnd == null || account.currentPeriodEnd > now);
   const groups: string[][] = [];
   const seen = new Set<string>();
   for (const role of roles) {
-    const normalized = significantTokens(role);
+    const normalized = normalize ? significantTokens(role) : [];
     // The database prefilter must not reject cases the final title gate knows
     // how to evaluate, e.g. "Senior Product Designer" or "Engineer (AI)".
     // Keep the older explicit internship filter so this cannot widen a role
