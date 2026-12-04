@@ -40,9 +40,8 @@ import {
 } from "@/lib/dashboard-metrics-shared";
 import { DashboardCvFit } from "@/components/dashboard-cv-fit";
 import { DashboardCvPaper } from "@/components/dashboard-cv-paper";
-import { Sparkline } from "@/components/ui-premium/sparkline";
 import { TrendChart, TrendLegend } from "@/components/ui-premium/trend-chart";
-import { KpiCard } from "@/components/ui-premium/kpi-card";
+import { DashboardPeakKpi, type DashboardKpiAccent } from "@/components/dashboard-peak-kpi";
 import { Pill } from "@/components/ui-premium/pill";
 import { Avatar } from "@/components/ui-premium/avatar";
 import { EmptyState as Empty } from "@/components/ui-premium/empty-state";
@@ -167,12 +166,12 @@ export default async function DashboardPage() {
         : { href: "/discover", title: tr("Scegli il prossimo ruolo", "Choose your next role"), detail: tr("Esplora le offerte aperte.", "Explore open roles.") };
   const next = items[0] ?? fallbackNext;
 
-  const kpis: { key: string; label: string; value: number; hint: string; href: string; icon: LucideIcon; daily: number[] | null; noHistory?: string }[] = [
-    { key: "confirmed", label: tr("Invii confermati", "Confirmed sends"), value: confirmed, hint: tr("con prova di consegna", "with delivery evidence"), href: "/applications?filter=sent", icon: Send, daily: series?.daily.confirmed ?? null },
-    { key: "sent_unverified", label: tr("Invii registrati, senza conferma", "Recorded sends, unconfirmed"), value: sentUnverified, hint: tr("inviate, senza ricevuta verificabile", "sent, without a verifiable receipt"), href: "/applications?filter=sent_unverified", icon: CircleAlert, daily: null },
-    { key: "replies", label: tr("Risposte recruiter", "Recruiter replies"), value: replies, hint: tr("candidature con risposta", "applications with a reply"), href: "/inbox", icon: MessageSquare, daily: series?.daily.replies ?? null },
-    { key: "interviews", label: tr("Colloqui", "Interviews"), value: interviews, hint: tr("inviti ricevuti", "invites received"), href: "/interview", icon: CalendarCheck, daily: series?.daily.interviews ?? null },
-    { key: "offers", label: tr("Offerte", "Offers"), value: offers, hint: tr("segnate da te", "marked by you"), href: "/applications?filter=offerta", icon: Trophy, daily: null, noHistory: tr("storico non disponibile", "no history available") },
+  const kpis: { key: string; label: string; value: number; hint: string; href: string; icon: LucideIcon; daily: number[] | null; accent: DashboardKpiAccent }[] = [
+    { key: "confirmed", label: tr("Invii confermati", "Confirmed sends"), value: confirmed, hint: tr("con prova di consegna", "with delivery evidence"), href: "/applications?filter=sent", icon: Send, accent: "mint", daily: series?.daily.confirmed ?? null },
+    { key: "sent_unverified", label: tr("Invii registrati, senza conferma", "Recorded sends, unconfirmed"), value: sentUnverified, hint: tr("inviate, senza ricevuta verificabile", "sent, without a verifiable receipt"), href: "/applications?filter=sent_unverified", icon: CircleAlert, accent: "amber", daily: null },
+    { key: "replies", label: tr("Risposte recruiter", "Recruiter replies"), value: replies, hint: tr("candidature con risposta", "applications with a reply"), href: "/inbox", icon: MessageSquare, accent: "blue", daily: series?.daily.replies ?? null },
+    { key: "interviews", label: tr("Colloqui", "Interviews"), value: interviews, hint: tr("inviti ricevuti", "invites received"), href: "/interview", icon: CalendarCheck, accent: "cyan", daily: series?.daily.interviews ?? null },
+    { key: "offers", label: tr("Offerte", "Offers"), value: offers, hint: tr("segnate da te", "marked by you"), href: "/applications?filter=offerta", icon: Trophy, accent: "violet", daily: null },
   ];
 
   return (
@@ -185,26 +184,8 @@ export default async function DashboardPage() {
 
       <div className="dash">
         <section className="dash-kpis" aria-label={tr("Indicatori principali", "Key metrics")}>
-          {kpis.map(({ key, label, value, hint, href, icon, daily, noHistory }) => (
-            <KpiCard
-              key={key}
-              id={key}
-              label={label}
-              value={value}
-              hint={hint}
-              href={href}
-              icon={icon}
-              locale={locale}
-              visual={
-                <Sparkline
-                  id={key}
-                  daily={daily}
-                  tone={key === "confirmed" ? "green" : "neutral"}
-                  emptyLabel={noHistory ?? tr("storico insufficiente", "not enough history")}
-                  ariaLabel={tr(`${label}: andamento cumulativo negli ultimi 30 giorni`, `${label}: cumulative trend over the last 30 days`)}
-                />
-              }
-            />
+          {kpis.map(({ key, ...metric }) => (
+            <DashboardPeakKpi key={key} id={key} {...metric} locale={locale} />
           ))}
         </section>
 

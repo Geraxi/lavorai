@@ -162,14 +162,18 @@ async function main() {
     "auto-apply-readiness": ["AutoApplyReadinessCard"],
   };
   for (const [path, names] of Object.entries(components)) dependencies[`@/components/${path}`] = Object.fromEntries(names.map((name) => [name, name]));
-  // The real KPI card renders the number the test reads.
-  dependencies["@/components/ui-premium/kpi-card"] = load("src/components/ui-premium/kpi-card.tsx", {
-    "react/jsx-runtime": dependencies["react/jsx-runtime"], "next/link": { default: "Link" },
+  // Render the actual dashboard KPI card so presentation cannot silently change totals or destinations.
+  const peakKpi = load("src/components/dashboard-peak-kpi.tsx", {
+    "react/jsx-runtime": dependencies["react/jsx-runtime"],
+    "next/link": dependencies["next/link"],
+    "@/components/ui-premium/chart-path": load("src/components/ui-premium/chart-path.ts", {}),
   });
+  dependencies["@/components/dashboard-peak-kpi"] = peakKpi;
   const dashboard = load("src/app/(app)/dashboard/page.tsx", dependencies);
   const rendered = await dashboard.default();
   assert.equal(pages, 2, "Dashboard evidence query paginates instead of silently truncating totals");
   const kpis: Record<string, unknown> = {};
+  const kpiLinks: Record<string, unknown> = {};
   const stageCounts: Record<string, number> = {};
   const sections: string[] = [];
   let hasDisclosure = false;
@@ -182,9 +186,10 @@ async function main() {
       const find = (n: any): any => {
         if (!n || typeof n !== "object") return null;
         if (Array.isArray(n)) { for (const c of n) { const hit = find(c); if (hit) return hit; } return null; }
-        return n.props?.className === "pm-kpi-value" ? n : find(n.props?.children);
+        return n.props?.className === "dash-peak-value" ? n : find(n.props?.children);
       };
       kpis[kpi] = find(node.props.children).props.children;
+      kpiLinks[kpi] = node.props.href;
     }
     if (node.type === "section" && node.props?.["aria-labelledby"]) sections.push(node.props["aria-labelledby"]);
     if (node.type === "details" || node.props?.hidden) hasDisclosure = true;
@@ -195,6 +200,18 @@ async function main() {
   assert.deepEqual(Object.keys(kpis), ["confirmed", "sent_unverified", "replies", "interviews", "offers"]);
   assert.deepEqual(sections, ["dash-next-title", "dash-progress-title", "dash-trend-title", "dash-activity-title", "dash-discover-title", "dash-cv-title", "dash-profile-title", "dash-interviews-title"]);
   assert.equal(hasDisclosure, false, "Dashboard panels are visible directly, with no dropdown");
+  assert.deepEqual(kpiLinks, {
+    confirmed: "/applications?filter=sent", sent_unverified: "/applications?filter=sent_unverified",
+    replies: "/inbox", interviews: "/interview", offers: "/applications?filter=offerta",
+  });
+  const metric = { id: "fixture", label: "Invii", value: 42, hint: "Confermati", href: "/applications", icon: "Send", accent: "mint", locale: "it" };
+  assert.match(JSON.stringify(peakKpi.DashboardPeakKpi({ ...metric, daily: [0, 3, 0] })), /eventi per giorno/);
+  const emptyPeak = JSON.stringify(peakKpi.DashboardPeakKpi({ ...metric, daily: null }));
+  assert.match(emptyPeak, /Storico non disponibile/);
+  assert.doesNotMatch(emptyPeak, /dash-peak-stroke/);
+  const zeroPeak = JSON.stringify(peakKpi.DashboardPeakKpi({ ...metric, daily: [0, 0, 0] }));
+  assert.match(zeroPeak, /Nessun evento nel periodo/);
+  assert.doesNotMatch(zeroPeak, /dash-peak-stroke/);
   assert.equal(kpis.confirmed, "1", "Only verified portal receipt / confirmedAt count; Resend delivered is not confirmed");
   assert.equal(kpis.replies, "1", "Recruiter replies come from human, non-security-code source rows");
   assert.equal(kpis.interviews, "1", "Interviews count recruiter/user evidence only");
