@@ -11,7 +11,6 @@ import {
   Clock,
   Compass,
   FileText,
-  MapPin,
   MessageSquare,
   Send,
   TrendingUp,
@@ -39,6 +38,8 @@ import {
   getMatchingOpportunityCount,
   getDashboardTimeSeries,
 } from "@/lib/dashboard-metrics-shared";
+import { DashboardCvFit } from "@/components/dashboard-cv-fit";
+import { DashboardCvPaper } from "@/components/dashboard-cv-paper";
 import { Sparkline } from "@/components/ui-premium/sparkline";
 import { TrendChart, TrendLegend } from "@/components/ui-premium/trend-chart";
 import { KpiCard } from "@/components/ui-premium/kpi-card";
@@ -350,31 +351,13 @@ export default async function DashboardPage() {
               </header>
               {hasCv ? (
                 <div className="pm-pad">
-                  <Link href="/cv" className="dash-cv-sheet" aria-label={tr("Apri e modifica il tuo CV", "Open and edit your CV")}>
-                    {cvName && <div className="dash-cv-name">{cvName}</div>}
-                    {(cvProfile?.title || cvProfile?.city) && (
-                      <div className="dash-cv-role">
-                        {cvProfile?.title}
-                        {cvProfile?.title && cvProfile?.city ? " · " : ""}
-                        {cvProfile?.city && <><MapPin size={11} strokeWidth={1.75} aria-hidden /> {cvProfile.city}</>}
-                      </div>
-                    )}
-                    {cvProfile?.summary && <p className="dash-cv-summary">{cvProfile.summary}</p>}
-                    {cvProfile && cvProfile.experiences.length > 0 && (
-                      <ul className="dash-cv-exp">
-                        {cvProfile.experiences.slice(0, 3).map((exp, i) => (
-                          <li key={i}>
-                            <strong>{exp.role || tr("Ruolo", "Role")}</strong>
-                            <span>{[exp.company, [exp.startDate, exp.endDate].filter(Boolean).join(" – ")].filter(Boolean).join(" · ")}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {cvProfile && cvProfile.skills.length > 0 && (
-                      <div className="dash-cv-skills">{cvProfile.skills.slice(0, 6).map((s) => <span key={s.name}>{s.name}</span>)}</div>
-                    )}
-                    <span className="dash-cv-overlay" aria-hidden>{tr("Modifica", "Edit")}</span>
-                  </Link>
+                  {cvProfile ? (
+                    <Link href="/cv" className="dash-cv-sheet" aria-label={tr("Apri e modifica il tuo CV", "Open and edit your CV")}>
+                      <DashboardCvFit><DashboardCvPaper profile={cvProfile} name={cvName} lang={lang} /></DashboardCvFit>
+                    </Link>
+                  ) : (
+                    <p className="pm-muted">{tr("Il file è caricato. Completa il profilo CV per vedere l’anteprima.", "Your file is uploaded. Complete your CV profile to see the preview.")}</p>
+                  )}
                   {latestCv && (
                     <p className="pm-muted dash-cv-file">
                       {latestCv.originalFilename} · {tr("caricato il", "uploaded")}{" "}

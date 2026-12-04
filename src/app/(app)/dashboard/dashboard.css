@@ -41,7 +41,7 @@
 
 .dash-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.14fr);
   gap: 12px;
   align-items: start;
 }
@@ -116,69 +116,39 @@
 }
 .dash-stage-hint { grid-column: 1 / -1; margin-inline-start: 12px; font-size: 11px; color: var(--pm-muted); line-height: 1.25; }
 
-.dash-cv-sheet {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  width: 100%;
-  padding: 8px 10px;
+.dash-cv-sheet { display: block; color: inherit; text-decoration: none; }
+.dash-cv-fit { position: relative; }
+.dash-cv-fit-paper { width: 100%; transform-origin: top center; }
+.dash-cv-fit[data-fitted] > .dash-cv-fit-paper { position: absolute; inset-block-start: 0; inset-inline-start: 50%; }
+
+.dash-cv-fit-limit {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.dash-cv-paper {
+  display: grid;
+  gap: 5px;
+  padding: 11px 12px;
   border-radius: 6px;
   background: #fbfbfa;
-  color: #1b1d20;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 10px 30px rgba(0, 0, 0, 0.35);
-  overflow: hidden;
-  text-decoration: none;
-  transition: transform 0.2s var(--pm-ease);
+  color: #24292c;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18);
+  font-size: 11px;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
 }
-
-[data-theme="light"] .dash-cv-sheet { box-shadow: 0 0 0 1px rgba(15, 16, 18, 0.1), 0 8px 24px rgba(15, 16, 18, 0.08); }
-
-.dash-cv-name { font-size: 14px; font-weight: 700; letter-spacing: -0.02em; }
-
-.dash-cv-role { display: flex; align-items: center; gap: 3px; font-size: 9.5px; color: #4b5059; }
-
-.dash-cv-summary {
-  margin: 4px 0 2px;
-  font-size: 10px;
-  line-height: 1.45;
-  color: #3c4047;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  border-top: 1px solid #e3e4e6;
-  padding-top: 7px;
-}
-
-.dash-cv-exp { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
-
-.dash-cv-exp li { display: flex; gap: 2px 6px; flex-wrap: wrap; align-items: baseline; }
-
-.dash-cv-exp strong { font-size: 10px; font-weight: 600; }
-
-.dash-cv-exp span { font-size: 9px; color: #6b7079; }
-
-.dash-cv-skills { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
-
-.dash-cv-skills span { font-size: 7.5px; padding: 1px 5px; border-radius: 3px; background: #eef0f1; color: #3c4047; }
-
-.dash-cv-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(8, 9, 10, 0.55);
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 500;
-  opacity: 0;
-  transition: opacity 0.2s var(--pm-ease);
-}
-
-.dash-cv-sheet:hover .dash-cv-overlay,
-.dash-cv-sheet:focus-visible .dash-cv-overlay { opacity: 1; }
+.dash-cv-paper p { margin: 0; white-space: pre-wrap; }
+.dash-cv-name { font-size: 15px; font-weight: 700; line-height: 1.2; }
+.dash-cv-role { font-weight: 600; }
+.dash-cv-meta { color: #575e65; }
+.dash-cv-paper .dash-cv-summary { border-top: 1px solid #e0e4e6; padding-top: 5px; }
+.dash-cv-paper h3 { margin: 0 0 3px; font-size: 11px; font-weight: 700; }
+.dash-cv-entries { display: grid; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.dash-cv-bullets { margin: 2px 0 0; padding-inline-start: 14px; }
 
 .dash-cv-file { margin: 6px 0 0; overflow-wrap: anywhere; font-size: 11px; }
 
@@ -236,7 +206,7 @@
 
 .pm-card:has(> .pm-pad > .dash-cv-sheet:hover) { border-color: var(--pm-line-strong); }
 
-.dash-cv-sheet:hover { transform: translateY(-1px); }
+.dash-cv-sheet:hover .dash-cv-paper { box-shadow: 0 0 0 1px var(--pm-green); }
 
 .dash a:focus-visible {
   outline: 2px solid var(--pm-green);
@@ -272,6 +242,7 @@
 @media (min-width: 1024px) {
   .dash-kpis .pm-kpi { min-height: 96px; gap: 7px; padding: 9px 12px; }
   .dash-kpis .pm-kpi-value { font-size: 28px; }
+  .dash-cv-fit-limit { block-size: clamp(155px, calc(100dvh - 425px), 445px); }
   .dash-progress .dash-stages {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 6px;
@@ -308,6 +279,13 @@
   .dash-kpis .pm-chip-icon { width: 22px; height: 22px; }
   .dash-kpis .pm-spark { height: 18px; }
   .dash-kpis .pm-spark-empty { font-size: 10px; }
+}
+
+/* Let the chart and the actual document use extra height rather than blank filler. */
+@media (min-width: 1024px) and (min-height: 760px) {
+  .dash-grid .pm-trend-plot { height: clamp(85px, calc(100dvh - 665px), 210px); }
+  .dash-grid .pm-tl-row, .dash-grid .pm-row { padding-block: clamp(3px, calc((100dvh - 760px) / 55), 8px); }
+  .dash-stage { padding-block: clamp(2px, calc((100dvh - 760px) / 70), 7px); }
 }
 
 @media (max-width: 1023px) {
