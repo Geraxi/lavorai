@@ -56,8 +56,8 @@ export const dynamic = "force-dynamic";
  * Dashboard (redesign 2026-10).
  *
  * Answers "what's happening, what needs me, what's next" with evidence-backed
- * counts only: five KPIs and a compact overview, with the full dashboard
- * detail available on demand.
+ * counts only: five KPIs and a multi-column layout with every section
+ * visible directly on the dashboard.
  * No greeting, no globe, no fabricated numbers, no admin UI.
  */
 
@@ -131,16 +131,12 @@ export default async function DashboardPage() {
   const confirmed = stageCounts.sent;
   const sentUnverified = stageCounts.sent_unverified;
   const stages = STAGE_ORDER.map((stage) => ({ stage, count: stageCounts[stage] })).filter((s) => s.count > 0);
+  const classifiedTotal = stages.reduce((total, stage) => total + stage.count, 0);
   const trendHasData = !!series && series.weeks.some((w) => w.sent > 0 || w.replies > 0);
-
-  const weeklyTotals = series?.weeks.reduce((totals, week) => ({
-    sent: totals.sent + week.sent,
-    replies: totals.replies + week.replies,
-  }), { sent: 0, replies: 0 });
 
   const trendSeriesMeta = [
     { key: "sent" as const, label: tr("Invii confermati", "Confirmed sends"), tone: "green" as const },
-    { key: "replies" as const, label: tr("Risposte recruiter", "Recruiter replies"), tone: "neutral" as const },
+    { key: "replies" as const, label: tr("Risposte", "Replies"), tone: "neutral" as const },
   ];
 
   const activity = recentActivity.map((app) => ({ ...app, stage: applicationStage(app) }));
@@ -211,43 +207,8 @@ export default async function DashboardPage() {
           ))}
         </section>
 
-        <section className="dash-overview" aria-label={tr("Panoramica", "Overview")}>
-          <OverviewCard icon={ArrowRight} title={tr("Il prossimo passo", "Your next step")} href={attention === null ? "/dashboard" : next.href}
-            value={attention === null ? tr("Attività non disponibili", "Activity unavailable") : next.title}
-            hint={attention === null ? tr("Ricarica la pagina per riprovare.", "Reload the page to try again.") : next.detail} />
-          <OverviewCard icon={CircleAlert} title={tr("Richiede attenzione", "Needs attention")} href="/inbox"
-            value={attention === null ? tr("Non disponibile", "Unavailable") : items.length ? `${items.length}${attention.limited ? "+" : ""}` : tr("Niente in sospeso", "Nothing pending")}
-            hint={rest[0]?.title ?? (items.length ? items[0].title : tr("Messaggi e azioni da completare", "Messages and actions to complete"))} />
-          <OverviewCard icon={Briefcase} title={tr("Avanzamento candidature", "Application progress")} href="/applications"
-            value={totalApplications.toLocaleString(en ? "en-GB" : "it-IT")}
-            hint={tr(`${confirmed} invii confermati · ${sentUnverified} senza conferma`, `${confirmed} confirmed · ${sentUnverified} unconfirmed`)} />
-          <OverviewCard icon={TrendingUp} title={tr("Andamento settimanale", "Weekly trend")} href="/analytics"
-            value={trendHasData ? tr("Ultime 8 settimane", "Last 8 weeks") : series === null ? tr("Non disponibile", "Unavailable") : tr("Nessuno storico", "No history yet")}
-            hint={trendHasData && weeklyTotals ? tr(
-              `${weeklyTotals.sent} invii confermati · ${weeklyTotals.replies} risposte`,
-              `${weeklyTotals.sent} confirmed · ${weeklyTotals.replies} replies`,
-            ) : tr("Apri l’analisi delle candidature", "Open application analytics")} />
-          <OverviewCard icon={Clock} title={tr("Attività recente", "Recent activity")} href={activity[0] ? `/applications/${activity[0].id}` : "/applications"}
-            value={activity[0]?.job.company || activity[0]?.job.title || tr("Nessuna attività", "No recent activity")}
-            hint={activity[0] ? [activity[0].job.title, activity[0].stage ? STAGE_LABEL[activity[0].stage][lang] : ""].filter(Boolean).join(" · ") : tr("Vedi le candidature", "View applications")} />
-          <OverviewCard icon={CalendarCheck} title={tr("Colloqui", "Interviews")} href="/interview"
-            value={recentInterviews[0]?.job.company || recentInterviews[0]?.job.title || tr("Nessun invito recente", "No recent invites")}
-            hint={recentInterviews[0]?.job.title ?? tr("Vedi gli inviti ricevuti", "View your invitations")} />
-          <OverviewCard icon={FileText} title={tr("Il tuo CV", "Your CV")} href="/cv"
-            value={hasCv ? (cvProfile?.title || tr("CV disponibile", "CV available")) : tr("Carica il tuo CV", "Upload your CV")}
-            hint={latestCv?.originalFilename ?? tr("Apri il profilo CV", "Open your CV profile")} />
-          <OverviewCard icon={UserRound} title={tr("Il tuo profilo", "Your profile")} href="/preferences"
-            value={`${profileDone}/${profileChecklist.length} ${tr("completati", "complete")}`}
-            hint={profileChecklist.find((item) => !item.done)?.label ?? tr("Tutti i passaggi completati", "All steps complete")} />
-          <OverviewCard icon={Compass} title={tr("Scopri", "Discover")} href="/discover"
-            value={opportunities.toLocaleString(en ? "en-GB" : "it-IT")}
-            hint={tr("Offerte compatibili, ultimi 14 giorni", "Matching roles, last 14 days")} />
-        </section>
-
-        <details className="dash-details">
-          <summary><span>{tr("Vista dettagliata", "Detailed view")}</span><ChevronRight size={15} strokeWidth={1.75} aria-hidden /></summary>
         <div className="dash-grid">
-          <div className="dash-main">
+          <div className="dash-column dash-actions">
             {/* Next step (featured) */}
             <section className="pm-card pm-card-featured dash-next" aria-labelledby="dash-next-title">
               <div className="dash-next-body">
@@ -260,6 +221,33 @@ export default async function DashboardPage() {
                   {attention === null ? tr("Riprova", "Retry") : tr("Apri", "Open")} <ArrowRight size={14} strokeWidth={2} aria-hidden />
                 </Link>
               </div>
+            </section>
+
+            {/* Progress */}
+            <section aria-labelledby="dash-progress-title" className="pm-card dash-progress">
+              <header className="pm-card-head">
+                <h2 id="dash-progress-title"><Briefcase size={15} strokeWidth={1.75} aria-hidden /> {tr("Avanzamento candidature", "Application progress")}</h2>
+                <Link href="/applications" className="pm-link">{tr("Vedi tutte", "View all")} <ChevronRight size={14} strokeWidth={1.75} aria-hidden /></Link>
+              </header>
+              {stages.length > 0 ? (
+                <>
+                  <StatusBar showLegend={false} segments={stages.map(({ stage, count }) => ({ key: stage, label: STAGE_LABEL[stage][lang], count, tone: STAGE_TONE[stage] }))} />
+                  <div className="dash-stages">
+                    {stages.map(({ stage, count }) => (
+                      <Link key={stage} href="/applications" className={`dash-stage tone-${STAGE_TONE[stage]}`} data-stage={stage} data-count={count} title={STAGE_LABEL[stage].hint[lang]}>
+                        <span className="dash-stage-label"><span className={`pm-dot tone-${STAGE_TONE[stage]}`} aria-hidden />{STAGE_LABEL[stage][lang]}</span>
+                        <span className="dash-stage-count">{count} <small>{Math.round(count / classifiedTotal * 100)}%</small></span>
+                        <span className="dash-stage-hint">{STAGE_LABEL[stage].hint[lang]}</span>
+                      </Link>
+                    ))}
+                  </div>
+                  <p className="pm-muted pm-foot">
+                    {totalApplications} {tr("candidature in totale · contiamo come inviate solo quelle con ricevuta ATS o consegna email", "applications in total · only those with an ATS receipt or email delivery count as sent")}
+                  </p>
+                </>
+              ) : (
+                <Empty icon={Briefcase} title={tr("Nessuna candidatura", "No applications yet")} text={tr("Quando prepariamo o inviamo una candidatura, la vedi qui per stato.", "When we prepare or send an application, it shows up here by status.")} cta={{ href: "/discover", label: tr("Esplora offerte", "Browse jobs") }} />
+              )}
             </section>
 
             {/* Remaining to-do items */}
@@ -286,35 +274,11 @@ export default async function DashboardPage() {
               </section>
             )}
 
-            {/* Progress */}
-            <section className="pm-card" aria-labelledby="dash-progress-title">
-              <header className="pm-card-head">
-                <h2 id="dash-progress-title"><Briefcase size={15} strokeWidth={1.75} aria-hidden /> {tr("Avanzamento candidature", "Application progress")}</h2>
-                <Link href="/applications" className="pm-link">{tr("Vedi tutte", "View all")} <ChevronRight size={14} strokeWidth={1.75} aria-hidden /></Link>
-              </header>
-              {stages.length > 0 ? (
-                <>
-                  <StatusBar segments={stages.map(({ stage, count }) => ({ key: stage, label: STAGE_LABEL[stage][lang], count, tone: STAGE_TONE[stage] }))} />
-                  <div className="dash-stages">
-                    {stages.map(({ stage, count }) => (
-                      <Link key={stage} href="/applications" className={`dash-stage tone-${STAGE_TONE[stage]}`} data-stage={stage} data-count={count}>
-                        <span className="dash-stage-label"><span className={`pm-dot tone-${STAGE_TONE[stage]}`} aria-hidden />{STAGE_LABEL[stage][lang]}</span>
-                        <span className="dash-stage-count">{count}</span>
-                        <span className="dash-stage-hint">{STAGE_LABEL[stage].hint[lang]}</span>
-                      </Link>
-                    ))}
-                  </div>
-                  <p className="pm-muted pm-foot">
-                    {totalApplications} {tr("candidature in totale · contiamo come inviate solo quelle con ricevuta ATS o consegna email", "applications in total · only those with an ATS receipt or email delivery count as sent")}
-                  </p>
-                </>
-              ) : (
-                <Empty icon={Briefcase} title={tr("Nessuna candidatura", "No applications yet")} text={tr("Quando prepariamo o inviamo una candidatura, la vedi qui per stato.", "When we prepare or send an application, it shows up here by status.")} cta={{ href: "/discover", label: tr("Esplora offerte", "Browse jobs") }} />
-              )}
-            </section>
+          </div>
 
+          <div className="dash-column dash-results">
             {/* Weekly trend */}
-            <section className="pm-card" aria-labelledby="dash-trend-title">
+            <section aria-labelledby="dash-trend-title" className="pm-card dash-trend">
               <header className="pm-card-head">
                 <h2 id="dash-trend-title"><TrendingUp size={15} strokeWidth={1.75} aria-hidden /> {tr("Andamento settimanale", "Weekly trend")}</h2>
                 {trendHasData && <TrendLegend series={trendSeriesMeta} />}
@@ -329,7 +293,7 @@ export default async function DashboardPage() {
                     locale={locale}
                     ariaLabel={tr("Invii confermati e risposte recruiter per settimana, ultime 8 settimane", "Confirmed sends and recruiter replies per week, last 8 weeks")}
                   />
-                  <p className="pm-muted pm-trend-note">{tr("Ultime 8 settimane (finestre di 7 giorni fino a oggi) · invii con prova di consegna e risposte dei recruiter", "Last 8 weeks (7-day windows up to today) · sends with delivery evidence and recruiter replies")}</p>
+                  <p className="pm-muted pm-trend-note">{tr("Ultime 8 settimane · invii con prova e risposte dei recruiter", "Last 8 weeks · sends with evidence and recruiter replies")}</p>
                 </div>
               ) : (
                 <Empty icon={TrendingUp} title={tr("Nessuno storico ancora", "No history yet")} text={tr("Quando arrivano invii confermati e risposte, qui vedi l’andamento delle ultime 8 settimane.", "Once confirmed sends and replies arrive, the last 8 weeks show up here.")} />
@@ -362,9 +326,22 @@ export default async function DashboardPage() {
                 <Empty icon={Clock} title={tr("Nessuna attività recente", "No recent activity")} text={tr("Qui compariranno le tue candidature più recenti.", "Your latest applications will appear here.")} />
               )}
             </section>
+            {/* Discover */}
+            <section className="pm-card" aria-labelledby="dash-discover-title">
+              <header className="pm-card-head">
+                <h2 id="dash-discover-title"><Compass size={15} strokeWidth={1.75} aria-hidden /> {tr("Scopri", "Discover")}</h2>
+              </header>
+              <div className="pm-pad dash-discover">
+                <div>
+                  <span className="dash-discover-count">{opportunities.toLocaleString(en ? "en-GB" : "it-IT")}</span>
+                  <span className="pm-muted">{tr("offerte compatibili · ultimi 14 giorni", "matching roles · last 14 days")}</span>
+                </div>
+                <Link href="/discover" className="pm-btn-ghost">{tr("Esplora", "Browse")} <ArrowRight size={14} strokeWidth={1.75} aria-hidden /></Link>
+              </div>
+            </section>
           </div>
 
-          <aside className="dash-side" aria-label={tr("Profilo e documenti", "Profile and documents")}>
+          <aside className="dash-column dash-side" aria-label={tr("Profilo e documenti", "Profile and documents")}>
             {/* CV */}
             <section className="pm-card" aria-labelledby="dash-cv-title">
               <header className="pm-card-head">
@@ -396,7 +373,6 @@ export default async function DashboardPage() {
                     {cvProfile && cvProfile.skills.length > 0 && (
                       <div className="dash-cv-skills">{cvProfile.skills.slice(0, 6).map((s) => <span key={s.name}>{s.name}</span>)}</div>
                     )}
-                    <span className="dash-cv-lines" aria-hidden>{Array.from({ length: 14 }, (_, i) => <i key={i} />)}</span>
                     <span className="dash-cv-overlay" aria-hidden>{tr("Modifica", "Edit")}</span>
                   </Link>
                   {latestCv && (
@@ -457,43 +433,10 @@ export default async function DashboardPage() {
               )}
             </section>
 
-            {/* Discover */}
-            <section className="pm-card" aria-labelledby="dash-discover-title">
-              <header className="pm-card-head">
-                <h2 id="dash-discover-title"><Compass size={15} strokeWidth={1.75} aria-hidden /> {tr("Scopri", "Discover")}</h2>
-              </header>
-              <div className="pm-pad dash-discover">
-                <div>
-                  <div className="dash-discover-count">{opportunities.toLocaleString(en ? "en-GB" : "it-IT")}</div>
-                  <div className="pm-muted">{tr("offerte aperte in linea con le tue preferenze, ultimi 14 giorni", "open roles matching your preferences, last 14 days")}</div>
-                </div>
-                <Link href="/discover" className="pm-btn-ghost">{tr("Esplora", "Browse")} <ArrowRight size={14} strokeWidth={1.75} aria-hidden /></Link>
-              </div>
-            </section>
           </aside>
         </div>
-        </details>
       </div>
     </>
-  );
-}
-
-function OverviewCard({ icon: Icon, title, value, hint, href }: {
-  icon: LucideIcon;
-  title: string;
-  value: string;
-  hint: string;
-  href: string;
-}) {
-  return (
-    <Link href={href} className="pm-card dash-overview-card">
-      <span className="dash-overview-heading">
-        <Icon size={15} strokeWidth={1.75} aria-hidden /> {title}
-        <ChevronRight className="dash-overview-arrow" size={14} strokeWidth={1.75} aria-hidden />
-      </span>
-      <strong title={value}>{value}</strong>
-      <span className="dash-overview-hint" title={hint}>{hint}</span>
-    </Link>
   );
 }
 
