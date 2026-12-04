@@ -1,4 +1,4 @@
-import { isInternshipTitle, ROLE_ACRONYMS, significantTokens } from "./role-match";
+import { isInternshipTitle, ROLE_ACRONYMS, roleTokenKey, significantTokens, titleMatchesAnyRole } from "./role-match";
 
 /**
  * Token sets for the auto-apply job query: one AND-group of title tokens per
@@ -15,8 +15,18 @@ const ENGINEER_WORDS = new Set(["engineer", "engineers", "developer", "developer
 
 /** Prisma title filter for one token. A 2-letter acronym ("AI") must be a
  * whole word: a plain substring would match "Email", "Retail", "Maintenance". */
-export function titleTokenWhere(tok: string): object {
+export function titleTokenWhere(tok: string, paidRecall = false): object {
   const low = tok.toLowerCase();
+  if (paidRecall) {
+    const contains = (value: string) => ({ title: { contains: value, mode: "insensitive" as const } });
+    if (tok === "#any-title") return contains("");
+    if (tok === "#internship") return { OR: ["intern", "tirocin", "stag", "werkstudent", "student"].map(contains) };
+    const key = roleTokenKey(low);
+    if (key === "#engineer") return { OR: ["engineer", "develop", "sviluppat", "program", "dev"].map(contains) };
+    const parts = low.match(/^(full|front|back)(stack|end)$/);
+    if (parts) return { OR: [contains(low), { AND: parts.slice(1).map(contains) }] };
+    return contains(key);
+  }
   // Developer = Dev = Engineer (role-match ENGINEER_SYNONYMS): query every form.
   if (ENGINEER_WORDS.has(low)) return { OR: [
     { title: { contains: "engineer", mode: "insensitive" as const } },
@@ -79,4 +89,50 @@ export function roleTitleTokenGroups(
   const lower = groups.map((g) => new Set(g.map((t) => t.toLowerCase())));
   const kept = groups.filter((g, i) => !lower.some((other, j) => j !== i && other.size < lower[i].size && [...other].every((t) => lower[i].has(t))));
   return kept.slice(0, max);
+}
+
+/** A title query is retrieval only. The same whole-token final gate still decides
+ * whether a posting may be considered for an application. */
+export function paidRoleTitleTokenGroups(roles: string[]) {
+  const groups = new Map<string, string[]>();
+  for (const role of roles) {
+    const tokens = [...new Set(significantTokens(role))];
+    // Honor the same internship intent, including "Stage" or "Intern" alone.
+    if (isInternshipTitle(role)) tokens.push("#internship");
+    if (tokens.length) groups.set([...new Set(tokens.map(roleTokenKey))].sort().join(" "), tokens);
+  }
+  const values = [...groups.values()];
+  if (values.length > MAX_ROLE_GROUPS) return [...values.slice(0, MAX_ROLE_GROUPS - 1), ["#any-title"]];
+  return values;
+}
+
+export const PAID_ROLE_PAGE = 200;
+const PAID_ROLE_MAX_PAGES = 4;
+export const PAID_ROLE_SCAN_MS = 8_000;
+export async function collectPaidRoleMatches(
+  fetchPage: (cursor: string | undefined, take: number) => Promise<{ id: string; title: string }[]>,
+  roles: string[],
+  deadline: number,
+  now = Date.now,
+) {
+  const ids = new Set<string>();
+  const cursors = new Set<string>();
+  let cursor: string | undefined;
+  let rejected = 0;
+  let fetched = 0;
+  for (let page = 0; page < PAID_ROLE_MAX_PAGES && now() < deadline; page++) {
+    const rows = await fetchPage(cursor, PAID_ROLE_PAGE);
+    fetched += rows.length;
+    for (const row of rows) {
+      if (!titleMatchesAnyRole(row.title, roles)) { rejected++; continue; }
+      ids.add(row.id);
+      if (ids.size >= PAID_ROLE_PAGE) return { ids: [...ids], rejected, fetched, incomplete: false };
+    }
+    if (rows.length < PAID_ROLE_PAGE) return { ids: [...ids], rejected, fetched, incomplete: false };
+    const next = rows.at(-1)!.id;
+    if (cursors.has(next)) break;
+    cursors.add(next);
+    cursor = next;
+  }
+  return { ids: [...ids], rejected, fetched, incomplete: true };
 }

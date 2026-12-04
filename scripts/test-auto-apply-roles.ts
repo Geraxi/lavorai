@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { isJunkSessionTitle, searchRoleTitles } from "../src/lib/auto-apply-roles";
 import { titleMatchesAnyRole, titleMatchesRole } from "../src/lib/role-match";
-import { roleTitleTokenGroups, titleTokenWhere } from "../src/lib/role-query";
+import { collectPaidRoleMatches, paidRoleTitleTokenGroups, roleTitleTokenGroups, titleTokenWhere } from "../src/lib/role-query";
 
 const s = (title: string, sentCount = 0, targetCount = 10) => ({ title, label: title, sentCount, targetCount });
 // Real session titles seen on the owner account (Oct 2026).
@@ -32,10 +32,12 @@ console.log("PASS auto-apply search roles: saved roles first, junk session title
 
 type TitleClause = {
   OR?: TitleClause[];
+  AND?: TitleClause[];
   title?: { equals?: string; startsWith?: string; endsWith?: string; contains?: string };
 };
 function satisfiesTitleClause(title: string, query: TitleClause): boolean {
   if (query.OR) return query.OR.some((q) => satisfiesTitleClause(title, q));
+  if (query.AND) return query.AND.every((q) => satisfiesTitleClause(title, q));
   const clause = query.title;
   if (!clause) return false;
   const value = title.toLowerCase();
@@ -77,3 +79,33 @@ assert.equal(passesTitlePrefilter("Product Designer", "Senior Product Designer",
 assert.equal(passesTitlePrefilter("Product Designer", "Senior Product Designer", { tier: "pro_plus", subscriptionStatus: "active" }), true);
 assert.deepEqual(roleTitleTokenGroups(["Senior Product Designer"]), [["Senior", "Product", "Designer"]]);
 console.log("PASS paid-only title retrieval keeps internship, trial and free safeguards unchanged");
+
+const paidPrefilter = (title: string, role: string) => paidRoleTitleTokenGroups([role]).some(group =>
+  group.every(token => satisfiesTitleClause(title, titleTokenWhere(token, true))));
+for (const [role, title] of [
+  ["Product Designer", "Product Design Manager"],
+  ["AI Engineer", "Engineer [AI]"],
+  ["Stage", "Tirocinio in marketing"],
+  ["Full-Stack Developer", "Full Stack Dev"],
+]) {
+  assert.equal(titleMatchesRole(title, role), true, `Final gate: ${title}`);
+  assert.equal(paidPrefilter(title, role), true, `Paid query must not conceal ${title}`);
+}
+assert.equal(paidPrefilter("Marketing", "Marketing Intern"), false);
+assert.equal(titleMatchesRole("Product Designerly", "Product Designer"), false);
+assert.equal(titleMatchesRole("Email Engineer", "AI Engineer"), false);
+assert.equal(paidRoleTitleTokenGroups(Array.from({ length: 45 }, (_, i) => `Unique${i}`)).at(-1)?.[0], "#any-title");
+
+async function testBoundedScan() {
+  let reads = 0;
+  const result = await collectPaidRoleMatches(async (_cursor, take) => {
+    reads++;
+    return Array.from({ length: take }, (_, n) => ({ id: `${reads}:${n}`, title: "Product Designerly" }));
+  }, ["Product Designer"], 30, () => 1);
+  assert.equal(reads, 4);
+  assert.deepEqual(result, { ids: [], rejected: 800, fetched: 800, incomplete: true });
+  const timedOut = await collectPaidRoleMatches(async () => { throw new Error("Too late to query"); }, ["Designer"], 1, () => 1);
+  assert.equal(timedOut.incomplete, true);
+}
+testBoundedScan().then(() => console.log("PASS paid retrieval: stem, punctuation, intact final role gates and bounded scan"))
+  .catch((error) => { console.error(error); process.exitCode = 1; });
