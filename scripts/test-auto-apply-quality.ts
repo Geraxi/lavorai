@@ -149,6 +149,12 @@ async function testCronBothPasses(paidRecall = false) {
       },
     },
   });
+  const gaps = { gap1To5: 0, gap6To15: 0, gapOver15: 0, zeroScore: 0 };
+  for (const [score, threshold] of [[50, 50], [60, 50], [0, 0], [NaN, 50], [49, 50], [45, 50],
+    [44, 50], [35, 50], [34, 50], [0, 50]]) {
+    api.countPaidThresholdReject(gaps, score, threshold);
+  }
+  assert.deepEqual(gaps, { gap1To5: 2, gap6To15: 2, gapOver15: 2, zeroScore: 1 });
   const stats = await api.runAutoApplyForUser(user.id);
   assert.ok(backfillCalls.length <= 1, "At most one bounded backfill per user");
   assert.deepEqual(resolverCalls, [{ roles: ["Product Designer"], limit: 6 }],
