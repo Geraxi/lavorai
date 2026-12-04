@@ -138,6 +138,8 @@ async function main() {
     "next/link": { default: "Link" }, "next-intl/server": { getLocale: async () => "it", getTranslations: async () => (key: string) => key },
     "@/lib/db": { prisma: db }, "@/lib/application-evidence": evidence, "@/lib/dashboard-metrics-shared": metrics,
     "lucide-react": lucide, "./dashboard.css": {},
+    "@/components/dashboard-cv-fit": { DashboardCvFit: "DashboardCvFit" },
+    "@/components/dashboard-cv-paper": { DashboardCvPaper: "DashboardCvPaper" },
     "@/components/ui-premium/sparkline": { Sparkline: "Sparkline" },
     "@/components/ui-premium/trend-chart": { TrendChart: "TrendChart", TrendLegend: "TrendLegend" },
     "@/components/ui-premium/pill": { Pill: "Pill" }, "@/components/ui-premium/avatar": { Avatar: "Avatar" },
@@ -204,6 +206,28 @@ async function main() {
   assert.equal(stageCounts.stopped, 1, "A bounced email is not sent");
   assert.equal(stageCounts.sent_unverified, 198, "Legacy success+submittedAt rows are sent-unverified, not fabricated receipts");
   assert.equal(stageCounts.unverified, 1, "Mock/demo success without a send timestamp stays outcome-unverified");
+  const { DashboardCvPaper } = load("src/components/dashboard-cv-paper.tsx", { "react/jsx-runtime": dependencies["react/jsx-runtime"] });
+  const doc = DashboardCvPaper({
+    name: "Sample User", lang: "it",
+    profile: {
+      title: "Test role", city: "Milano", email: "", phone: "",
+      summary: "Complete summary ".repeat(35) + "summary-tail",
+      experiences: Array.from({ length: 5 }, (_, i) => ({ role: `role-${i}`, company: "", location: "", startDate: "", endDate: "", description: "", bullets: [`bullet-${i}`] })),
+      education: [{ degree: "degree-tail", school: "", location: "", startDate: "", endDate: "", notes: "" }], skills: Array.from({ length: 9 }, (_, i) => ({ name: `skill-${i}` })),
+      languages: [{ name: "Italiano", level: "C2" }], links: [{ label: "Portfolio", url: "https://example.test/work" }],
+    },
+  });
+  const strings: string[] = [];
+  const readText = (node: any) => {
+    if (typeof node === "string") strings.push(node);
+    else if (Array.isArray(node)) node.forEach(readText);
+    else if (node?.props) readText(node.props.children);
+  };
+  readText(doc);
+  const previewText = strings.join(" ");
+  for (const fragment of ["summary-tail", "role-4", "bullet-4", "degree-tail", "skill-8", "Italiano", "C2", "https://example.test/work"]) {
+    assert.ok(previewText.includes(fragment), `Full CV preview must include ${fragment}`);
+  }
   console.log("PASS dashboard owner isolation, complete bounded pagination, real receipt/delivery evidence and source-row response counts.");
 
   const globe = load("src/lib/dashboard-globe-data.ts", {
