@@ -18,8 +18,23 @@
 
 .dash-kpis {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  container: dashboard-kpis / inline-size;
+}
+
+.dash-kpis .pm-kpi { min-width: 0; padding-inline: 16px; }
+.dash-kpis .pm-kpi-label {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.dash-kpis .pm-spark { width: min(80px, 100%); }
+.dash-kpis .pm-spark-empty { white-space: normal; line-height: 1.3; }
+
+@container dashboard-kpis (width < 1050px) {
+  .dash-kpis .pm-kpi-body { flex-direction: column; align-items: stretch; gap: 6px; }
 }
 
 .dash-grid {
