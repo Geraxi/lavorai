@@ -169,6 +169,8 @@ async function main() {
   assert.equal(pages, 2, "Dashboard evidence query paginates instead of silently truncating totals");
   const kpis: Record<string, unknown> = {};
   const stageCounts: Record<string, number> = {};
+  const overviewLinks: string[] = [];
+  let detailsVisibleByDefault: boolean | undefined;
   const walk = (node: any) => {
     if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) { node.forEach(walk); return; }
@@ -182,10 +184,15 @@ async function main() {
       };
       kpis[kpi] = find(node.props.children).props.children;
     }
+    if (node.props?.className === "pm-card dash-overview-card") overviewLinks.push(node.props.href);
+    if (node.type === "details" && node.props?.className === "dash-details") detailsVisibleByDefault = Boolean(node.props.open);
     if (node.props?.["data-stage"]) stageCounts[node.props["data-stage"]] = node.props["data-count"];
     walk(node.props?.children);
   };
   walk(rendered);
+  assert.deepEqual(Object.keys(kpis), ["confirmed", "sent_unverified", "replies", "interviews", "offers"]);
+  assert.deepEqual(overviewLinks, ["/verify-email", "/inbox", "/applications", "/analytics", "/applications/legacy", "/interview", "/cv", "/preferences", "/discover"]);
+  assert.equal(detailsVisibleByDefault, false, "Full dashboard stays available without pushing the overview offscreen");
   assert.equal(kpis.confirmed, "1", "Only verified portal receipt / confirmedAt count; Resend delivered is not confirmed");
   assert.equal(kpis.replies, "1", "Recruiter replies come from human, non-security-code source rows");
   assert.equal(kpis.interviews, "1", "Interviews count recruiter/user evidence only");
