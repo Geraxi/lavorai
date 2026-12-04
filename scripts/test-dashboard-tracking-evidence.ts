@@ -215,6 +215,12 @@ async function main() {
   const zeroPeak = renderedPeak([0, 0, 0]);
   assert.match(zeroPeak, /Nessun evento nel periodo/);
   assert.doesNotMatch(zeroPeak, /peak-kpi-stroke/);
+  const compactPeak = peakKpi.PeakKpiCard({ density: "compact", statId: "unread", value: 4, label: "Da leggere", hint: "messaggi di lavoro", accent: "cyan" });
+  assert.equal(compactPeak.props["data-stat"], "unread");
+  assert.match(JSON.stringify(compactPeak), /messaggi di lavoro/);
+  assert.doesNotMatch(JSON.stringify(compactPeak), /peak-kpi-stroke|peak-kpi-plot/);
+  const lastPackage = peakKpi.PeakKpiCard({ density: "compact", id: "last-package", value: "2 dic 2026", label: "ultimo pacchetto creato" });
+  assert.match(JSON.stringify(lastPackage), /2 dic 2026/);
   assert.equal(kpis.confirmed, "1", "Only verified portal receipt / confirmedAt count; Resend delivered is not confirmed");
   assert.equal(kpis.replies, "1", "Recruiter replies come from human, non-security-code source rows");
   assert.equal(kpis.interviews, "1", "Interviews count recruiter/user evidence only");

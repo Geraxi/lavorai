@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useLocale } from "next-intl";
+import { PeakKpiCard } from "@/components/ui-premium/peak-kpi";
 import { AppTopbar } from "@/components/design/topbar";
 import type { DeliveryView } from "@/lib/application-delivery-view";
 import { materialText } from "./materiali-copy";
@@ -159,10 +160,14 @@ export function MaterialiView({ items, total }: { items: MaterialItem[]; total: 
       </header>
 
       <section className="mat-summary" aria-label={tr("Riepilogo documenti")}>
-        <div className="mat-summary-item"><FileText size={22} aria-hidden /><div><strong>{total.toLocaleString(locale)}</strong><span>{total === 1 ? (locale === "en" ? "package" : "pacchetto") : tr("pacchetti")}</span></div></div>
-        <div className="mat-summary-item"><FileCheck2 size={22} aria-hidden /><div><strong>{cvCount.toLocaleString(locale)}</strong><span>{one(cvCount, "CV disponibile", "Available CV", "CV disponibili")}{total > items.length ? (locale === "en" ? " in recent packages" : " nei più recenti") : ""}</span></div></div>
-        <div className="mat-summary-item"><Send size={22} aria-hidden /><div><strong>{counts.sent.toLocaleString(locale)}</strong><span>{one(counts.sent, "inviato", "confirmed submission", "inviati")}{total > items.length ? (locale === "en" ? " in recent packages" : " nei più recenti") : ""}</span></div></div>
-        <div className="mat-summary-item mat-summary-update"><Clock3 size={22} aria-hidden /><div><strong>{latest ? date(latest, locale) : "—"}</strong><span>{tr("ultimo pacchetto creato")}</span></div></div>
+        <PeakKpiCard id="packages" density="compact" accent="cyan" icon={<FileText size={16} aria-hidden />} value={total.toLocaleString(locale)}
+          label={total === 1 ? (locale === "en" ? "package" : "pacchetto") : tr("pacchetti")} />
+        <PeakKpiCard id="available-cvs" density="compact" accent="blue" icon={<FileCheck2 size={16} aria-hidden />} value={cvCount.toLocaleString(locale)}
+          label={one(cvCount, "CV disponibile", "Available CV", "CV disponibili") + (total > items.length ? (locale === "en" ? " in recent packages" : " nei più recenti") : "")} />
+        <PeakKpiCard id="sent-packages" density="compact" accent="mint" icon={<Send size={16} aria-hidden />} value={counts.sent.toLocaleString(locale)}
+          label={one(counts.sent, "inviato", "confirmed submission", "inviati") + (total > items.length ? (locale === "en" ? " in recent packages" : " nei più recenti") : "")} />
+        <PeakKpiCard id="last-package" density="compact" accent="violet" icon={<Clock3 size={16} aria-hidden />}
+          value={latest ? date(latest, locale) : "—"} label={tr("ultimo pacchetto creato")} />
       </section>
 
       {items.length === 0 ? (

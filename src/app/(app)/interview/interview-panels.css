@@ -1,0 +1,7 @@
+.iv-invitations .pm-row { padding-inline: var(--insight-inset); }
+.iv-invitations .pm-row-text { gap: 3px; }
+.iv-invitations .pm-row-text :is(strong, small) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}

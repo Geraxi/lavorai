@@ -12,7 +12,7 @@
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding: 14px 16px;
+  padding: 14px var(--insight-inset, 16px);
   border-bottom: 1px solid var(--pm-line);
 }
 .apps-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -142,7 +142,7 @@
 .apps-board .pipeline-board { gap: 12px; }
 .apps-board .pipeline-lane { background: var(--pm-inset); border: 1px solid var(--pm-line); border-radius: 12px; }
 .apps-board .pipeline-lane h2 { font-size: 12px; font-weight: 500; color: var(--pm-fg-2); }
-.apps-board .pipeline-card { background: var(--pm-card); border: 1px solid var(--pm-line); border-radius: 10px; box-shadow: var(--pm-highlight); transition: border-color 0.15s, transform 0.15s; }
+.apps-board .pipeline-card { background: linear-gradient(160deg, color-mix(in srgb, var(--insight-color) 7%, transparent), transparent 75%), var(--pm-card); border: 1px solid color-mix(in srgb, var(--insight-color) 19%, var(--pm-line)); border-radius: 10px; box-shadow: var(--pm-highlight); transition: border-color 0.15s, transform 0.15s; }
 .apps-board .pipeline-card:hover { border-color: var(--pm-line-strong); transform: translateY(-1px); }
 .apps-board .pipeline-card[aria-pressed="true"] { border-color: var(--pm-line-strong); box-shadow: none; }
 .apps-board .workspace-chip { background: rgba(255, 255, 255, 0.06); color: var(--pm-fg-2); }

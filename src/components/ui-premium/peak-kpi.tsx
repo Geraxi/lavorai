@@ -7,6 +7,8 @@ export type PeakKpiAccent = "mint" | "amber" | "blue" | "cyan" | "violet" | "red
 type Props = {
   id?: string;
   metricId?: string;
+  statId?: string;
+  density?: "standard" | "compact";
   label: string;
   value: number | string;
   hint?: ReactNode;
@@ -27,9 +29,29 @@ type Props = {
 /** Server-rendered, compact version of the supplied Peak Chart design.
  * Plot the account's own observations only, never the demo's series. */
 export function PeakKpiCard({
-  id, metricId, label, value, hint, href, icon, accent = "blue", color, series, chartLabel,
+  id, metricId, statId, density = "standard", label, value, hint, href, icon, accent = "blue", color, series, chartLabel,
   badge, emptyLabel, locale = "it", visual, overlay,
 }: Props) {
+  const displayValue = typeof value === "number" ? value.toLocaleString(locale === "en" ? "en-GB" : "it-IT") : value;
+  const style = color ? { "--peak-color": color } as CSSProperties : undefined;
+  if (density === "compact") {
+    const classes = ["peak-kpi-card", "is-compact", `accent-${accent}`, href && "is-link"].filter(Boolean).join(" ");
+    const body = (
+      <>
+        {icon && <span className="peak-compact-icon" aria-hidden>{icon}</span>}
+        <div className="peak-compact-copy">
+          <div className="peak-compact-heading">
+            <strong className="peak-kpi-value" data-metric={metricId}>{displayValue}</strong>
+            {hint && <span className="peak-compact-label">{label}</span>}
+          </div>
+          <span className={hint ? "peak-compact-hint" : "peak-compact-subtitle"}>{hint ?? label}</span>
+        </div>
+      </>
+    );
+    return href
+      ? <Link href={href} className={classes} style={style} data-kpi={id} data-stat={statId}>{body}</Link>
+      : <div className={classes} style={style} data-kpi={id} data-stat={statId}>{body}</div>;
+  }
   const known = !!series && series.length > 1 && series.every(Number.isFinite);
   const max = known && series ? Math.max(...series) : 0;
   const min = known && series ? Math.min(0, ...series) : 0;
@@ -41,7 +63,6 @@ export function PeakKpiCard({
   const gradient = id ? `peak-kpi-area-${id}` : null;
   const renderPlot = !!(visual || peak || emptyLabel);
   const classes = ["peak-kpi-card", `accent-${accent}`, href && "is-link", !renderPlot && "is-static"].filter(Boolean).join(" ");
-  const style = color ? { "--peak-color": color } as CSSProperties : undefined;
   const body = (
     <>
       {(icon || badge) && <div className="peak-kpi-top">{icon}{badge && <span>{badge}</span>}</div>}
@@ -64,7 +85,7 @@ export function PeakKpiCard({
         {overlay}
       </div>}
       <span className="peak-kpi-label">{label}</span>
-      <strong className="peak-kpi-value" data-metric={metricId}>{typeof value === "number" ? value.toLocaleString(locale === "en" ? "en-GB" : "it-IT") : value}</strong>
+      <strong className="peak-kpi-value" data-metric={metricId}>{displayValue}</strong>
       {hint && <span className="peak-kpi-hint">{hint}</span>}
     </>
   );

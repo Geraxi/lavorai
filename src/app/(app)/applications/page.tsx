@@ -346,7 +346,7 @@ export default function ApplicationsPage() {
           <PeakKpiCard id="interviews" label={tr("Colloqui", "Interviews")} value={num(summary?.interviews)} hint={tr("inviti ricevuti", "invites received")} accent="cyan" icon={<CalendarCheck size={15} strokeWidth={1.6} aria-hidden />} locale={lang} />
         </section>
 
-        <section className="pm-card apps-card" aria-label={tr("Elenco candidature", "Application list")}>
+        <section className="pm-card pm-insight-panel apps-card" aria-label={tr("Elenco candidature", "Application list")}>
           <div className="apps-toolbar">
             <div className="apps-chips" role="group" aria-label={tr("Filtra per stato", "Filter by stage")}>
               {stageChips.map((chip) => (
