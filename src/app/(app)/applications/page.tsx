@@ -19,7 +19,7 @@ import { applicationLabel, deliveryCopy } from "@/lib/application-presentation";
 import type { DeliveryView } from "@/lib/application-delivery-view";
 import { STAGE_LABEL, STAGE_ROW_LABEL, type JourneyStage } from "@/lib/ui-application-status";
 import { Briefcase, CalendarCheck, Check, ChevronRight, CircleAlert, Download, ListTodo, Plus, Search, SearchX, Send } from "lucide-react";
-import { KpiCard } from "@/components/ui-premium/kpi-card";
+import { PeakKpiCard } from "@/components/ui-premium/peak-kpi";
 import { Pill } from "@/components/ui-premium/pill";
 import { Avatar } from "@/components/ui-premium/avatar";
 import { EmptyState } from "@/components/ui-premium/empty-state";
@@ -339,11 +339,11 @@ export default function ApplicationsPage() {
         )}
 
         <section className="apps-kpis" aria-label={tr("Riepilogo", "Summary")}>
-          <KpiCard id="total" label={tr("Candidature", "Applications")} value={num(summary?.total)} hint={tr("registrate, ogni stato", "recorded, any stage")} icon={Briefcase} locale={lang} />
-          <KpiCard id="confirmed" label={tr("Invii confermati", "Confirmed sends")} value={num(summary?.confirmed)} hint={tr("con prova di consegna", "with delivery evidence")} icon={Send} locale={lang} />
-          <KpiCard id="sent_unverified" label={tr("Invii registrati, senza conferma", "Recorded sends, unconfirmed")} value={num(summary?.stages?.sent_unverified)} hint={tr("inviate, senza ricevuta verificabile", "sent, without a verifiable receipt")} icon={CircleAlert} locale={lang} />
-          <KpiCard id="action" label={tr("Da fare", "To do")} value={num(summary?.actionNeeded)} hint={tr("da approvare o completare", "to approve or complete")} icon={ListTodo} locale={lang} />
-          <KpiCard id="interviews" label={tr("Colloqui", "Interviews")} value={num(summary?.interviews)} hint={tr("inviti ricevuti", "invites received")} icon={CalendarCheck} locale={lang} />
+          <PeakKpiCard id="total" label={tr("Candidature", "Applications")} value={num(summary?.total)} hint={tr("registrate, ogni stato", "recorded, any stage")} accent="blue" icon={<Briefcase size={15} strokeWidth={1.6} aria-hidden />} locale={lang} />
+          <PeakKpiCard id="confirmed" label={tr("Invii confermati", "Confirmed sends")} value={num(summary?.confirmed)} hint={tr("con prova di consegna", "with delivery evidence")} accent="mint" icon={<Send size={15} strokeWidth={1.6} aria-hidden />} locale={lang} />
+          <PeakKpiCard id="sent_unverified" label={tr("Invii registrati, senza conferma", "Recorded sends, unconfirmed")} value={num(summary?.stages?.sent_unverified)} hint={tr("inviate, senza ricevuta verificabile", "sent, without a verifiable receipt")} accent="amber" icon={<CircleAlert size={15} strokeWidth={1.6} aria-hidden />} locale={lang} />
+          <PeakKpiCard id="action" label={tr("Da fare", "To do")} value={num(summary?.actionNeeded)} hint={tr("da approvare o completare", "to approve or complete")} accent="violet" icon={<ListTodo size={15} strokeWidth={1.6} aria-hidden />} locale={lang} />
+          <PeakKpiCard id="interviews" label={tr("Colloqui", "Interviews")} value={num(summary?.interviews)} hint={tr("inviti ricevuti", "invites received")} accent="cyan" icon={<CalendarCheck size={15} strokeWidth={1.6} aria-hidden />} locale={lang} />
         </section>
 
         <section className="pm-card apps-card" aria-label={tr("Elenco candidature", "Application list")}>

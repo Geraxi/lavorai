@@ -399,7 +399,12 @@ async function main() {
     writeFileSync(`output/playwright/${name}.html`, `<html lang="it" style="--font-inter: Arial; --font-jetbrains-mono: monospace"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="qa.css"><body>${html(await membership({ searchParams: Promise.resolve(params) }))}</body></html>`);
   }
   const Link = { __esModule: true, default: (props: any) => React.createElement("a", props) };
-  const ui = loadModule("src/app/(app)/admin/_ui.tsx", { ...common, "next/link": Link, "./_chart-hover": { ChartHover: () => null } });
+  const peakKpi = loadModule("src/components/ui-premium/peak-kpi.tsx", {
+    ...common, "next/link": Link, "./chart-path": loadModule("src/components/ui-premium/chart-path.ts", common),
+  });
+  const ui = loadModule("src/app/(app)/admin/_ui.tsx", {
+    ...common, "next/link": Link, "./_chart-hover": { ChartHover: () => null }, "@/components/ui-premium/peak-kpi": peakKpi,
+  });
   const adminUsers = [null, "pending_payment_method", "trialing", "active"].map((status, i) => ({
     ...fresh(), id: `fixture-${i}`, name: `Fixture ${i + 1}`, email: `fixture-${i}@example.org`, subscriptionStatus: status,
     tier: status === "active" || status === "trialing" ? "pro" : "free", onboardedAt: status === "active" ? new Date() : null,

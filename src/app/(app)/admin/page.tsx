@@ -313,8 +313,8 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
         <KpiTrendCard label="Utenti totali" value={realTotal.toLocaleString("it-IT")} sub={`+${sum(usersSeries)} nuovi (${rangeLabel(DAYS)})`} delta={delta(sum(usersSeries), usersPrev14)} series={usersSeries} color="hsl(var(--primary))" icon={<Users size={15} />} />
         <KpiTrendCard label="Candidature totali" value={compactNumber(apps28dCount + apps14dRows.length)} sub={`+${apps14dRows.length.toLocaleString("it-IT")} (${rangeLabel(DAYS)})`} delta={delta(apps14dRows.length, apps28dCount)} series={appsSeries} color="#60a5fa" icon={<FileText size={15} />} />
         <KpiTrendCard label="Aziende attive" value={compactNumber(distinctCompanies)} sub={`+${sum(companiesSeries)} con candidature (${rangeLabel(DAYS)})`} series={companiesSeries} color="#a78bfa" icon={<Building2 size={15} />} />
-        <KpiTrendCard label="Ricavi (EUR)" value={`€${mrr.toLocaleString("it-IT", { maximumFractionDigits: 0 })}`} sub={proWithoutPayment > 0 ? `MRR attuale · ${proWithoutPayment} piani senza pagamento attivo` : "MRR attuale · storico in raccolta"} deltaLabel={`${payingPro + payingProPlus} paganti`} series={usersSeries.map(() => mrr)} color="hsl(var(--primary))" icon={<Wallet size={15} />} />
-        <KpiTrendCard label="Crediti AI utilizzati" value={compactNumber(aiUsed)} sub={`su ${compactNumber(aiCapacity)}`} deltaLabel={`${aiPct}%`} series={appsSeries} color="#a78bfa" icon={<Zap size={15} />} />
+        <KpiTrendCard label="Ricavi (EUR)" value={`€${mrr.toLocaleString("it-IT", { maximumFractionDigits: 0 })}`} sub={proWithoutPayment > 0 ? `MRR attuale · ${proWithoutPayment} piani senza pagamento attivo` : "MRR attuale · storico in raccolta"} deltaLabel={`${payingPro + payingProPlus} paganti`} color="hsl(var(--primary))" icon={<Wallet size={15} />} />
+        <KpiTrendCard label="Crediti AI utilizzati" value={compactNumber(aiUsed)} sub={`su ${compactNumber(aiCapacity)}`} deltaLabel={`${aiPct}%`} color="#a78bfa" icon={<Zap size={15} />} />
       </div>
 
       {/* Row 2 · Andamento + Stato piattaforma */}
