@@ -75,6 +75,8 @@ async function testCronBothPasses() {
   // Retain algorithm regression coverage behind an explicitly mocked legacy gate.
   // Production manual-only blocking is exercised in test-manual-rollout-producers.
   const api = loadModule("src/lib/auto-apply-cron.ts", {
+    "@/lib/auto-apply-selection": await import("../src/lib/auto-apply-selection"),
+    "@/lib/admin": { isTestAccount: () => false },
     "@/lib/ats-skip-hosts": await import("../src/lib/ats-skip-hosts"),
     "@/lib/skip-list-email-lookup": { lookupPublishedSkipListInbox: async () => null },
     "@/lib/recruiter-email-fallback": await import("../src/lib/recruiter-email-fallback"),

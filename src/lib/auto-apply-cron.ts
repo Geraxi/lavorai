@@ -1,3 +1,5 @@
+import { isTestAccount } from "@/lib/admin";
+import { AUTO_APPLY_SELECTION_WHERE } from "@/lib/auto-apply-selection";
 import { catalogueWhere, catalogueJobVisible, PUBLICATION_FRESH_MS } from "@/lib/job-catalogue-policy";
 import { providerOfferAllowed } from "./application-provider-policy";
 import { createLivenessGate, livenessMaxChecksFromEnv, type LivenessGate } from "@/lib/auto-apply-liveness-gate";
@@ -255,24 +257,7 @@ export async function runAutoApplyCron(): Promise<RunStats> {
   //             prepara i job, l'utente li approva dal dashboard. Senza
   //             questo, hybrid era di fatto morto (zero candidature mai).
   const eligibleUsers = await prisma.user.findMany({
-    where: {
-      suspendedAt: null,
-      emailVerified: { not: null },
-      onboardedAt: { not: null },
-      seniority: { not: null },
-      englishLevel: { not: null },
-      noticePeriod: { not: null },
-      preferences: {
-        is: {
-          autoApplyMode: { in: ["auto", "hybrid"] },
-          rolesJson: { not: "[]" },
-          locationsJson: { not: "[]" },
-          sourcesJson: { not: "[]" },
-        },
-      },
-      cvDocuments: { some: {} },
-      cvProfile: { isNot: null },
-    },
+    where: AUTO_APPLY_SELECTION_WHERE,
     select: {
       id: true,
       email: true,
@@ -311,15 +296,32 @@ export async function runAutoApplyCron(): Promise<RunStats> {
   // Paid Pro/Pro+ and active trials go first: the liveness-check budget and the
   // board-resolution deadline are shared per run, so later users can be starved.
   const orderedUsers = sortByPaidPriority(eligibleUsers, (u) => u, (u) => u.createdAt);
+  // Paid-only aggregate deltas. A queue event is not a delivery receipt;
+  // never record names, IDs, profile data or job titles in this aggregate.
+  const paidStageKeys = [
+    "usersProcessed", "candidatesFetched", "applicationsEnqueued",
+    "applicationsAwaitingConsent", "applicationsHandedOff", "applicationsHeld",
+    "skippedMatchThreshold", "skippedRoleMismatch", "skippedEmploymentMismatch",
+    "skippedUnprovenChannel", "skippedPrivacyConsent", "skippedDailyCap",
+    "skippedMonthlyPaywall", "skippedJobClosed", "skippedSessionPaused", "errors",
+  ] as const;
+  const paidStages = Object.fromEntries(paidStageKeys.map((key) => [key, 0])) as Record<(typeof paidStageKeys)[number], number>;
   for (const user of orderedUsers) {
+    const isCurrentStripePlan = !isTestAccount(user.email) && user.subscriptionStatus === "active"
+      && (user.tier === "pro" || user.tier === "pro_plus")
+      && (user.currentPeriodEnd == null || user.currentPeriodEnd > now);
+    const before = isCurrentStripePlan ? paidStageKeys.map((key) => stats[key]) : null;
     try {
       stats.usersProcessed++;
       await processUser(user, stats, todayStart, monthStart, resolutionDeadline, livenessGate, handoffLivenessGate);
     } catch (err) {
       console.error(`[auto-apply-cron] user ${user.id} errored`, err);
       stats.errors++;
+    } finally {
+      if (before) paidStageKeys.forEach((key, index) => { paidStages[key] += stats[key] - before[index]; });
     }
   }
+  console.info("[auto-apply-cron] active paid plans (matching, not delivery)", paidStages);
 
   // Daily summary: al termine, invia un'email onesta a ogni utente con
   // attività nelle 24h ("N inviate + N preparate"). Idempotente lato
@@ -351,25 +353,7 @@ export async function runAutoApplyForUser(userId: string): Promise<RunStats> {
   if (applicationsPaused() || automaticApplicationsBlocked()) return finalizeRunStats(emptyRunStats());
   const stats = emptyRunStats();
   const user = await prisma.user.findUnique({
-    where: {
-      id: userId,
-      suspendedAt: null,
-      emailVerified: { not: null },
-      onboardedAt: { not: null },
-      seniority: { not: null },
-      englishLevel: { not: null },
-      noticePeriod: { not: null },
-      preferences: {
-        is: {
-          autoApplyMode: { in: ["auto", "hybrid"] },
-          rolesJson: { not: "[]" },
-          locationsJson: { not: "[]" },
-          sourcesJson: { not: "[]" },
-        },
-      },
-      cvDocuments: { some: {} },
-      cvProfile: { isNot: null },
-    },
+    where: { id: userId, ...AUTO_APPLY_SELECTION_WHERE },
     select: {
       id: true,
       email: true,

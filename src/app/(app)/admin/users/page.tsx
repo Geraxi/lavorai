@@ -1,10 +1,13 @@
+import { autoApplySelectionIssues, AUTO_APPLY_SELECTION_LABELS, type AutoApplySelectionAccount } from "@/lib/auto-apply-selection";
 import { adminBillingReadiness, type BillingReadinessUser } from "@/lib/admin-billing-readiness";
 import { AdminRepairApplications } from "@/components/admin-repair-applications";
 import { HScroll } from "@/components/h-scroll";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { isTestAccount } from "@/lib/admin";
+import { isAdmin, isTestAccount } from "@/lib/admin";
+import { getCurrentUser } from "@/lib/session";
+import { notFound } from "next/navigation";
 import { UserActions } from "./_user-actions";
 import { PageTitle, KpiTrendCard, TierChip, compactNumber } from "../_ui";
 import { Users, CheckCircle2, Activity, UserPlus, Search, MoreVertical, Copy, Mail, RotateCcw, Ban, Trash2, Download, X } from "lucide-react";
@@ -25,6 +28,8 @@ interface PageProps {
  * Selezione via ?sel=<id>, paginazione via ?p=<n> (server-side, niente JS).
  */
 export default async function AdminUsersPage({ searchParams }: PageProps) {
+  const admin = await getCurrentUser();
+  if (!isAdmin(admin?.email)) notFound();
   const sp = (await searchParams) ?? {};
   const includeTest = sp.includeTest === "1";
   // Filtro piano: paying (addebito completato) | pro | pro_plus | free |
@@ -39,18 +44,26 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
   const now = Date.now();
   const since = (h: number) => new Date(now - h * H);
 
-  const raw = await prisma.user.findMany({
-    orderBy: { createdAt: "desc" },
-    take: 500,
-    select: {
-      id: true, email: true, name: true, tier: true, emailVerified: true, onboardedAt: true, createdAt: true, lastLoginAt: true,
-      subscriptionStatus: true, stripeCustomerId: true, stripeSubscriptionId: true, stripePriceId: true, suspendedAt: true,
-      referralCode: true, referredById: true, signupReferrer: true, signupUtmSource: true,
-      preferences: { select: { autoApplyMode: true, dailyCap: true, matchMin: true, rolesJson: true, locationsJson: true } },
-      cvProfile: { select: { id: true } },
-      _count: { select: { applications: true, cvDocuments: true } },
-    },
-  });
+  const userSelect = {
+    id: true, email: true, name: true, tier: true, emailVerified: true, onboardedAt: true, createdAt: true, lastLoginAt: true,
+    subscriptionStatus: true, stripeCustomerId: true, stripeSubscriptionId: true, stripePriceId: true, suspendedAt: true,
+    seniority: true, englishLevel: true, noticePeriod: true, privacyConsentAt: true,
+    referralCode: true, referredById: true, signupReferrer: true, signupUtmSource: true,
+    preferences: { select: { autoApplyMode: true, dailyCap: true, matchMin: true, rolesJson: true, locationsJson: true, sourcesJson: true } },
+    cvProfile: { select: { id: true } },
+    _count: { select: { applications: true, cvDocuments: true } },
+  } as const;
+  const [recentUsers, paidAccounts] = await Promise.all([
+    prisma.user.findMany({ orderBy: { createdAt: "desc" }, take: 500, select: userSelect }),
+    // Do not lose older paying customers when the general admin window fills up.
+    prisma.user.findMany({
+      where: { tier: { in: ["pro", "pro_plus"] }, subscriptionStatus: "active" },
+      orderBy: { createdAt: "desc" },
+      select: userSelect,
+    }),
+  ]);
+  const recentIds = new Set(recentUsers.map((u) => u.id));
+  const raw = [...recentUsers, ...paidAccounts.filter((u) => !recentIds.has(u.id))];
   const checkoutUserIds = checkoutOnly
     ? new Set((await prisma.conversionEvent.findMany({ where: { name: "checkout_started", userId: { not: null } }, select: { userId: true } })).map((event) => event.userId).filter(Boolean) as string[])
     : null;
@@ -411,17 +424,18 @@ function ApplicationStatusSummary({ counts }: { counts: Array<{ status: string; 
   );
 }
 
-function AutoApplyReadiness({ user }: { user: BillingReadinessUser & { emailVerified: Date | null; onboardedAt: Date | null; suspendedAt: Date | null; preferences: { autoApplyMode: string; rolesJson: string | null } | null; cvProfile: { id: string } | null; _count: { cvDocuments: number } } }) {
-  let text = "Profilo pronto. Gli invii restano soggetti ai controlli di consenso, billing e limiti del worker.";
-  let tone = "good";
-  if (user.suspendedAt) { text = "In pausa: l'account è sospeso."; tone = "bad"; }
-  else if (!user.emailVerified) { text = "In attesa: email da verificare."; tone = "warn"; }
-  else if (!adminBillingReadiness(user).confirmed) { text = adminBillingReadiness(user).detail; tone = "warn"; }
-  else if (!user.onboardedAt) { text = "In attesa: onboarding non completato."; tone = "warn"; }
-  else if (!user.preferences) { text = "In attesa: mancano le preferenze di candidatura."; tone = "warn"; }
-  else if (user.preferences.autoApplyMode === "off") { text = "In pausa: l'utente ha disattivato l'auto-apply."; tone = "neutral"; }
-  else if (!user.cvProfile && user._count.cvDocuments === 0) { text = "In attesa: manca il CV da usare per le candidature."; tone = "warn"; }
-  else if (arr(user.preferences.rolesJson).length === 0) { text = "In attesa: manca almeno un ruolo desiderato."; tone = "warn"; }
+function AutoApplyReadiness({ user }: { user: AutoApplySelectionAccount & { privacyConsentAt: Date | null } }) {
+  const issues = autoApplySelectionIssues(user);
+  const text = issues.length
+    ? issues.map((issue) => AUTO_APPLY_SELECTION_LABELS[issue]).join(" · ")
+    : user.preferences?.autoApplyMode === "hybrid"
+      ? "Ricerca ibrida: serve conferma per ogni candidatura."
+      : !user.privacyConsentAt
+        ? "Ricerca automatica: invio bloccato finché manca il consenso privacy."
+        : "Prerequisiti di selezione presenti. Annunci, quota e canale di invio vanno ancora verificati.";
+  const tone = issues.includes("suspended") ? "bad"
+    : issues.includes("mode") ? "neutral"
+      : issues.length || !user.privacyConsentAt ? "warn" : "neutral";
   return (
     <PSection title="Prontezza auto-apply">
       <span className={`adm-pill ${tone}`} style={{ width: "fit-content", maxWidth: "100%", whiteSpace: "normal", lineHeight: 1.5, padding: "4px 8px", fontSize: 10.5 }}><span className="dot" />{text}</span>

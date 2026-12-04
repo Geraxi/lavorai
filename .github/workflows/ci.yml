@@ -75,7 +75,7 @@ jobs:
         run: npm run test:application-lifecycle && npm run test:reliability-metrics
 
       - name: Auto-apply quality regressions
-        run: npm run test:auto-apply-quality
+        run: npm run test:auto-apply-quality && npm run test:auto-apply-selection
 
       - name: Paused ordinary validation and release controls
         run: npm run test:release-controls

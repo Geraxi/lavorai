@@ -78,6 +78,8 @@ async function runCron(opts: Scenario = {}) {
     "@/lib/scrapers/ats-companies": await import("../src/lib/scrapers/ats-companies"),
   });
   const api = loadModule("src/lib/auto-apply-cron.ts", {
+    "@/lib/auto-apply-selection": await import("../src/lib/auto-apply-selection"),
+    "@/lib/admin": { isTestAccount: () => false },
     "@/lib/ats-skip-hosts": { ...skip, compareJobsForAutoApply: () => 0 },
     "@/lib/skip-list-email-lookup": { lookupPublishedSkipListInbox: async () => null },
     "@/lib/recruiter-email-fallback": { skipListEmailSendDecision: () => ({ ok: false, reason: "recruiter_email_fallback_disabled" }) },
