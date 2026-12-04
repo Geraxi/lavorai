@@ -100,6 +100,12 @@ async function testPage(messages: InboxMessage[]) {
   let authenticated = true;
   let messageCalls = 0;
   let connectionCalls = 0;
+  const counts = loadModule("src/lib/inbox-counts.ts", {});
+  const { PeakKpiCard } = loadModule("src/components/ui-premium/peak-kpi.tsx", {
+    "react/jsx-runtime": jsx,
+    "next/link": { __esModule: true, default: ({ children, ...props }: any) => React.createElement("a", props, children) },
+    "./chart-path": loadModule("src/components/ui-premium/chart-path.ts", {}),
+  });
   const api = loadModule("src/app/(app)/inbox/page.tsx", {
     "@/lib/db": { prisma: { inboxReply: { findMany: async () => [] } } },
     "@/lib/inbox-replies": { publicReply: (row: unknown) => row },
@@ -111,12 +117,13 @@ async function testPage(messages: InboxMessage[]) {
     "@/lib/gmail-client": { hasGmailConnected: async (userId: string) => { assert.equal(userId, "owner"); connectionCalls++; return false; } },
     "@/lib/inbox-repository": { getInboxMessages: async (userId: string) => { assert.equal(userId, "owner"); messageCalls++; return messages; } },
     "@/components/design/topbar": { AppTopbar: "AppTopbar" },
+    "@/components/ui-premium/peak-kpi": { PeakKpiCard },
     "@/lib/dashboard-metrics-shared": {
-      countUnreadJobMessages: loadModule("src/lib/inbox-counts.ts", {}).countUnreadJobMessages,
+      countUnreadJobMessages: counts.countUnreadJobMessages,
       getRecruiterReplies: async (userId: string) => { assert.equal(userId, "owner"); return 3; },
       getDraftReplies: async (userId: string) => { assert.equal(userId, "owner"); return 0; },
     },
-    "lucide-react": new Proxy({}, { get: (_t, name) => String(name) }),
+    "lucide-react": new Proxy({}, { get: () => () => null }),
     "./inbox.css": {},
   });
   const page = await api.default();
@@ -130,9 +137,18 @@ async function testPage(messages: InboxMessage[]) {
   assert.ok(view, "Inbox renders the mailbox view");
   assert.equal(view.props.gmailConnected, false);
   assert.equal(view.props.messages.length, messages.length, "No Gmail connection must not blank the inbox or discard cached Gmail");
-  const stat = (key: string) => find(page.props.children, "section")?.props.children.find((d: any) => d.props["data-stat"] === key);
+  const stat = (key: string) => find(page.props.children, "section")?.props.children.find(
+    (element: any) => element.type === PeakKpiCard && element.props.statId === key,
+  );
   assert.ok(find(page, "AppTopbar"), "Inbox has the standard top bar");
-  assert.ok(stat("replies") && stat("unread") && stat("drafts"), "Replies, unread and drafts are separate stats");
+  for (const [key, value] of [["replies", 3], ["unread", counts.countUnreadJobMessages(messages)], ["drafts", 0]] as const) {
+    const card = stat(key);
+    assert.ok(card, `Inbox preserves the separate ${key} count`);
+    assert.equal(card.props.value, value);
+    const html = renderToStaticMarkup(card);
+    assert.match(html, new RegExp(`data-stat="${key}"`));
+    assert.match(html, new RegExp(`class="peak-kpi-value">${value}</strong>`));
+  }
   authenticated = false;
   await assert.rejects(api.default(), /redirect:\/login\?next=\/inbox/);
   assert.equal(messageCalls, 1, "No inbox query before auth");
