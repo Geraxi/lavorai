@@ -407,11 +407,29 @@ async function main() {
     cvProfile: { id: `cv-${i}` }, _count: { applications: 0, cvDocuments: 1 },
   }));
   const hScrollStub = { HScroll: ({ children, className }: { children: React.ReactNode; className?: string }) => React.createElement("div", { className: `lv-hscroll ${className ?? ""}` }, children) };
+  let authorizedAdmin = true;
+  let adminReads = 0;
+  const olderPaid = { ...adminUsers[3], name: "Older Paying Fixture", currentPeriodEnd: null };
   const adminPage = loadModule("src/app/(app)/admin/users/page.tsx", { "@/components/h-scroll": hScrollStub,
     ...common, "next/link": Link, "../_ui": ui, "lucide-react": await import("lucide-react"),
+    "@/lib/auto-apply-selection": await import("../src/lib/auto-apply-selection"),
+    "@/lib/admin": { ...admin, isAdmin: () => authorizedAdmin },
+    "next/navigation": { notFound: () => { throw new Error("NOT_FOUND"); } },
     "./_user-actions": { UserActions: () => null }, "@/components/admin-repair-applications": { AdminRepairApplications: () => null },
-    "@/lib/db": { prisma: { user: { findMany: async () => adminUsers }, application: { findMany: async () => [], groupBy: async () => [] } } },
+    "@/lib/db": { prisma: { user: { findMany: async ({ where }: { where?: object }) => {
+      adminReads++;
+      return where ? [olderPaid] : adminUsers.slice(0, 3);
+    }, count: async () => 1 }, cVProfile: { findUnique: async () => ({ title: "", summary: "", skillsJson: "[]", experiencesJson: "[]" }) }, application: { findMany: async () => [], groupBy: async () => [] } } },
   }).default;
+  const paidHtml = html(await adminPage({ searchParams: Promise.resolve({ plan: "paying", includeTest: "1" }) }));
+  assert.match(paidHtml, /Older Paying Fixture/);
+  assert.match(paidHtml, /1\/1<\/b> selezionabili/);
+  assert.match(paidHtml, /Profilo CV senza titolo/);
+  authorizedAdmin = false;
+  const readsBeforeDeniedAdmin = adminReads;
+  await assert.rejects(() => adminPage({}), /NOT_FOUND/);
+  assert.equal(adminReads, readsBeforeDeniedAdmin, "Rejected admin route must not query users");
+  authorizedAdmin = true;
   const adminCss = readFileSync("src/app/(app)/admin/layout.tsx", "utf8").split("<style>{`")[1].split("`}</style>")[0];
   const adminHtml = html(await adminPage({ searchParams: Promise.resolve({ includeTest: "1" }) }));
   assert.match(adminHtml, /Profilo \/ Billing/); assert.match(adminHtml, /3\/3/); assert.doesNotMatch(adminHtml, /4\/4/);
