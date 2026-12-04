@@ -338,6 +338,19 @@ async function testClassifyDrainOutcome() {
   assert.equal(drain.classifyDrainOutcome({
     status: "failed", errorMessage: "boom", submitConfirmation: null,
   }), "failed");
+  const cases = [
+    [{ status: "failed", errorMessage: "do-not-export example@example.test raw provider error", submitConfirmation: null, sendFailureReason: "arbitrary_external_text" }, "failed_reason_unspecified"],
+    [{ status: "failed", errorMessage: null, submitConfirmation: "JOB_CLOSED" }, "job_closed"],
+    [{ status: "ready_to_apply", errorMessage: null, submitConfirmation: "UNCONFIRMED" }, "submission_unconfirmed"],
+    [{ status: "failed", errorMessage: null, submitConfirmation: null, sendFailureReason: "portal_rejected_not_sent" }, "portal_not_sent"],
+    [{ status: "ready_to_apply", errorMessage: skipHosts.SKIPPED_ATS_MANUAL_MESSAGE, submitConfirmation: null }, "portal_manual_only"],
+    [{ status: "queued", errorMessage: JOB_LIVENESS_UNKNOWN_HELD_MESSAGE, submitConfirmation: "NOT_SUBMITTED" }, "liveness_not_verified"],
+    [{ status: "needs_answers", errorMessage: null, submitConfirmation: "NEEDS_ANSWERS" }, "needs_answers"],
+    [{ status: "needs_user", errorMessage: heldMessage("privacy_consent_missing"), submitConfirmation: null }, "privacy_consent_missing"],
+    [{ status: "success", errorMessage: null, submitConfirmation: "DETECTED_THANK_YOU" }, null],
+  ] as const;
+  for (const [result, reason] of cases) assert.equal(drain.safeDrainNonDeliveryReason(result, drain.classifyDrainOutcome(result)), reason);
+
 }
 
 async function testDrainStopsWhenBelowPerRowBudget() {
@@ -424,6 +437,7 @@ async function testDrainSummaryBuckets() {
   assert.equal(summary.needsAnswers, 1);
   assert.equal(summary.handoff, 1);
   assert.equal(summary.held, 1);
+  assert.deepEqual({ ...summary.nonDeliveryReasons }, { needs_answers: 1, captcha_manual: 1, liveness_not_verified: 1 });
   assert.equal(summary.failed, 0);
   delete process.env.DRAIN_QUEUE_BATCH;
 }
