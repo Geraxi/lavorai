@@ -189,8 +189,8 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 12 }}>
         <KpiTrendCard label="Utenti totali" value={total.toLocaleString("it-IT")} sub={`+${new7} nuovi negli ultimi 7 giorni`} delta={dPct(new7, prev7)} series={cumSeries} color="hsl(var(--primary))" icon={<Users size={15} />} />
-        <KpiTrendCard label="Account verificati" value={verified.toLocaleString("it-IT")} sub={`${total - verified} in attesa di verifica`} deltaLabel={total > 0 ? `${((verified / total) * 100).toFixed(1)}%` : undefined} series={cumSeries.map((v) => v * (verified / Math.max(1, total)))} color="hsl(var(--primary))" icon={<CheckCircle2 size={15} />} />
-        <KpiTrendCard label="Utenti attivi" value={active.toLocaleString("it-IT")} sub="login negli ultimi 30 giorni" deltaLabel={total > 0 ? `${Math.round((active / total) * 100)}%` : undefined} series={cumSeries.map((v) => v * (active / Math.max(1, total)))} color="#60a5fa" icon={<Activity size={15} />} />
+        <KpiTrendCard label="Account verificati" value={verified.toLocaleString("it-IT")} sub={`${total - verified} in attesa di verifica`} deltaLabel={total > 0 ? `${((verified / total) * 100).toFixed(1)}%` : undefined} color="hsl(var(--primary))" icon={<CheckCircle2 size={15} />} />
+        <KpiTrendCard label="Utenti attivi" value={active.toLocaleString("it-IT")} sub="login negli ultimi 30 giorni" deltaLabel={total > 0 ? `${Math.round((active / total) * 100)}%` : undefined} color="#60a5fa" icon={<Activity size={15} />} />
         <KpiTrendCard label="Nuovi utenti" value={new7.toLocaleString("it-IT")} sub="negli ultimi 7 giorni" series={newSeries.slice(-7)} color="#22d3ee" icon={<UserPlus size={15} />} sparkKind="bars" />
       </div>
 

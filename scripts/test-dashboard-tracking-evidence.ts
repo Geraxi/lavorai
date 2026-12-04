@@ -163,12 +163,12 @@ async function main() {
   };
   for (const [path, names] of Object.entries(components)) dependencies[`@/components/${path}`] = Object.fromEntries(names.map((name) => [name, name]));
   // Render the actual dashboard KPI card so presentation cannot silently change totals or destinations.
-  const peakKpi = load("src/components/dashboard-peak-kpi.tsx", {
+  const peakKpi = load("src/components/ui-premium/peak-kpi.tsx", {
     "react/jsx-runtime": dependencies["react/jsx-runtime"],
     "next/link": dependencies["next/link"],
-    "@/components/ui-premium/chart-path": load("src/components/ui-premium/chart-path.ts", {}),
+    "./chart-path": load("src/components/ui-premium/chart-path.ts", {}),
   });
-  dependencies["@/components/dashboard-peak-kpi"] = peakKpi;
+  dependencies["@/components/ui-premium/peak-kpi"] = peakKpi;
   const dashboard = load("src/app/(app)/dashboard/page.tsx", dependencies);
   const rendered = await dashboard.default();
   assert.equal(pages, 2, "Dashboard evidence query paginates instead of silently truncating totals");
@@ -186,7 +186,7 @@ async function main() {
       const find = (n: any): any => {
         if (!n || typeof n !== "object") return null;
         if (Array.isArray(n)) { for (const c of n) { const hit = find(c); if (hit) return hit; } return null; }
-        return n.props?.className === "dash-peak-value" ? n : find(n.props?.children);
+        return n.props?.className === "peak-kpi-value" ? n : find(n.props?.children);
       };
       kpis[kpi] = find(node.props.children).props.children;
       kpiLinks[kpi] = node.props.href;
@@ -205,13 +205,16 @@ async function main() {
     replies: "/inbox", interviews: "/interview", offers: "/applications?filter=offerta",
   });
   const metric = { id: "fixture", label: "Invii", value: 42, hint: "Confermati", href: "/applications", icon: "Send", accent: "mint", locale: "it" };
-  assert.match(JSON.stringify(peakKpi.DashboardPeakKpi({ ...metric, daily: [0, 3, 0] })), /eventi per giorno/);
-  const emptyPeak = JSON.stringify(peakKpi.DashboardPeakKpi({ ...metric, daily: null }));
+  const renderedPeak = (daily: number[] | null) => JSON.stringify(peakKpi.PeakKpiCard({
+    ...metric, series: daily, ...peakKpi.dailyPeakLabels(daily, metric.label, metric.locale),
+  }));
+  assert.match(renderedPeak([0, 3, 0]), /eventi per giorno/);
+  const emptyPeak = renderedPeak(null);
   assert.match(emptyPeak, /Storico non disponibile/);
-  assert.doesNotMatch(emptyPeak, /dash-peak-stroke/);
-  const zeroPeak = JSON.stringify(peakKpi.DashboardPeakKpi({ ...metric, daily: [0, 0, 0] }));
+  assert.doesNotMatch(emptyPeak, /peak-kpi-stroke/);
+  const zeroPeak = renderedPeak([0, 0, 0]);
   assert.match(zeroPeak, /Nessun evento nel periodo/);
-  assert.doesNotMatch(zeroPeak, /dash-peak-stroke/);
+  assert.doesNotMatch(zeroPeak, /peak-kpi-stroke/);
   assert.equal(kpis.confirmed, "1", "Only verified portal receipt / confirmedAt count; Resend delivered is not confirmed");
   assert.equal(kpis.replies, "1", "Recruiter replies come from human, non-security-code source rows");
   assert.equal(kpis.interviews, "1", "Interviews count recruiter/user evidence only");

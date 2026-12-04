@@ -1,7 +1,6 @@
 /* Candidature: list layout. Shared tokens/components: ui-premium/premium.css */
 
-.apps-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.apps-kpis .pm-kpi { min-height: 0; }
+.apps-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
 
 .apps-consent { width: 100%; margin: 0; }
 

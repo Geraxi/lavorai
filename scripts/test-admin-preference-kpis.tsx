@@ -21,8 +21,11 @@ function loadModule(path: string, dependencies: Record<string, unknown>) {
   return module.exports;
 }
 const Link = { __esModule: true, default: (props: any) => React.createElement("a", props) };
+const peakKpi = loadModule("src/components/ui-premium/peak-kpi.tsx", {
+  "react/jsx-runtime": jsx, "next/link": Link, "./chart-path": loadModule("src/components/ui-premium/chart-path.ts", {}),
+});
 const ui = loadModule("src/app/(app)/admin/_ui.tsx", {
-  "react/jsx-runtime": jsx, "next/link": Link, "./_chart-hover": { ChartHover: () => null },
+  "react/jsx-runtime": jsx, "next/link": Link, "./_chart-hover": { ChartHover: () => null }, "@/components/ui-premium/peak-kpi": peakKpi,
 });
 const { AdminPreferenceKpis } = loadModule("src/app/(app)/admin/product/_preference-kpis.tsx", {
   "react/jsx-runtime": jsx, "../_ui": ui,
@@ -99,14 +102,14 @@ async function main() {
     "@/lib/admin": { isTestAccount }, "@/lib/admin-preference-metrics": { aggregateAdminPreferences },
   });
   const real = await loadAdminPreferenceReport();
-  assert.equal(real.totalUsers, 502, "Full all-time cohort, including users beyond 500");
-  assert.equal(real.excludedInternalUsers, 3);
+  assert.equal(real.totalUsers, 501, "Full all-time cohort, including users beyond 500");
+  assert.equal(real.excludedInternalUsers, 4);
   assert.equal(real.internalUsers, 0);
-  assert.equal(real.roles.find((row: any) => row.role === "Data analyst")?.users, 1, "Preserve existing treatment of test@lavorai.it");
+  assert.equal(real.roles.find((row: any) => row.role === "Data analyst"), undefined, "Exclude internal-domain accounts by default");
   const all = await loadAdminPreferenceReport(true);
   assert.equal(all.totalUsers, 505);
-  assert.equal(all.internalUsers, 3);
-  assert.equal(all.realUsers, 502);
+  assert.equal(all.internalUsers, 4);
+  assert.equal(all.realUsers, 501);
   assert.equal(all.excludedInternalUsers, 0);
   assert.equal(JSON.stringify(queries[0]), JSON.stringify({ select: { id: true, email: true, preferences: { select: { rolesJson: true } } } }));
   assert.ok(!JSON.stringify(all).includes("@"));
@@ -124,6 +127,8 @@ async function main() {
       adminPeriod: (query: any) => { periodQuery = query; return query; },
       loadAdminGrowthMetrics: async () => { reads.push("growth"); return growth; },
     },
+    "@/lib/activation-evidence": { loadActivationEvidence: async () => null },
+    "@/components/activation-evidence": { ActivationEvidence: () => null },
     "@/lib/admin-preference-report": { loadAdminPreferenceReport: async (include: boolean) => { reads.push(`preferences:${include}`); return include ? all : real; } },
     "./_preference-kpis": { AdminPreferenceKpis }, "../_ui": ui,
     "../_growth-ui": { GrowthHeader: () => null, DataNotice: ({ children }: any) => React.createElement("div", {}, children) },
@@ -137,10 +142,11 @@ async function main() {
   const query = { range: "custom", from: "2026-09-01", to: "2026-09-30" };
   const pageHtml = renderToStaticMarkup(await ProductPage({ searchParams: Promise.resolve(query) }));
   assert.deepEqual(reads, ["growth", "preferences:false"]);
+  assert.ok(pageHtml.includes("peak-kpi-card"));
   assert.deepEqual(periodQuery, query, "Keep existing signup-period filters for existing product metrics");
   assert.ok(pageHtml.includes("range=custom&amp;from=2026-09-01&amp;to=2026-09-30&amp;includeTest=1#preferenze"));
   const allHtml = renderToStaticMarkup(await ProductPage({ searchParams: Promise.resolve({ ...query, includeTest: "1" }) }));
-  assert.ok(allHtml.includes("Inclusi 502 utenti reali e 3 account interni/test"));
+  assert.ok(allHtml.includes("Inclusi 501 utenti reali e 4 account interni/test"));
   assert.ok(allHtml.includes("range=custom&amp;from=2026-09-01&amp;to=2026-09-30#preferenze"));
   assert.equal(reads.at(-1), "preferences:true");
 
@@ -149,13 +155,16 @@ async function main() {
     swr: { __esModule: true, default: () => ({ data: { autoApplyToday: 0, autoApplyRemaining: 10 } }) },
     "@/components/logo": { Logo: () => null }, "next/navigation": { usePathname: () => "/admin/product" },
     "next-auth/react": { signOut: () => { throw new Error("No actions in render tests"); } },
-    "motion/react": { motion: { span: () => null } }, "next-intl": { useTranslations: () => (key: string) => key },
-    "@/components/design/icon": { Icon: () => null }, "@/lib/utils": { cn: (...values: unknown[]) => values.filter(Boolean).join(" ") },
-    "@/components/design/theme-toggle": { ThemeToggle: () => null },
+    "next-intl": { useLocale: () => "it", useTranslations: () => (key: string) => key },
+    "lucide-react": { LogOut: () => null, Settings: () => null, Sparkles: () => null },
+    "@/components/ui-premium/nav-icons": { navIcon: () => () => null },
+    "@/lib/workspace-navigation": loadModule("src/lib/workspace-navigation.ts", {}),
+    "@/lib/utils": { cn: (...values: unknown[]) => values.filter(Boolean).join(" ") },
+    "@/components/auto-apply-toggle": { AutoApplyToggle: () => null },
   });
   const adminNav = renderToStaticMarkup(React.createElement(AppSidebar, { isAdmin: true }));
   const regularNav = renderToStaticMarkup(React.createElement(AppSidebar, { isAdmin: false }));
-  assert.ok(adminNav.includes('href="/admin/product" class="ds-nav-item active"'), "Product is discoverable and selected in the actual admin sidebar");
+  assert.ok(adminNav.includes('href="/admin/product" aria-current="page"'), "Product is discoverable and selected in the actual admin sidebar");
   assert.ok(!regularNav.includes('href="/admin/product"'), "Product navigation remains administrator-only");
 
   const html = renderToStaticMarkup(React.createElement(AdminPreferenceKpis, { metrics: report, includeTest: false,

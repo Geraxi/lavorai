@@ -1,3 +1,4 @@
+import "@/components/ui-premium/peak-kpi.css";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/design/app-shell";
 import { CommandPalette } from "@/components/design/command-palette";

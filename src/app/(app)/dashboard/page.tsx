@@ -41,7 +41,7 @@ import {
 import { DashboardCvFit } from "@/components/dashboard-cv-fit";
 import { DashboardCvPaper } from "@/components/dashboard-cv-paper";
 import { TrendChart, TrendLegend } from "@/components/ui-premium/trend-chart";
-import { DashboardPeakKpi, type DashboardKpiAccent } from "@/components/dashboard-peak-kpi";
+import { PeakKpiCard, dailyPeakLabels, type PeakKpiAccent } from "@/components/ui-premium/peak-kpi";
 import { Pill } from "@/components/ui-premium/pill";
 import { Avatar } from "@/components/ui-premium/avatar";
 import { EmptyState as Empty } from "@/components/ui-premium/empty-state";
@@ -166,7 +166,7 @@ export default async function DashboardPage() {
         : { href: "/discover", title: tr("Scegli il prossimo ruolo", "Choose your next role"), detail: tr("Esplora le offerte aperte.", "Explore open roles.") };
   const next = items[0] ?? fallbackNext;
 
-  const kpis: { key: string; label: string; value: number; hint: string; href: string; icon: LucideIcon; daily: number[] | null; accent: DashboardKpiAccent }[] = [
+  const kpis: { key: string; label: string; value: number; hint: string; href: string; icon: LucideIcon; daily: number[] | null; accent: PeakKpiAccent }[] = [
     { key: "confirmed", label: tr("Invii confermati", "Confirmed sends"), value: confirmed, hint: tr("con prova di consegna", "with delivery evidence"), href: "/applications?filter=sent", icon: Send, accent: "mint", daily: series?.daily.confirmed ?? null },
     { key: "sent_unverified", label: tr("Invii registrati, senza conferma", "Recorded sends, unconfirmed"), value: sentUnverified, hint: tr("inviate, senza ricevuta verificabile", "sent, without a verifiable receipt"), href: "/applications?filter=sent_unverified", icon: CircleAlert, accent: "amber", daily: null },
     { key: "replies", label: tr("Risposte recruiter", "Recruiter replies"), value: replies, hint: tr("candidature con risposta", "applications with a reply"), href: "/inbox", icon: MessageSquare, accent: "blue", daily: series?.daily.replies ?? null },
@@ -184,8 +184,9 @@ export default async function DashboardPage() {
 
       <div className="dash">
         <section className="dash-kpis" aria-label={tr("Indicatori principali", "Key metrics")}>
-          {kpis.map(({ key, ...metric }) => (
-            <DashboardPeakKpi key={key} id={key} {...metric} locale={locale} />
+          {kpis.map(({ key, icon: Icon, daily, ...metric }) => (
+            <PeakKpiCard key={key} id={key} {...metric} icon={<Icon size={15} strokeWidth={1.6} aria-hidden />}
+              series={daily} locale={locale} {...dailyPeakLabels(daily, metric.label, locale)} />
           ))}
         </section>
 

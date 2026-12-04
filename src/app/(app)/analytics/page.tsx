@@ -9,6 +9,7 @@ import { getAnalyticsCohort, getRecruiterReplies } from "@/lib/dashboard-metrics
 import { AppTopbar } from "@/components/design/topbar";
 import { Card, CardHead } from "@/components/ui-premium/card";
 import { StatusBar } from "@/components/ui-premium/status-bar";
+import { PeakKpiCard } from "@/components/ui-premium/peak-kpi";
 import { TrendChart, TrendLegend, type TrendBucket, type TrendSeries } from "@/components/ui-premium/trend-chart";
 import { EmptyState } from "@/components/ui-premium/empty-state";
 import "./analytics.css";
@@ -95,21 +96,23 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
           <CardHead id="an-funnel-title" icon={Route} title={`Dall’invio al colloquio · ${periodLabel}`} />
           <ol className="an-steps">
             <li>
-              <span className="an-step-label"><Send size={13} strokeWidth={1.75} aria-hidden /> Invii confermati</span>
-              <strong className="an-step-value" data-metric="cohort-sent">{number(data.sent)}</strong>
-              <span className="an-step-hint">{data.portalConfirmed} ricevute ATS · {data.emailDelivered} email consegnate</span>
+              <PeakKpiCard id="analytics-sent" metricId="cohort-sent" label="Invii confermati" value={number(data.sent)}
+                hint={`${data.portalConfirmed} ricevute ATS · ${data.emailDelivered} email consegnate`}
+                icon={<Send size={15} strokeWidth={1.6} aria-hidden />} accent="mint"
+                badge={`${data.days} giorni`} series={windows.map((w) => w.sent)} chartLabel={`Invii confermati, ${periodLabel}`} />
             </li>
             <li aria-hidden className="an-step-arrow"><ChevronRight size={16} /></li>
             <li>
-              <span className="an-step-label"><InboxIcon size={13} strokeWidth={1.75} aria-hidden /> Con risposta</span>
-              <strong className="an-step-value" data-metric="cohort-replied">{number(data.replied)}</strong>
-              <span className="an-step-hint">{data.sent ? `${percent(data.responseRate)} degli invii confermati` : "nessun invio confermato"}</span>
+              <PeakKpiCard id="analytics-replied" metricId="cohort-replied" label="Con risposta" value={number(data.replied)}
+                hint={data.sent ? `${percent(data.responseRate)} degli invii confermati` : "nessun invio confermato"}
+                icon={<InboxIcon size={15} strokeWidth={1.6} aria-hidden />}
+                badge={`${data.days} giorni`} series={windows.map((w) => w.replies)} chartLabel={`Prime risposte, ${periodLabel}`} />
             </li>
             <li aria-hidden className="an-step-arrow"><ChevronRight size={16} /></li>
             <li>
-              <span className="an-step-label"><ListChecks size={13} strokeWidth={1.75} aria-hidden /> Colloqui</span>
-              <strong className="an-step-value" data-metric="cohort-interviews">{number(data.interviews)}</strong>
-              <span className="an-step-hint">{data.sent ? `${percent(data.interviews / data.sent * 100)} degli invii confermati` : "nessun invio confermato"}</span>
+              <PeakKpiCard id="analytics-interviews" metricId="cohort-interviews" label="Colloqui" value={number(data.interviews)}
+                hint={data.sent ? `${percent(data.interviews / data.sent * 100)} degli invii confermati` : "nessun invio confermato"}
+                icon={<ListChecks size={15} strokeWidth={1.6} aria-hidden />} accent="cyan" badge={`${data.days} giorni`} />
             </li>
           </ol>
           <p className="pm-foot">

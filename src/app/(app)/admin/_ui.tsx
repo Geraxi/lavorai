@@ -1,6 +1,7 @@
 // Componenti UI condivisi tra le sub-route di /admin.
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { PeakKpiCard, type PeakKpiAccent } from "@/components/ui-premium/peak-kpi";
 import { ChartHover } from "./_chart-hover";
 
 const TONE = {
@@ -25,53 +26,8 @@ export function Kpi({
   tone?: Tone;
   icon?: ReactNode;
 }) {
-  const t = tone ? TONE[tone] : null;
-  return (
-    <div
-      style={{
-        position: "relative",
-        padding: "18px 18px 16px",
-        borderRadius: 14,
-        background: "linear-gradient(180deg, var(--bg-elev) 0%, color-mix(in srgb, var(--bg-elev) 92%, transparent) 100%)",
-        border: "1px solid var(--border-ds)",
-        overflow: "hidden",
-      }}
-    >
-      {t && (
-        <div
-          aria-hidden
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 2,
-            background: `linear-gradient(90deg, ${t.fg}, transparent)`,
-          }}
-        />
-      )}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <div style={{ fontSize: 10.5, color: "var(--fg-subtle)", textTransform: "uppercase", letterSpacing: "0.09em", fontWeight: 600 }}>{label}</div>
-        {icon && (
-          <div
-            style={{
-              width: 26,
-              height: 26,
-              borderRadius: 8,
-              display: "grid",
-              placeItems: "center",
-              background: t?.bg ?? "var(--bg-sunken)",
-              color: t?.fg ?? "var(--fg-subtle)",
-            }}
-          >
-            {icon}
-          </div>
-        )}
-      </div>
-      <div style={{ fontSize: 26, fontWeight: 700, color: t?.fg ?? "var(--fg)", marginTop: 8, letterSpacing: "-0.02em", lineHeight: 1.1 }}>{value}</div>
-      {sub && <div style={{ fontSize: 11.5, color: "var(--fg-muted)", marginTop: 4, lineHeight: 1.4 }}>{sub}</div>}
-    </div>
-  );
+  const accents: Record<Tone, PeakKpiAccent> = { good: "mint", warn: "amber", bad: "red", info: "blue" };
+  return <PeakKpiCard label={label} value={value} hint={sub} accent={tone ? accents[tone] : "blue"} icon={icon} />;
 }
 
 export function Panel({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
@@ -369,22 +325,19 @@ export function StatusPill({ label, tone = "info" }: { label: string; tone?: Ton
   );
 }
 
-// ────────────────────────────────────────────────────────────────────────
-// KPI premium: cifra grande, delta % trend, sparkline area, icona tone.
-// Usa gradient area chart per un look "market data".
-// Layout fedele al mockup: icona + label in alto, cifra grande + delta%
-// in basso a sinistra, sparkline area a destra (non sotto).
+// Admin metric cards share the same shell and preserve measured trend details.
 export function KpiTrendCard({
   label,
   value,
   sub,
   delta,
   deltaLabel,
-  series,
+  series = [],
   color = "hsl(var(--primary))",
   icon,
   sparkKind = "area",
   seriesLabels,
+  seriesMetricLabel,
   href,
 }: {
   label: string;
@@ -392,79 +345,31 @@ export function KpiTrendCard({
   sub?: string;
   delta?: number; // percentuale (positiva/negativa)
   deltaLabel?: string; // testo alternativo al delta % (es. "68%")
-  series: number[];
+  series?: number[];
   color?: string;
   icon?: ReactNode;
   sparkKind?: "area" | "bars";
   /** Etichette per punto della sparkline (tooltip). Default: "oggi", "ieri", "N giorni fa". */
   seriesLabels?: string[];
+  seriesMetricLabel?: string;
   /** Se presente la card è cliccabile e porta al dettaglio. */
   href?: string;
 }) {
+  const hasSeries = series.length > 1 && series.every(Number.isFinite) && series.some(v => v !== 0);
   const sparkLabels = seriesLabels ?? series.map((_, i) => { const back = series.length - 1 - i; return back === 0 ? "Oggi" : back === 1 ? "Ieri" : `${back} giorni fa`; });
   const trendUp = delta != null && delta >= 0;
-  const trendColor = delta == null ? "hsl(var(--primary))" : trendUp ? "hsl(var(--primary))" : "#f87171";
-  const Tag = (href ? Link : "div") as React.ElementType;
+  const badge = delta != null || deltaLabel ? (
+    <b style={{ color: delta != null && !trendUp ? "#ffacb5" : "#c2efdf" }}>
+      {delta != null && (trendUp ? "↑ " : "↓ ")}{deltaLabel ?? `${trendUp ? "+" : ""}${delta!.toFixed(0)}%`}
+    </b>
+  ) : undefined;
+  const id = `admin-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
-    <Tag
-      {...(href ? { href, className: "adm-kpi-link", title: "Apri il dettaglio" } : {})}
-      style={{
-        textDecoration: "none",
-        cursor: href ? "pointer" : undefined,
-        position: "relative",
-        padding: "14px 16px 12px",
-        borderRadius: 14,
-        background: "var(--bg-elev)",
-        border: "1px solid var(--border-ds)",
-        overflow: "hidden",
-        minWidth: 0,
-        minHeight: 0,
-        display: "flex",
-        flexDirection: "column",
-        gap: 8,
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-        {icon && (
-          <div
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 8,
-              display: "grid",
-              placeItems: "center",
-              background: `color-mix(in srgb, ${color} 15%, transparent)`,
-              color,
-              flexShrink: 0,
-            }}
-          >
-            {icon}
-          </div>
-        )}
-        <div className="adm-ellipsis" style={{ fontSize: 11.5, color: "var(--fg-muted)", fontWeight: 500 }}>{label}</div>
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 46%", gap: 8, alignItems: "end", flex: 1, minHeight: 0 }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-            <div className="adm-num" style={{ fontSize: 26, fontWeight: 700, color: "var(--fg)", letterSpacing: "-0.025em", lineHeight: 1 }}>
-              {value}
-            </div>
-            {(delta != null || deltaLabel) && (
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 12, fontWeight: 700, color: trendColor }}>
-                {delta != null && <span>{trendUp ? "↑" : "↓"}</span>}
-                <span>{deltaLabel ?? `${trendUp ? "+" : ""}${delta!.toFixed(0)}%`}</span>
-              </div>
-            )}
-          </div>
-          {sub && <div className="adm-ellipsis" style={{ fontSize: 11, color: "var(--fg-subtle)", marginTop: 5 }}>{sub}</div>}
-        </div>
-        <div style={{ height: 44, minWidth: 0, position: "relative" }}>
-          {sparkKind === "bars" ? <SparkBars data={series} color={color} /> : <Sparkline data={series} color={color} height={44} />}
-          <ChartHover items={series.map((v, i) => ({ label: sparkLabels[i] ?? "", rows: [{ name: label, value: v, color }] }))} guide={false} />
-        </div>
-      </div>
-    </Tag>
+    <PeakKpiCard id={id} href={href} label={label} value={value} hint={sub} icon={icon} badge={badge}
+      color={color} series={hasSeries && sparkKind === "area" ? series : undefined} chartLabel={seriesMetricLabel ?? label}
+      visual={hasSeries && sparkKind === "bars" ? <SparkBars data={series} color={color} /> : undefined}
+      overlay={hasSeries ? <ChartHover items={series.map((v, i) => ({ label: sparkLabels[i] ?? "", rows: [{ name: seriesMetricLabel ?? label, value: v, color }] }))} guide={false} /> : undefined}
+    />
   );
 }
 

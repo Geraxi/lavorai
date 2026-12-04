@@ -146,6 +146,23 @@ export interface RunStats {
   deployedVersion: string;
 }
 
+type PaidThresholdRejectCounts = {
+  gap1To5: number;
+  gap6To15: number;
+  gapOver15: number;
+  zeroScore: number;
+};
+
+/** This is telemetry only. Keep the candidate acceptance gate independent. */
+export function countPaidThresholdReject(counts: PaidThresholdRejectCounts, score: number, threshold: number): void {
+  if (!Number.isFinite(score) || !Number.isFinite(threshold) || threshold <= 0 || score >= threshold) return;
+  const gap = threshold - score;
+  if (gap <= 5) counts.gap1To5++;
+  else if (gap <= 15) counts.gap6To15++;
+  else counts.gapOver15++;
+  if (score === 0) counts.zeroScore++;
+}
+
 function emptyRunStats(): RunStats {
   return {
     usersProcessed: 0,
@@ -316,12 +333,16 @@ export async function runAutoApplyCron(): Promise<RunStats> {
   ] as const;
   const paidStages = Object.fromEntries(paidStageKeys.map((key) => [key, 0])) as Record<(typeof paidStageKeys)[number], number>;
   const paidScanDeadline = Date.now() + 60_000;
+  const paidThresholdRejects: PaidThresholdRejectCounts = { gap1To5: 0, gap6To15: 0, gapOver15: 0, zeroScore: 0 };
   for (const user of orderedUsers) {
     const isCurrentStripePlan = !isTestAccount(user.email) && isCurrentPaidPlan(user, now);
     const before = isCurrentStripePlan ? paidStageKeys.map((key) => stats[key]) : null;
     try {
       stats.usersProcessed++;
-      await processUser(user, stats, todayStart, monthStart, resolutionDeadline, livenessGate, handoffLivenessGate, paidScanDeadline);
+      await processUser(
+        user, stats, todayStart, monthStart, resolutionDeadline, livenessGate, handoffLivenessGate, paidScanDeadline,
+        isCurrentStripePlan ? paidThresholdRejects : undefined,
+      );
     } catch (err) {
       console.error(`[auto-apply-cron] user ${user.id} errored`, err);
       stats.errors++;
@@ -329,7 +350,7 @@ export async function runAutoApplyCron(): Promise<RunStats> {
       if (before) paidStageKeys.forEach((key, index) => { paidStages[key] += stats[key] - before[index]; });
     }
   }
-  console.info("[auto-apply-cron] active paid plans (matching, not delivery)", paidStages);
+  console.info("[auto-apply-cron] active paid plans (matching, not delivery)", { ...paidStages, paidThresholdRejects });
 
   // Daily summary: al termine, invia un'email onesta a ogni utente con
   // attività nelle 24h ("N inviate + N preparate"). Idempotente lato
@@ -435,6 +456,7 @@ async function processUser(
   livenessGate: LivenessGate = newLivenessGate(),
   handoffLivenessGate: LivenessGate = newHandoffLivenessGate(),
   paidScanDeadline = Number.POSITIVE_INFINITY,
+  paidThresholdRejects?: PaidThresholdRejectCounts,
 ): Promise<void> {
   if (!user.preferences || !user.cvProfile) return;
   const prefs = user.preferences;
@@ -996,6 +1018,7 @@ async function processUser(
     );
     if (prefs.matchMin > 0 && score < prefs.matchMin) {
       stats.skippedMatchThreshold++;
+      if (paidThresholdRejects) countPaidThresholdReject(paidThresholdRejects, score, prefs.matchMin);
       continue;
     }
 

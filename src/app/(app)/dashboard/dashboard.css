@@ -23,88 +23,9 @@
   container: dashboard-kpis / inline-size;
 }
 
-.dash-peak-kpi {
-  --dash-peak: #7aafff;
-  display: grid;
-  align-content: start;
-  justify-items: center;
-  min-width: 0;
-  gap: 3px;
-  padding: 8px 10px 9px;
-  border: 1px solid color-mix(in srgb, var(--dash-peak) 25%, #222b3a);
-  border-radius: 15px;
-  background:
-    radial-gradient(ellipse at 50% 112%, color-mix(in srgb, var(--dash-peak) 33%, transparent), transparent 67%),
-    radial-gradient(ellipse at 50% -45%, color-mix(in srgb, var(--dash-peak) 28%, transparent), transparent 80%),
-    linear-gradient(165deg, #121e33 0%, #080e1a 56%, #10182a 100%);
-  box-shadow: inset 0 -2px 8px color-mix(in srgb, var(--dash-peak) 26%, transparent), 0 3px 14px #0003;
-  color: #f5f8ff;
-  text-align: center;
-  text-decoration: none;
-  transition: border-color .2s ease, box-shadow .2s ease;
-}
-
-.dash-peak-kpi.accent-mint { --dash-peak: #66e4b7; }
-.dash-peak-kpi.accent-amber { --dash-peak: #f2bf75; }
-.dash-peak-kpi.accent-cyan { --dash-peak: #7bdbf4; }
-.dash-peak-kpi.accent-violet { --dash-peak: #c1a7ff; }
-.dash-peak-kpi:hover { border-color: var(--dash-peak); box-shadow: inset 0 -2px 14px color-mix(in srgb, var(--dash-peak) 36%, transparent); }
-
-.dash-peak-top {
-  align-self: start;
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 4px;
-  color: var(--dash-peak);
-}
-.dash-peak-top svg { flex: none; }
-.dash-peak-top span {
-  border-radius: 999px;
-  background: #e6efff12;
-  padding: 2px 6px;
-  color: #becce7;
-  font-size: 9px;
-  line-height: 1.25;
-}
-.dash-peak-plot {
-  width: 100%;
-  height: 33px;
-  display: grid;
-  place-items: center;
-  background:
-    linear-gradient(#9fb9ee16 1px, transparent 1px) left center / 100% 11px,
-    linear-gradient(90deg, #9fb9ee15 1px, transparent 1px) center / 15px 100%;
-  color: var(--dash-peak);
-}
-.dash-peak-plot svg { width: 100%; height: 100%; overflow: visible; }
-.dash-peak-stroke { stroke-linecap: round; filter: drop-shadow(0 0 3px currentColor); }
-.dash-peak-dot { filter: drop-shadow(0 0 3px currentColor); }
-.dash-peak-empty {
-  background: #0c1525e6;
-  padding: 1px 5px;
-  border-radius: 4px;
-  color: #bdc9df;
-  font-size: 10px;
-  line-height: 1.2;
-}
-.dash-peak-label {
-  display: grid;
-  place-items: center;
-  min-block-size: 2.4em;
-  color: #d3ddf2;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-.dash-peak-value { font-size: clamp(24px, 2.4vw, 35px); font-weight: 650; line-height: 1; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
-.dash-peak-hint { color: #c0cce2; font-size: 10px; line-height: 1.25; overflow-wrap: anywhere; }
-
 @container dashboard-kpis (width < 900px) {
-  .dash-peak-kpi { padding-inline: 7px; }
-  .dash-peak-plot { height: 26px; }
+  .dash-kpis .peak-kpi-card { padding-inline: 7px; }
+  .dash-kpis .peak-kpi-plot { height: 26px; }
 }
 
 .dash-grid {
@@ -340,8 +261,8 @@
 
 @media (min-width: 1024px) and (max-height: 700px) {
   .dash { gap: 10px; padding-block: 10px 12px; }
-  .dash-peak-kpi { padding-block: 6px; gap: 2px; }
-  .dash-peak-plot { height: 23px; }
+  .dash-kpis .peak-kpi-card { padding-block: 6px; gap: 2px; }
+  .dash-kpis .peak-kpi-plot { height: 23px; }
 }
 
 /* Let the chart and the actual document use extra height rather than blank filler. */
@@ -366,7 +287,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dash-peak-kpi, .dash-stage, .dash-cv-sheet, .pm-btn-primary { transition: none; }
+  .peak-kpi-card, .dash-stage, .dash-cv-sheet, .pm-btn-primary { transition: none; }
   .dash-stage:hover, .dash-cv-sheet:hover, .pm-btn-primary:hover { transform: none; }
 }
 
