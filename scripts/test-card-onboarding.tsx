@@ -409,7 +409,7 @@ async function main() {
   const hScrollStub = { HScroll: ({ children, className }: { children: React.ReactNode; className?: string }) => React.createElement("div", { className: `lv-hscroll ${className ?? ""}` }, children) };
   let authorizedAdmin = true;
   let adminReads = 0;
-  const olderPaid = { ...adminUsers[3], name: "Older Paying Fixture", cvProfile: null };
+  const olderPaid = { ...adminUsers[3], name: "Older Paying Fixture", currentPeriodEnd: null };
   const adminPage = loadModule("src/app/(app)/admin/users/page.tsx", { "@/components/h-scroll": hScrollStub,
     ...common, "next/link": Link, "../_ui": ui, "lucide-react": await import("lucide-react"),
     "@/lib/auto-apply-selection": await import("../src/lib/auto-apply-selection"),
@@ -419,11 +419,12 @@ async function main() {
     "@/lib/db": { prisma: { user: { findMany: async ({ where }: { where?: object }) => {
       adminReads++;
       return where ? [olderPaid] : adminUsers.slice(0, 3);
-    } }, application: { findMany: async () => [], groupBy: async () => [] } } },
+    }, count: async () => 1 }, cVProfile: { findUnique: async () => ({ title: "", summary: "", skillsJson: "[]", experiencesJson: "[]" }) }, application: { findMany: async () => [], groupBy: async () => [] } } },
   }).default;
   const paidHtml = html(await adminPage({ searchParams: Promise.resolve({ plan: "paying", includeTest: "1" }) }));
   assert.match(paidHtml, /Older Paying Fixture/);
-  assert.match(paidHtml, /Profilo CV strutturato non disponibile/);
+  assert.match(paidHtml, /1\/1<\/b> selezionabili/);
+  assert.match(paidHtml, /Profilo CV senza titolo/);
   authorizedAdmin = false;
   const readsBeforeDeniedAdmin = adminReads;
   await assert.rejects(() => adminPage({}), /NOT_FOUND/);

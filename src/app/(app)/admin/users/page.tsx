@@ -1,4 +1,4 @@
-import { autoApplySelectionIssues, AUTO_APPLY_SELECTION_LABELS, type AutoApplySelectionAccount } from "@/lib/auto-apply-selection";
+import { autoApplySelectionIssues, AUTO_APPLY_SELECTION_LABELS, AUTO_APPLY_SELECTION_WHERE, currentPaidPlanWhere, isCurrentPaidPlan, storedProfileHasMatcherContent, type AutoApplySelectionAccount } from "@/lib/auto-apply-selection";
 import { adminBillingReadiness, type BillingReadinessUser } from "@/lib/admin-billing-readiness";
 import { AdminRepairApplications } from "@/components/admin-repair-applications";
 import { HScroll } from "@/components/h-scroll";
@@ -42,11 +42,12 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
   const checkoutOnly = sp.checkout === "started";
   const page = Math.max(1, Number(sp.p ?? 1) || 1);
   const now = Date.now();
+  const billingAsOf = new Date(now);
   const since = (h: number) => new Date(now - h * H);
 
   const userSelect = {
     id: true, email: true, name: true, tier: true, emailVerified: true, onboardedAt: true, createdAt: true, lastLoginAt: true,
-    subscriptionStatus: true, stripeCustomerId: true, stripeSubscriptionId: true, stripePriceId: true, suspendedAt: true,
+    subscriptionStatus: true, currentPeriodEnd: true, stripeCustomerId: true, stripeSubscriptionId: true, stripePriceId: true, suspendedAt: true,
     seniority: true, englishLevel: true, noticePeriod: true, privacyConsentAt: true,
     referralCode: true, referredById: true, signupReferrer: true, signupUtmSource: true,
     preferences: { select: { autoApplyMode: true, dailyCap: true, matchMin: true, rolesJson: true, locationsJson: true, sourcesJson: true } },
@@ -57,7 +58,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
     prisma.user.findMany({ orderBy: { createdAt: "desc" }, take: 500, select: userSelect }),
     // Do not lose older paying customers when the general admin window fills up.
     prisma.user.findMany({
-      where: { tier: { in: ["pro", "pro_plus"] }, subscriptionStatus: "active" },
+      where: currentPaidPlanWhere(billingAsOf),
       orderBy: { createdAt: "desc" },
       select: userSelect,
     }),
@@ -68,7 +69,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
     ? new Set((await prisma.conversionEvent.findMany({ where: { name: "checkout_started", userId: { not: null } }, select: { userId: true } })).map((event) => event.userId).filter(Boolean) as string[])
     : null;
   const base = (includeTest ? raw : raw.filter((u) => !isTestAccount(u.email))).filter((u) => !checkoutUserIds || checkoutUserIds.has(u.id));
-  const paid = (u: { subscriptionStatus: string | null }) => u.subscriptionStatus === "active";
+  const paid = (u: (typeof raw)[number]) => isCurrentPaidPlan(u, billingAsOf);
   const hasLiveSubscription = (u: { subscriptionStatus: string | null }) => u.subscriptionStatus === "active" || u.subscriptionStatus === "trialing";
   const isPro = (u: { tier: string }) => u.tier === "pro" || u.tier === "pro_plus";
   const planUsers = plan === "paying" ? base.filter((u) => isPro(u) && paid(u))
@@ -81,7 +82,13 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
     (!onboardedOnly || Boolean(u.onboardedAt)) &&
     (appsAtLeast === 0 || u._count.applications >= appsAtLeast),
   );
-  const payingCount = base.filter((u) => isPro(u) && paid(u)).length;
+  const paying = base.filter(paid);
+  const payingCount = paying.length;
+  const paidSelectedCount = plan === "paying" && payingCount > 0
+    ? await prisma.user.count({
+        where: { AND: [AUTO_APPLY_SELECTION_WHERE, currentPaidPlanWhere(billingAsOf), { id: { in: paying.map((u) => u.id) } }] },
+      })
+    : 0;
   const unpaidProCount = base.filter((u) => isPro(u) && !paid(u)).length;
 
   const total = users.length;
@@ -116,6 +123,15 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
   // Ultime candidature dell'utente selezionato, con il motivo reale di
   // fallimento (adapterFailure in canaryLog vince sul messaggio generico).
   const tab = sp.tab === "apps" || sp.tab === "log" ? sp.tab : "overview";
+  // Read only the four fields used by matching, for the selected account.
+  // Never send the field values to the client or write them to a log.
+  const matcherProfile = selected?.cvProfile && tab === "overview"
+    ? await prisma.cVProfile.findUnique({
+        where: { userId: selected.id },
+        select: { title: true, summary: true, skillsJson: true, experiencesJson: true },
+      })
+    : null;
+  const matcherProfileHasContent = matcherProfile ? storedProfileHasMatcherContent(matcherProfile) : undefined;
   const selectedApps = selected
     ? await prisma.application.findMany({
         where: { userId: selected.id },
@@ -181,7 +197,8 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
       {plan === "paying" && (
         <div className="adm-card" style={{ padding: "10px 14px", fontSize: 12.5, color: "var(--fg-muted)" }}>
           <b style={{ color: "var(--fg)" }}>{payingCount}</b> {payingCount === 1 ? "utente pagante" : "utenti paganti"} (Stripe active).
-          {unpaidProCount > 0 && <> Altri <b style={{ color: "#fbbf24" }}>{unpaidProCount}</b> hanno un piano Pro ma nessun addebito completato (trialing, past_due, cancellato o mai pagato): <Link href={qs({ plan: "unpaid", p: undefined, sel: undefined })} className="adm-link">vedili</Link>.</>}
+          {" "}<b>{paidSelectedCount}/{payingCount}</b> selezionabili per la ricerca programmata prima delle verifiche su CV, annunci e invio.
+          {unpaidProCount > 0 && <> Altri <b style={{ color: "#fbbf24" }}>{unpaidProCount}</b> hanno un piano Pro ma nessun abbonamento pagante attuale: <Link href={qs({ plan: "unpaid", p: undefined, sel: undefined })} className="adm-link">vedili</Link>.</>}
         </div>
       )}
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 360px", gap: 12, minHeight: 0 }}>
@@ -313,7 +330,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
               </PSection>
               </>)}
               {tab === "overview" && (<>
-              <AutoApplyReadiness user={selected} />
+              <AutoApplyReadiness user={selected} profileHasContent={matcherProfileHasContent} />
               <PSection title="Stato e attività">
                 <KV k="Profilo" v={<ProfileProgress step={profileProgress(selected)} wide />} />
                 <KV k="Onboarding concluso" v={selected.onboardedAt ? fmt2(selected.onboardedAt) : "Non completato"} />
@@ -424,8 +441,8 @@ function ApplicationStatusSummary({ counts }: { counts: Array<{ status: string; 
   );
 }
 
-function AutoApplyReadiness({ user }: { user: AutoApplySelectionAccount & { privacyConsentAt: Date | null } }) {
-  const issues = autoApplySelectionIssues(user);
+function AutoApplyReadiness({ user, profileHasContent }: { user: AutoApplySelectionAccount & { privacyConsentAt: Date | null }; profileHasContent?: boolean }) {
+  const issues = autoApplySelectionIssues(user, profileHasContent);
   const text = issues.length
     ? issues.map((issue) => AUTO_APPLY_SELECTION_LABELS[issue]).join(" · ")
     : user.preferences?.autoApplyMode === "hybrid"

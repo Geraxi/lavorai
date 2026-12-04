@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { ExperienceSchema, SkillSchema, type CVProfile } from "./cv-profile-types";
 import { parsePreferenceList } from "./auto-apply-preferences";
 
 /** Selection only. Billing, matching, consent and delivery gates run separately. */
@@ -32,10 +33,37 @@ export const AUTO_APPLY_SELECTION_LABELS = {
   mode: "Modalità automatica o ibrida non attiva",
   upload: "CV non caricato",
   profile: "Profilo CV strutturato non disponibile",
+  emptyProfile: "Profilo CV senza titolo, riepilogo, competenze o esperienze utilizzabili",
   roles: "Ruoli mancanti",
   locations: "Località mancanti o non valide",
   sources: "Modalità di lavoro mancanti",
 } as const;
+
+type PaidPlan = { tier: string; subscriptionStatus: string | null; currentPeriodEnd: Date | null };
+export const currentPaidPlanWhere = (now: Date) => ({
+  tier: { in: ["pro", "pro_plus"] }, subscriptionStatus: "active",
+  OR: [{ currentPeriodEnd: null }, { currentPeriodEnd: { gt: now } }],
+} satisfies Prisma.UserWhereInput);
+export function isCurrentPaidPlan(user: PaidPlan, now: Date) {
+  const filter = currentPaidPlanWhere(now);
+  return filter.tier.in.includes(user.tier) && user.subscriptionStatus === filter.subscriptionStatus
+    && (user.currentPeriodEnd == null || user.currentPeriodEnd > now);
+}
+
+export function profileHasMatcherContent(profile: Pick<CVProfile, "title" | "summary" | "skills" | "experiences">) {
+  return Boolean(profile.title || profile.summary || profile.skills.length || profile.experiences.length);
+}
+
+type ProfileMatcherFields = { title: string; summary: string; skillsJson: string; experiencesJson: string };
+export function storedProfileHasMatcherContent(row: ProfileMatcherFields) {
+  const hasValidItem = (raw: string, schema: typeof SkillSchema | typeof ExperienceSchema) => {
+    try {
+      const items: unknown = JSON.parse(raw);
+      return Array.isArray(items) && items.some((item) => schema.safeParse(item).success);
+    } catch { return false; }
+  };
+  return Boolean(row.title || row.summary || hasValidItem(row.skillsJson, SkillSchema) || hasValidItem(row.experiencesJson, ExperienceSchema));
+}
 
 export type AutoApplySelectionAccount = {
   suspendedAt: Date | null;
@@ -54,7 +82,7 @@ export type AutoApplySelectionAccount = {
   _count: { cvDocuments: number };
 };
 
-export function autoApplySelectionIssues(user: AutoApplySelectionAccount) {
+export function autoApplySelectionIssues(user: AutoApplySelectionAccount, profileHasContent?: boolean) {
   const issues: (keyof typeof AUTO_APPLY_SELECTION_LABELS)[] = [];
   if (user.suspendedAt) issues.push("suspended");
   if (!user.emailVerified) issues.push("email");
@@ -64,6 +92,7 @@ export function autoApplySelectionIssues(user: AutoApplySelectionAccount) {
   if (user.noticePeriod === null) issues.push("notice");
   if (!user._count.cvDocuments) issues.push("upload");
   if (!user.cvProfile) issues.push("profile");
+  else if (profileHasContent === false) issues.push("emptyProfile");
   const prefs = user.preferences;
   if (!prefs) return [...issues, "preferences" as const];
   if (!AUTO_APPLY_SELECTION_WHERE.preferences.is.autoApplyMode.in.includes(prefs.autoApplyMode)) issues.push("mode");

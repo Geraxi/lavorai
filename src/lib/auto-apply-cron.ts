@@ -1,5 +1,5 @@
 import { isTestAccount } from "@/lib/admin";
-import { AUTO_APPLY_SELECTION_WHERE } from "@/lib/auto-apply-selection";
+import { AUTO_APPLY_SELECTION_WHERE, isCurrentPaidPlan, profileHasMatcherContent } from "@/lib/auto-apply-selection";
 import { catalogueWhere, catalogueJobVisible, PUBLICATION_FRESH_MS } from "@/lib/job-catalogue-policy";
 import { providerOfferAllowed } from "./application-provider-policy";
 import { createLivenessGate, livenessMaxChecksFromEnv, type LivenessGate } from "@/lib/auto-apply-liveness-gate";
@@ -108,6 +108,7 @@ export interface RunStats {
   applicationsHandedOff: number;
   applicationsHeld: number;
   applicationsAwaitingConsent: number;
+  skippedIncompleteProfile: number;
   skippedDailyCap: number;
   skippedMonthlyPaywall: number;
   skippedFreeWeeklyQuota: number;
@@ -149,6 +150,7 @@ function emptyRunStats(): RunStats {
     applicationsHandedOff: 0,
     applicationsHeld: 0,
     applicationsAwaitingConsent: 0,
+    skippedIncompleteProfile: 0,
     skippedDailyCap: 0,
     skippedMonthlyPaywall: 0,
     skippedFreeWeeklyQuota: 0,
@@ -183,6 +185,7 @@ function emptyRunStats(): RunStats {
 export function finalizeRunStats(stats: RunStats): RunStats {
   const blockedByReason: Record<string, number> = {};
   const add = (reason: string, n: number) => { if (n) blockedByReason[reason] = (blockedByReason[reason] ?? 0) + n; };
+  add("matcher_cv_content_missing", stats.skippedIncompleteProfile);
   add("free_weekly_quota_reached", stats.skippedFreeWeeklyQuota);
   add("daily_quota_reached", stats.skippedDailyCap);
   add("billing_ineligible", stats.skippedMonthlyPaywall);
@@ -301,15 +304,13 @@ export async function runAutoApplyCron(): Promise<RunStats> {
   const paidStageKeys = [
     "usersProcessed", "candidatesFetched", "applicationsEnqueued",
     "applicationsAwaitingConsent", "applicationsHandedOff", "applicationsHeld",
-    "skippedMatchThreshold", "skippedRoleMismatch", "skippedEmploymentMismatch",
+    "skippedIncompleteProfile", "skippedMatchThreshold", "skippedRoleMismatch", "skippedEmploymentMismatch",
     "skippedUnprovenChannel", "skippedPrivacyConsent", "skippedDailyCap",
     "skippedMonthlyPaywall", "skippedJobClosed", "skippedSessionPaused", "errors",
   ] as const;
   const paidStages = Object.fromEntries(paidStageKeys.map((key) => [key, 0])) as Record<(typeof paidStageKeys)[number], number>;
   for (const user of orderedUsers) {
-    const isCurrentStripePlan = !isTestAccount(user.email) && user.subscriptionStatus === "active"
-      && (user.tier === "pro" || user.tier === "pro_plus")
-      && (user.currentPeriodEnd == null || user.currentPeriodEnd > now);
+    const isCurrentStripePlan = !isTestAccount(user.email) && isCurrentPaidPlan(user, now);
     const before = isCurrentStripePlan ? paidStageKeys.map((key) => stats[key]) : null;
     try {
       stats.usersProcessed++;
@@ -430,7 +431,7 @@ async function processUser(
   if (!user.preferences || !user.cvProfile) return;
   const prefs = user.preferences;
   const profile = rowToProfile(user.cvProfile);
-  if (!profile.title && !profile.summary && !profile.skills.length && !profile.experiences.length) return;
+  if (!profileHasMatcherContent(profile)) { stats.skippedIncompleteProfile++; return; }
 
   const restrictProven = usesProvenChannelFilter(user.id);
   const formBudget = { remaining: GREENHOUSE_FORM_FETCH_BUDGET };
