@@ -34,13 +34,6 @@
 .mat-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 10px 15px; border: 1px solid transparent; border-radius: 9px; background: var(--mat-mint); color: var(--mat-mint-ink); text-decoration: none; font-size: 12px; font-weight: 760; white-space: nowrap; transition: filter .15s ease, transform .15s ease; }
 .mat-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .mat-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 19px 10px; border: 1px solid var(--mat-line); border-radius: 13px; background: linear-gradient(125deg, var(--mat-panel-raised), var(--mat-panel)); margin-bottom: 20px; }
-.mat-summary-item { min-width: 0; display: flex; gap: 12px; align-items: center; padding: 0 17px; border-right: 1px solid var(--mat-line); }
-.mat-summary-item:last-child { border-right: 0; }
-.mat-summary-item > svg { flex: 0 0 auto; color: var(--mat-mint); stroke-width: 1.65; }
-.mat-summary-item > div { min-width: 0; display: grid; gap: 1px; }
-.mat-summary-item strong { font-size: 22px; line-height: 1.2; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
-.mat-summary-item span { color: var(--mat-muted); font-size: 11.5px; line-height: 1.3; }
-.mat-summary-update strong { font-size: 14px; letter-spacing: 0; }
 .mat-toolbar { display: flex; gap: 10px; margin-bottom: 4px; }
 .mat-search, .mat-select { display: flex; align-items: center; gap: 9px; min-height: 42px; border: 1px solid var(--mat-line); border-radius: 9px; background: var(--mat-panel); color: var(--mat-muted); }
 .mat-search { flex: 1; max-width: 550px; padding: 0 13px; }
@@ -163,10 +156,6 @@
   .mat-header h1 { font-size: 30px; }
   .mat-new { width: 100%; }
   .mat-summary { grid-template-columns: repeat(2, 1fr); gap: 0; padding: 0; }
-  .mat-summary-item { min-height: 75px; padding: 10px 13px; }
-  .mat-summary-item:nth-child(2) { border-right: 0; }
-  .mat-summary-item:nth-child(-n+2) { border-bottom: 1px solid var(--mat-line); }
-  .mat-summary-item strong { font-size: 19px; }
   .mat-toolbar { flex-wrap: wrap; }
   .mat-search { max-width: none; flex-basis: 100%; }
   .mat-select { flex: 1; }
@@ -194,9 +183,6 @@
 .reference-workspace .mat-header h1 { font-size: 24px; margin-top: 5px; }
 .reference-workspace .mat-header p { font-size: 12px; }
 .reference-workspace .mat-summary { gap: 10px; padding: 0; border: 0; background: none; margin-bottom: 14px; }
-.reference-workspace .mat-summary-item { border: 1px solid var(--mat-line); border-radius: 8px; background: var(--mat-panel); padding: 12px; min-height: 64px; }
-.reference-workspace .mat-summary-item strong { font-size: 19px; }
-.reference-workspace .mat-summary-update strong { font-size: 14px; }
 .mat-controls { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
 .mat-controls .mat-filters { order: -1; margin: 0; border: 0; }
 .mat-controls .mat-filters button.is-active { background: var(--mat-mint); color: var(--mat-mint-ink); border-radius: 7px; }
@@ -214,7 +200,6 @@
 @media (max-width: 700px) {
   .reference-workspace .mat-page { padding: 16px 12px; }
   .mat-controls .mat-search { max-width: none; }
-  .reference-workspace .mat-summary-item { min-height: 70px; }
 }
 
 /* Keep the package list, preview and downloads in the same desktop viewport. */
@@ -223,11 +208,6 @@
 .reference-workspace .mat-eyebrow { font-size:11px; }
 .reference-workspace .mat-primary { min-height: 32px; padding: 7px 11px; border-radius: 7px; font-size: 11px; }
 .reference-workspace .mat-summary { gap: 8px; margin-bottom: 10px; }
-.reference-workspace .mat-summary-item { min-height: 48px; padding: 7px 11px; gap: 9px; }
-.reference-workspace .mat-summary-item > svg { width: 20px; height: 20px; }
-.reference-workspace .mat-summary-item strong { font-size: 18px; }
-.reference-workspace .mat-summary-update strong { font-size: 12px; }
-.reference-workspace .mat-summary-item span { font-size: 11px; }
 .reference-workspace .mat-controls { gap: 8px; margin-bottom: 10px; }
 .reference-workspace .mat-controls .mat-search { max-width: 200px; }
 .reference-workspace .mat-search, .reference-workspace .mat-select { min-height: 32px; border-radius: 6px; }
@@ -275,7 +255,6 @@
   .reference-workspace .mat-header { align-items: flex-start; }
   .reference-workspace .mat-header h1 { font-size: 25px; }
   .reference-workspace .mat-primary { min-height: 40px; }
-  .reference-workspace .mat-summary-item { min-height: 65px; }
   .reference-workspace .mat-controls .mat-search { max-width: none; }
   .reference-workspace .mat-toolbar { flex-wrap: wrap; width: 100%; }
   .reference-workspace .mat-search { min-height: 40px; }
@@ -291,7 +270,6 @@
 
 .reference-workspace .mat-header h1 { margin: 0 0 3px; line-height: 1.2; }
 .reference-workspace .mat-header p { line-height: 1.4; }
-.reference-workspace .mat-summary-item { min-height: 44px; padding-block: 6px; }
 .reference-workspace .mat-detail-head { padding-block: 9px; }
 .reference-workspace .mat-detail-title h2 { margin: 0 0 3px; line-height: 1.2; }
 .reference-workspace .mat-select::after { top: 5px; }
@@ -350,20 +328,7 @@
 .lavorai-app-shell.product-workspace .mat-detail-actions .mat-primary:hover { filter: brightness(1.06); transform: none; }
 
 .lavorai-app-shell.product-workspace .mat-summary { gap: 12px; margin-bottom: 16px; }
-.lavorai-app-shell.product-workspace .mat-summary-item.pm-insight-panel {
-  background:
-    radial-gradient(ellipse at 12% -15%, color-mix(in srgb, var(--insight-color) 11%, transparent), transparent 70%),
-    var(--pm-card);
-  border: 1px solid color-mix(in srgb, var(--insight-color) 20%, var(--pm-line));
-  border-radius: 14px;
-  padding: 13px 15px;
-  min-height: 0;
-  box-shadow: inset 0 1px 0 #ffffff0a, 0 3px 12px #0002;
-}
-.lavorai-app-shell.product-workspace .mat-summary-item > svg { color: color-mix(in srgb, var(--insight-color, var(--pm-faint)) 60%, var(--pm-fg)); width: 16px; height: 16px; }
-.lavorai-app-shell.product-workspace .mat-summary-item strong { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--pm-fg); }
-.lavorai-app-shell.product-workspace .mat-summary-update strong { font-size: 14px; }
-.lavorai-app-shell.product-workspace .mat-summary-item span { color: var(--pm-muted); font-size: 12px; }
+
 
 /* Filters as pm-seg */
 .lavorai-app-shell.product-workspace .mat-filters { background: var(--pm-inset); border: 1px solid var(--pm-line); border-radius: 9px; padding: 2px; gap: 2px; }

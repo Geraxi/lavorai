@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/session";
 import { GmailInboxView } from "@/components/gmail-inbox-view";
 import { hasGmailConnected } from "@/lib/gmail-client";
 import { getInboxMessages } from "@/lib/inbox-repository";
+import { PeakKpiCard } from "@/components/ui-premium/peak-kpi";
 import { AppTopbar } from "@/components/design/topbar";
 import { countUnreadJobMessages, getDraftReplies, getRecruiterReplies } from "@/lib/dashboard-metrics-shared";
 import { FilePenLine, Mail, MessageSquare } from "lucide-react";
@@ -47,13 +48,9 @@ export default async function InboxPage() {
       <div className="inbox-page">
       <section className="inbox-stats" aria-label={tr("Riepilogo inbox", "Inbox summary")}>
         {stats.map(({ key, icon: StatIcon, value, label, hint }) => (
-          <div key={key} className={`inbox-stat pm-insight-panel ${key === "replies" ? "insight-mint" : key === "unread" ? "insight-cyan" : "insight-violet"}`} data-stat={key}>
-            <span className="pm-chip-icon"><StatIcon size={14} strokeWidth={1.75} aria-hidden /></span>
-            <span className="inbox-stat-text">
-              <span className="inbox-stat-top"><b>{value}</b>{label}</span>
-              <small>{hint}</small>
-            </span>
-          </div>
+          <PeakKpiCard key={key} statId={key} density="compact" value={value} label={label} hint={hint} locale={locale}
+            accent={key === "replies" ? "mint" : key === "unread" ? "cyan" : "violet"}
+            icon={<StatIcon size={15} strokeWidth={1.6} aria-hidden />} />
         ))}
       </section>
       <GmailInboxView
