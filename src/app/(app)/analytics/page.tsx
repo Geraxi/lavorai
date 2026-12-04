@@ -92,7 +92,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
         </header>
 
         {/* Funnel of the period cohort */}
-        <Card className="an-funnel" labelledBy="an-funnel-title">
+        <Card className="pm-insight-panel insight-mint an-funnel" labelledBy="an-funnel-title">
           <CardHead id="an-funnel-title" icon={Route} title={`Dall’invio al colloquio · ${periodLabel}`} />
           <ol className="an-steps">
             <li>
@@ -121,7 +121,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
           </p>
         </Card>
 
-        <Card className="an-trend" labelledBy="an-trend-title">
+        <Card className="pm-insight-panel insight-cyan an-trend" labelledBy="an-trend-title">
           <CardHead id="an-trend-title" icon={Activity} title="Invii e prime risposte" actions={data.sent > 0 ? <TrendLegend series={series} /> : undefined} />
           <div className="pm-pad">
             {data.sent === 0 ? (
@@ -134,7 +134,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
         </Card>
 
         <div className="an-grid">
-          <Card labelledBy="an-outcome-title">
+          <Card className="pm-insight-panel insight-amber" labelledBy="an-outcome-title">
             <CardHead id="an-outcome-title" icon={Layers} title="Esito degli invii registrati" actions={<span className="pm-count">{recorded}</span>} />
             <div className="pm-pad">
               {recorded === 0 ? (
@@ -155,7 +155,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
             <p className="pm-foot">Solo la consegna confermata entra nei conteggi dell’analisi. Una conferma HTTP generica non basta; la consegna email non prova lettura.</p>
           </Card>
 
-          <Card labelledBy="an-quality-title">
+          <Card className="pm-insight-panel insight-mint" labelledBy="an-quality-title">
             <CardHead id="an-quality-title" icon={Sparkles} title="Qualità della ricerca" />
             <ul className="an-meters">
               <Meter label="Match medio stimato" value={data.match} tone={needsFocus ? "amber" : "green"} hint="sul CV attuale, non una previsione" />
@@ -165,7 +165,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
           </Card>
         </div>
 
-        <Card labelledBy="an-roles-title">
+        <Card className="pm-insight-panel insight-violet" labelledBy="an-roles-title">
           <CardHead id="an-roles-title" icon={Briefcase} title="Risultati per ruolo" actions={<span className="pm-count">{data.roles.length}</span>} />
           {data.roles.length === 0 ? (
             <div className="pm-pad"><p className="pm-muted an-small">Nessun invio confermato in questo periodo.</p></div>
@@ -204,7 +204,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
           {data.roles.length > 0 && <>
           <div className="an-tiles" aria-label="Risposte per livello di match">
             {data.segments.map((s, i) => (
-              <div key={i} className="an-tile">
+              <div key={i} className={`pm-insight-panel an-tile ${i === 0 ? "insight-mint" : "insight-amber"}`}>
                 <span className="an-tile-label">{i === 0 ? "Match ≥ 70%" : "Match < 70%"}</span>
                 <strong className="an-tile-value">{s.count ? percent(s.rate) : "—"}</strong>
                 <span className="an-tile-hint">{s.count ? `${s.responses} risposte su ${s.count} invii` : "nessun invio"}</span>
@@ -215,7 +215,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
           </>}
         </Card>
 
-        <section className="pm-card pm-card-featured an-next" aria-labelledby="an-next-title">
+        <section className="pm-card pm-insight-panel insight-mint an-next" aria-labelledby="an-next-title">
           <div>
             <span className="pm-eyebrow">La prossima mossa</span>
             <h2 id="an-next-title">{next.title}</h2>

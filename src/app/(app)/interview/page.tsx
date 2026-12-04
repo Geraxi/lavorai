@@ -303,24 +303,20 @@ function ModeCard({
     gap: 14,
     padding: 22,
     borderRadius: 18,
-    background: highlight
-      ? "linear-gradient(180deg, hsl(var(--primary) / 0.10), transparent 60%)"
-      : "var(--bg-elev)",
-    border: highlight
-      ? "1px solid hsl(var(--primary) / 0.35)"
-      : "1px solid var(--border-ds)",
     textDecoration: "none",
     color: "inherit",
     minHeight: 200,
     opacity: comingSoon ? 0.65 : 1,
   };
 
+  const className = `pm-insight-panel ${highlight ? "insight-mint" : "insight-violet"}`;
+
   // Coming-soon: niente link, card statica (non cliccabile).
   if (comingSoon) {
-    return <div style={{ ...cardStyle, cursor: "default" }}>{inner}</div>;
+    return <div className={className} style={{ ...cardStyle, cursor: "default" }}>{inner}</div>;
   }
   return (
-    <Link href={ctaHref} style={cardStyle}>
+    <Link href={ctaHref} className={className} style={cardStyle}>
       {inner}
     </Link>
   );
@@ -342,14 +338,10 @@ function ApplicationCard({
 
   return (
     <div
+      className={`pm-insight-panel ${mode === "active" ? "insight-mint" : "insight-cyan"}`}
       style={{
-        padding: 16,
+        padding: 17,
         borderRadius: 14,
-        background: "var(--bg-elev)",
-        border:
-          mode === "active"
-            ? "1px solid hsl(var(--primary) / 0.30)"
-            : "1px solid var(--border-ds)",
         display: "flex",
         flexDirection: "column",
         gap: 12,

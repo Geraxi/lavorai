@@ -350,8 +350,17 @@
 .lavorai-app-shell.product-workspace .mat-detail-actions .mat-primary:hover { filter: brightness(1.06); transform: none; }
 
 .lavorai-app-shell.product-workspace .mat-summary { gap: 12px; margin-bottom: 16px; }
-.lavorai-app-shell.product-workspace .mat-summary-item { background: var(--pm-card); border: 1px solid var(--pm-line); border-radius: 14px; padding: 14px 16px; min-height: 0; box-shadow: var(--pm-highlight); }
-.lavorai-app-shell.product-workspace .mat-summary-item > svg { color: var(--pm-faint); width: 16px; height: 16px; }
+.lavorai-app-shell.product-workspace .mat-summary-item.pm-insight-panel {
+  background:
+    radial-gradient(ellipse at 12% -15%, color-mix(in srgb, var(--insight-color) 11%, transparent), transparent 70%),
+    var(--pm-card);
+  border: 1px solid color-mix(in srgb, var(--insight-color) 20%, var(--pm-line));
+  border-radius: 14px;
+  padding: 13px 15px;
+  min-height: 0;
+  box-shadow: inset 0 1px 0 #ffffff0a, 0 3px 12px #0002;
+}
+.lavorai-app-shell.product-workspace .mat-summary-item > svg { color: color-mix(in srgb, var(--insight-color, var(--pm-faint)) 60%, var(--pm-fg)); width: 16px; height: 16px; }
 .lavorai-app-shell.product-workspace .mat-summary-item strong { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--pm-fg); }
 .lavorai-app-shell.product-workspace .mat-summary-update strong { font-size: 14px; }
 .lavorai-app-shell.product-workspace .mat-summary-item span { color: var(--pm-muted); font-size: 12px; }

@@ -47,7 +47,7 @@ export default async function InboxPage() {
       <div className="inbox-page">
       <section className="inbox-stats" aria-label={tr("Riepilogo inbox", "Inbox summary")}>
         {stats.map(({ key, icon: StatIcon, value, label, hint }) => (
-          <div key={key} className="inbox-stat" data-stat={key}>
+          <div key={key} className={`inbox-stat pm-insight-panel ${key === "replies" ? "insight-mint" : key === "unread" ? "insight-cyan" : "insight-violet"}`} data-stat={key}>
             <span className="pm-chip-icon"><StatIcon size={14} strokeWidth={1.75} aria-hidden /></span>
             <span className="inbox-stat-text">
               <span className="inbox-stat-top"><b>{value}</b>{label}</span>

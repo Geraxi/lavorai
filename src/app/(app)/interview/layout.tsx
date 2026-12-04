@@ -1,3 +1,4 @@
+import "./interview-panels.css";
 import Link from "next/link";
 import { CalendarCheck, ChevronRight } from "lucide-react";
 import { checkPremiumPage } from "@/lib/premium-gate";
@@ -27,7 +28,7 @@ export default async function InterviewLayout({ children }: { children: React.Re
             <p className="pm-muted">Inviti a colloquio ricevuti o segnati da te nelle candidature.</p>
           </div>
         </header>
-        <section className="pm-card" aria-labelledby="iv-list-title">
+        <section className="pm-card pm-insight-panel insight-violet iv-invitations" aria-labelledby="iv-list-title">
           <header className="pm-card-head">
             <h2 id="iv-list-title"><CalendarCheck size={15} strokeWidth={1.75} aria-hidden /> I tuoi colloqui <span className="pm-count" data-metric="interviews">{count}</span></h2>
             <Link href="/applications" className="pm-link">Candidature <ChevronRight size={14} aria-hidden /></Link>

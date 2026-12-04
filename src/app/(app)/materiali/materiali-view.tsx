@@ -159,10 +159,10 @@ export function MaterialiView({ items, total }: { items: MaterialItem[]; total: 
       </header>
 
       <section className="mat-summary" aria-label={tr("Riepilogo documenti")}>
-        <div className="mat-summary-item"><FileText size={22} aria-hidden /><div><strong>{total.toLocaleString(locale)}</strong><span>{total === 1 ? (locale === "en" ? "package" : "pacchetto") : tr("pacchetti")}</span></div></div>
-        <div className="mat-summary-item"><FileCheck2 size={22} aria-hidden /><div><strong>{cvCount.toLocaleString(locale)}</strong><span>{one(cvCount, "CV disponibile", "Available CV", "CV disponibili")}{total > items.length ? (locale === "en" ? " in recent packages" : " nei più recenti") : ""}</span></div></div>
-        <div className="mat-summary-item"><Send size={22} aria-hidden /><div><strong>{counts.sent.toLocaleString(locale)}</strong><span>{one(counts.sent, "inviato", "confirmed submission", "inviati")}{total > items.length ? (locale === "en" ? " in recent packages" : " nei più recenti") : ""}</span></div></div>
-        <div className="mat-summary-item mat-summary-update"><Clock3 size={22} aria-hidden /><div><strong>{latest ? date(latest, locale) : "—"}</strong><span>{tr("ultimo pacchetto creato")}</span></div></div>
+        <div className="mat-summary-item pm-insight-panel insight-cyan"><FileText size={22} aria-hidden /><div><strong>{total.toLocaleString(locale)}</strong><span>{total === 1 ? (locale === "en" ? "package" : "pacchetto") : tr("pacchetti")}</span></div></div>
+        <div className="mat-summary-item pm-insight-panel insight-mint"><FileCheck2 size={22} aria-hidden /><div><strong>{cvCount.toLocaleString(locale)}</strong><span>{one(cvCount, "CV disponibile", "Available CV", "CV disponibili")}{total > items.length ? (locale === "en" ? " in recent packages" : " nei più recenti") : ""}</span></div></div>
+        <div className="mat-summary-item pm-insight-panel"><Send size={22} aria-hidden /><div><strong>{counts.sent.toLocaleString(locale)}</strong><span>{one(counts.sent, "inviato", "confirmed submission", "inviati")}{total > items.length ? (locale === "en" ? " in recent packages" : " nei più recenti") : ""}</span></div></div>
+        <div className="mat-summary-item mat-summary-update pm-insight-panel insight-violet"><Clock3 size={22} aria-hidden /><div><strong>{latest ? date(latest, locale) : "—"}</strong><span>{tr("ultimo pacchetto creato")}</span></div></div>
       </section>
 
       {items.length === 0 ? (
