@@ -193,7 +193,7 @@ export default async function DashboardPage() {
         <div className="dash-grid">
           <div className="dash-column dash-actions">
             {/* Next step (featured) */}
-            <section className="pm-card pm-card-featured dash-next" aria-labelledby="dash-next-title">
+            <section className="pm-card dash-panel dash-panel-mint dash-next" aria-labelledby="dash-next-title">
               <div className="dash-next-body">
                 <div className="dash-next-text">
                   <div className="pm-eyebrow"><span className="pm-dot tone-green" aria-hidden /> {tr("Il prossimo passo", "Your next step")}</div>
@@ -207,7 +207,7 @@ export default async function DashboardPage() {
             </section>
 
             {/* Progress */}
-            <section aria-labelledby="dash-progress-title" className="pm-card dash-progress">
+            <section aria-labelledby="dash-progress-title" className="pm-card dash-panel dash-panel-blue dash-progress">
               <header className="pm-card-head">
                 <h2 id="dash-progress-title"><Briefcase size={15} strokeWidth={1.75} aria-hidden /> {tr("Avanzamento candidature", "Application progress")}</h2>
                 <Link href="/applications" className="pm-link">{tr("Vedi tutte", "View all")} <ChevronRight size={14} strokeWidth={1.75} aria-hidden /></Link>
@@ -235,7 +235,7 @@ export default async function DashboardPage() {
 
             {/* Remaining to-do items */}
             {rest.length > 0 && (
-              <section className="pm-card" aria-labelledby="dash-todo-title">
+              <section className="pm-card dash-panel dash-panel-amber dash-todo" aria-labelledby="dash-todo-title">
                 <header className="pm-card-head">
                   <h2 id="dash-todo-title"><CircleAlert size={15} strokeWidth={1.75} aria-hidden /> {tr("Richiede attenzione", "Needs attention")}</h2>
                   <Link href="/inbox" className="pm-link">{tr("Apri inbox", "Open inbox")} <ChevronRight size={14} strokeWidth={1.75} aria-hidden /></Link>
@@ -246,7 +246,7 @@ export default async function DashboardPage() {
                       <Link href={item.href} className="pm-row">
                         <span className="pm-row-text">
                           <strong>{item.title}</strong>
-                          <small>{item.detail}</small>
+                          <small title={item.detail}>{item.detail}</small>
                         </span>
                         {item.unread === true && <Pill tone="amber">{tr("Non letto", "Unread")}</Pill>}
                         <ChevronRight size={15} strokeWidth={1.75} aria-hidden className="pm-row-go" />
@@ -261,7 +261,7 @@ export default async function DashboardPage() {
 
           <div className="dash-column dash-results">
             {/* Weekly trend */}
-            <section aria-labelledby="dash-trend-title" className="pm-card dash-trend">
+            <section aria-labelledby="dash-trend-title" className="pm-card dash-panel dash-panel-mint dash-trend">
               <header className="pm-card-head">
                 <h2 id="dash-trend-title"><TrendingUp size={15} strokeWidth={1.75} aria-hidden /> {tr("Andamento settimanale", "Weekly trend")}</h2>
                 {trendHasData && <TrendLegend series={trendSeriesMeta} />}
@@ -284,7 +284,7 @@ export default async function DashboardPage() {
             </section>
 
             {/* Activity */}
-            <section className="pm-card" aria-labelledby="dash-activity-title">
+            <section className="pm-card dash-panel dash-panel-violet dash-activity" aria-labelledby="dash-activity-title">
               <header className="pm-card-head">
                 <h2 id="dash-activity-title"><Clock size={15} strokeWidth={1.75} aria-hidden /> {tr("Attività recente", "Recent activity")}</h2>
               </header>
@@ -297,7 +297,7 @@ export default async function DashboardPage() {
                         <Avatar name={app.job.company ?? ""} />
                         <span className="pm-row-text">
                           <strong>{app.job.company}</strong>
-                          <small>{app.job.title}</small>
+                          <small title={app.job.title}>{app.job.title}</small>
                         </span>
                         {app.stage && <Pill tone={STAGE_TONE[app.stage]}>{STAGE_LABEL[app.stage][lang]}</Pill>}
                         <time className="pm-time" dateTime={app.createdAt.toISOString()}>{formatRelativeTime(app.createdAt, locale)}</time>
@@ -310,7 +310,7 @@ export default async function DashboardPage() {
               )}
             </section>
             {/* Discover */}
-            <section className="pm-card" aria-labelledby="dash-discover-title">
+            <section className="pm-card dash-panel dash-panel-blue" aria-labelledby="dash-discover-title">
               <header className="pm-card-head">
                 <h2 id="dash-discover-title"><Compass size={15} strokeWidth={1.75} aria-hidden /> {tr("Scopri", "Discover")}</h2>
               </header>
@@ -326,7 +326,7 @@ export default async function DashboardPage() {
 
           <aside className="dash-column dash-side" aria-label={tr("Profilo e documenti", "Profile and documents")}>
             {/* CV */}
-            <section className="pm-card" aria-labelledby="dash-cv-title">
+            <section className="pm-card dash-panel dash-panel-cyan dash-cv-panel" aria-labelledby="dash-cv-title">
               <header className="pm-card-head">
                 <h2 id="dash-cv-title"><FileText size={15} strokeWidth={1.75} aria-hidden /> {tr("Il tuo CV", "Your CV")}</h2>
                 {hasCv && <Link href="/cv" className="pm-link">{tr("Modifica", "Edit")} <ChevronRight size={14} strokeWidth={1.75} aria-hidden /></Link>}
@@ -353,7 +353,7 @@ export default async function DashboardPage() {
             </section>
 
             {/* Profile */}
-            <section className="pm-card" aria-labelledby="dash-profile-title">
+            <section className="pm-card dash-panel dash-panel-mint" aria-labelledby="dash-profile-title">
               <header className="pm-card-head">
                 <h2 id="dash-profile-title"><UserRound size={15} strokeWidth={1.75} aria-hidden /> {tr("Il tuo profilo", "Your profile")}</h2>
                 <span className="pm-count">{profileDone}/{profileChecklist.length}</span>
@@ -373,7 +373,7 @@ export default async function DashboardPage() {
             </section>
 
             {/* Interviews */}
-            <section className="pm-card" aria-labelledby="dash-interviews-title">
+            <section className="pm-card dash-panel dash-panel-violet" aria-labelledby="dash-interviews-title">
               <header className="pm-card-head">
                 <h2 id="dash-interviews-title"><CalendarCheck size={15} strokeWidth={1.75} aria-hidden /> {tr("Colloqui", "Interviews")}</h2>
                 {interviews > 0 && <Link href="/interview" className="pm-link">{tr("Vedi tutti", "View all")} <ChevronRight size={14} strokeWidth={1.75} aria-hidden /></Link>}
@@ -386,7 +386,7 @@ export default async function DashboardPage() {
                         <Avatar name={iv.job.company ?? ""} />
                         <span className="pm-row-text">
                           <strong>{iv.job.company}</strong>
-                          <small>{iv.job.title}</small>
+                          <small title={iv.job.title}>{iv.job.title}</small>
                         </span>
                         {iv.lastReplyAt && <time className="pm-time" dateTime={iv.lastReplyAt.toISOString()}>{formatRelativeTime(iv.lastReplyAt, locale)}</time>}
                       </Link>
