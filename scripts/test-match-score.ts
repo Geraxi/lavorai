@@ -64,10 +64,25 @@ function testTruncatedVsFullDescription() {
   assert(high > low + 25, `full description must lift the score (low=${low} high=${high})`);
 }
 
+function testBilingualExperience() {
+  const cv = { title: "Data Analyst", summary: "", experiences: [], skills: [] };
+  assert.equal(quickMatchScore(cv, "Senior Analista Dati\nAcme\nAnalisi report"), 70);
+  assert.equal(quickMatchScore(cv, "Analista vendite\nAcme\nReparto analista dati"), 0,
+    "The translated role must be in the actual posting title, not its description");
+  assert.equal(quickMatchScore(cv, "Stagista Analista Dati\nAcme\nStage"), 0);
+  assert.equal(quickMatchScore({ ...cv, title: "Tecnica di laboratorio" }, "Laboratory Technician\nAcme"), 70);
+  assert.equal(quickMatchScore({ ...cv, title: "Analista finanziario" }, "Data Analyst\nAcme"), 0);
+  assert.equal(quickMatchScore({ ...cv, title: "Assistant to the Data Analyst" }, "Analista Dati\nAcme"), 0);
+}
+
 function testSentinels() {
   assert.equal(quickMatchScore(profile, ""), 100, "missing job text sentinel");
   assert.equal(quickMatchScore({ title: "", summary: "", experiences: [], skills: [] } as never, fullstack), 100, "empty profile sentinel");
   assert(quickMatchScore(profile, fullstack) <= 99, "real scores never collide with the 100 sentinel");
+  const sparse = { title: "QA", summary: "", experiences: [], skills: [] };
+  assert.equal(quickMatchScore(sparse, fullstack), 100, "nonempty title can normalize to no evidence");
+  const noOverlap = { ...sparse, skills: [{ name: "Histology" }] };
+  assert.equal(quickMatchScore(noOverlap, fullstack), 0, "an unrelated usable skill produces a genuine zero");
 }
 
 function testRoleQuery() {
@@ -129,5 +144,6 @@ testScaling();
 testTokenization();
 testTruncatedVsFullDescription();
 testSentinels();
+testBilingualExperience();
 testRoleQuery();
 console.log("match score: all tests passed");

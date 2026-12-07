@@ -30,7 +30,7 @@ function loadModule(path: string, dependencies: Record<string, unknown>, globals
   return module.exports;
 }
 
-async function testCronBothPasses(paidRecall = false) {
+async function testCronBothPasses(paidRecall = false, missingScoreCase = false) {
   const backfillCalls: number[] = [];
   const created: Array<Record<string, any>> = [];
   const queued: string[] = [];
@@ -48,12 +48,17 @@ async function testCronBothPasses(paidRecall = false) {
     job("wrong-location", { company: "LocationCo", location: "Berlin" }),
     job("wrong-employment", { company: "FreelanceCo", contractType: "freelance" }),
     job("wrong-salary", { company: "SalaryCo", salaryMin: 30_000, salaryMax: 40_000 }),
+    ...(missingScoreCase ? [
+      job("unavailable-first", { company: "UnscoredCo", description: "unavailable-score" }),
+      job("unavailable-second", { description: "unavailable-score", postedAt: new Date("2026-01-02T00:00:00.000Z") }),
+      job("valid-zero", { description: "valid-zero-score" }),
+    ] : []),
     ...(paidRecall ? [job("unsupported-channel", { company: "ClosedChannelCo" })] : []),
   ];
   const noisyJobs = Array.from({ length: 450 }, (_, i) => job(`false-${i}`, { title: "Product Designerly" }));
   const storedJobs = [...noisyJobs, ...jobs];
   const preferences = {
-    autoApplyMode: "auto", matchMin: 50, dailyCap: 5, rolesJson: '["Product Designer"]',
+    autoApplyMode: "auto", matchMin: missingScoreCase ? 0 : 50, dailyCap: 5, rolesJson: '["Product Designer"]',
     locationsJson: '["Milano"]', salaryMin: 50, employmentType: "employee",
   };
   const user = {
@@ -103,8 +108,10 @@ async function testCronBothPasses(paidRecall = false) {
     "@/lib/db": { prisma },
     "@/lib/admin-user-actions": { monthlyQuotaSince: () => new Date(0) },
     "@/lib/cv-profile-types": { rowToProfile: () => ({ experiences: [], skills: [], title: "Product Designer", summary: "" }) },
-    "@/lib/match-score": { quickMatchScore: (profile: { experiences: unknown[] }) => {
+    "@/lib/match-score": { quickMatchScore: (profile: { experiences: unknown[] }, posting: string) => {
       assert.equal(profile.experiences.length, 0, "Desired search roles must never be synthesized into CV experience to boost scores");
+      if (posting.endsWith("unavailable-score")) return 100;
+      if (posting.endsWith("valid-zero-score")) return 0;
       return 90;
     } },
     "@/lib/application-queue": { enqueueApplication: async (id: string) => queued.push(id) },
@@ -164,10 +171,15 @@ async function testCronBothPasses(paidRecall = false) {
   for (const board of ["adzuna", "weworkremotely", "arbeitnow", "jobicy", "himalayas", "remoteok"]) {
     assert.ok(!poolQuery.includes(`"${board}"`), `Board rows (${board}) are never direct candidates; only their resolved ATS posting is`);
   }
-  assert.deepEqual(created.map((a) => a.jobId), ["valid-first", "wrong-location", "valid-second-same-company"],
+  const expected = ["valid-first", "wrong-location", "valid-second-same-company", ...(missingScoreCase ? ["valid-zero"] : [])];
+  assert.deepEqual(created.map((a) => a.jobId), expected,
     "Location is a soft ranking signal: Berlin is eligible; pass 1 takes unique companies first");
-  assert.equal(queued.length, 3);
-  assert.equal(stats.applicationsEnqueued, 3);
+  assert.equal(queued.length, expected.length);
+  assert.equal(stats.applicationsEnqueued, expected.length);
+  if (missingScoreCase) {
+    assert.equal(stats.skippedMatchThreshold, 0, "unavailable evidence is not a numeric below-threshold rejection");
+    assert.ok(!created.some(app => app.jobId.startsWith("unavailable-")), "both passes require a genuine score even with matchMin=0");
+  }
   assert.equal(stats.skippedLocationMismatch, 0);
   assert.equal(stats.skippedEmploymentMismatch, 1);
   assert.equal(stats.errors, 0);
@@ -441,7 +453,7 @@ async function testRecruiterEmail() {
 }
 
 async function main() {
-  if (!process.argv.includes("--email-only")) { await testCronBothPasses(); await testCronBothPasses(true); }
+  if (!process.argv.includes("--email-only")) { await testCronBothPasses(); await testCronBothPasses(true); await testCronBothPasses(false, true); }
   if (!process.argv.includes("--cron-only")) await testRecruiterEmail();
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });
