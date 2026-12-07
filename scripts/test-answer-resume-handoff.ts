@@ -1,3 +1,5 @@
+import * as uncertainSubmission from "../src/lib/uncertain-submission";
+import * as materialPreparation from "../src/lib/application-material-preparation";
 import * as customerRollout from "../src/lib/customer-rollout";
 /**
  * Answer-resumption handoffs: a skip-list (Ashby) answers_claimed row must
@@ -187,6 +189,8 @@ function loadWorker(opts: {
   };
   const mocks: Record<string, unknown> = {
     "./customer-rollout": customerRollout,
+    "@/lib/application-material-preparation": materialPreparation,
+    "@/lib/uncertain-submission": uncertainSubmission,
     "@/lib/application-pause": { applicationsPaused: () => false, assertApplicationsRunning: () => undefined },
     "@/lib/ai-usage": { withAiUsageContext: (_ctx: unknown, run: () => unknown) => run() },
     "@/lib/db": { prisma },

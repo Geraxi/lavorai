@@ -1,5 +1,5 @@
 import type { CVProfile } from "@/lib/cv-profile-types";
-import { titleMatchesRole } from "@/lib/role-match";
+import { isInternshipTitle, titleMatchesRole } from "@/lib/role-match";
 
 /**
  * Quick match score tra profilo utente e un job posting. 0-99 (100 = input
@@ -29,6 +29,27 @@ import { titleMatchesRole } from "@/lib/role-match";
  */
 const SKILL_TARGET = 8;
 const SUMMARY_TARGET = 12;
+
+// Conservative, whole-phrase equivalents for documented CV experience.
+// Used only against the job title, never to infer a skill from a desired role.
+const ROLE_EQUIVALENTS = [
+  ["accountant", "contabile"],
+  ["account manager", "responsabile clienti"],
+  ["sales representative", "rappresentante commerciale"],
+  ["business analyst", "analista aziendale"],
+  ["data analyst", "analista dati"],
+  ["laboratory technician", "tecnico di laboratorio", "tecnica di laboratorio"],
+  ["customer support specialist", "specialista assistenza clienti"],
+  ["project coordinator", "coordinatore di progetto", "coordinatrice di progetto"],
+] as const;
+
+function hasEquivalentCvRole(jobTitle: string, cvRole: string): boolean {
+  // Do not turn an internship into evidence of fit via a translated alias.
+  if (isInternshipTitle(jobTitle)) return false;
+  const role = cvRole.replace(/^(?:senior|junior|lead)\s+|\s+(?:senior|junior|lead)$/g, "");
+  return ROLE_EQUIVALENTS.some((group) => group.some((phrase) => role === phrase)
+    && group.some((phrase) => phrase !== role && containsTerm(jobTitle, phrase)));
+}
 
 export function quickMatchScore(
   profile: Pick<CVProfile, "skills" | "experiences" | "title" | "summary">,
@@ -76,7 +97,7 @@ export function quickMatchScore(
   const jobHead = canonicalRole(job.slice(0, 160));
   for (const role of roles) {
     const r = canonicalRole(role);
-    if (r.length >= 4 && (containsTerm(jobHead, r) || titleMatchesRole(jobTitle, r))) {
+    if (r.length >= 4 && (containsTerm(jobHead, r) || titleMatchesRole(jobTitle, r) || hasEquivalentCvRole(jobTitle, r))) {
       score = Math.max(score, 55) + 15;
       break;
     }

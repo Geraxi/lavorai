@@ -849,18 +849,15 @@ async function processUser(
   // così se la quota giornaliera si esaurisce non sprechiamo slot sui
   // match deboli. A parità di score prevalgono i tie-break aziende
   // meno contattate (diversificazione) e postedAt più recente.
-  const roleProfileForScore = profile;
-  const scoreCache = new Map<string, number>();
-  const scoreOf = (j: (typeof jobs)[number]): number => {
-    let s = scoreCache.get(j.id);
-    if (s === undefined) {
-      s = quickMatchScore(
-        roleProfileForScore,
-        `${j.title}\n${j.company ?? ""}\n${j.description}`,
-      );
-      scoreCache.set(j.id, s);
-    }
-    return s;
+  const scoreCache = new Map<string, number | null>();
+  const scoreOf = (job: (typeof jobs)[number]): number | null => {
+    const cached = scoreCache.get(job.id);
+    if (cached !== undefined) return cached;
+    const raw = quickMatchScore(profile, `${job.title}\n${job.company ?? ""}\n${job.description}`);
+    // quickMatchScore reserves 100 for unavailable evidence; 0 is a real score.
+    const score = raw === 100 ? null : raw;
+    scoreCache.set(job.id, score);
+    return score;
   };
 
   jobs.sort((a, b) => {
@@ -875,8 +872,8 @@ async function processUser(
     const delivery = compareJobsForAutoApply(a, b);
     if (delivery) return delivery;
     // 1. Match score DESC (più congruo prima)
-    const sb = scoreOf(b);
-    const sa = scoreOf(a);
+    const sb = scoreOf(b) ?? -1;
+    const sa = scoreOf(a) ?? -1;
     if (sb !== sa) return sb - sa;
     // 1b. Location is a soft ranking signal (never a reject).
     const locRank = (j: typeof a) => {
@@ -1012,10 +1009,8 @@ async function processUser(
     }
 
     // Desired roles are search intent, not CV experience or evidence of fit.
-    const score = quickMatchScore(
-      profile,
-      `${job.title}\n${job.company ?? ""}\n${job.description}`,
-    );
+    const score = scoreOf(job);
+    if (score === null) continue;
     if (prefs.matchMin > 0 && score < prefs.matchMin) {
       stats.skippedMatchThreshold++;
       if (paidThresholdRejects) countPaidThresholdReject(paidThresholdRejects, score, prefs.matchMin);
@@ -1122,10 +1117,8 @@ async function processUser(
       if (cKey2 && (companyCount30d.get(cKey2) ?? 0) >= COMPANY_CAP_30D)
         continue;
 
-      const score = quickMatchScore(
-        profile,
-        `${job.title}\n${job.company ?? ""}\n${job.description}`,
-      );
+      const score = scoreOf(job);
+      if (score === null) continue;
       if (prefs.matchMin > 0 && score < prefs.matchMin) continue;
 
       // Salta se già candidato a questo job (pass 1)

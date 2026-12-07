@@ -49,9 +49,11 @@ async function main() {
   assert.ok(creates.every((at) => at > helper), "application rows are created only inside the admission helper");
   const admissions = [...cron.matchAll(/admitAutoApplyApplication\(/g)].map((m) => m.index!).filter((at) => at < helper);
   assert.ok(admissions.length >= 2);
-  for (const at of admissions) assert.ok(cron.slice(Math.max(0, at - 600), at).includes('livenessGate.verdict(job) === "closed"'), "create is preceded by liveness gate");
+  for (const at of admissions) assert.ok(cron.slice(Math.max(0, at - 600), at).includes('gateFor(job).verdict(job) === "closed"'), "create is preceded by liveness gate");
   const consent = readFileSync("src/app/api/applications/consent/route.ts", "utf8");
-  assert.ok(consent.indexOf("gate.verdict(a.job)") < consent.indexOf('data: { status: "queued", consentGrantedAt'), "consent checks liveness before queueing");
+  const consentCheck = consent.indexOf("gate.verdict(a.job)");
+  const consentQueue = consent.indexOf('data: { status: "queued", consentGrantedAt');
+  assert.ok(consentCheck >= 0 && consentCheck < consentQueue, "consent checks liveness before queueing");
   console.log("auto-apply liveness gate tests passed");
 }
 main().catch((e) => { console.error(e); process.exit(1); });
