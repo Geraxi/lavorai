@@ -109,7 +109,10 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvFit><D
     await page.addScriptTag({content:client.outputFiles![0].text});
     await page.locator(".dash-cv-fit[data-fitted]").waitFor();
     assert.equal(await page.locator(".dash [data-kpi]").count(),5);
-    assert.equal(await page.locator(".dash .dash-stage").count(),STAGE_ORDER.length);
+    assert.equal(await page.locator(".dash-activity .pm-row").count(),3,"Home shows just three most recent items");
+    assert.equal(await page.locator(".dash-progress, .dash-todo, .dash-interviews, .peak-kpi-hint, .peak-kpi-top span").count(),0,"No duplicated blocks or secondary KPI text");
+    assert.equal(await page.locator(".dash-activity .pm-link").getAttribute("href"),"/applications");
+    assert.equal(await page.locator(".dash-trend .pm-link").getAttribute("href"),"/analytics");
     assert.equal(await page.locator(".dash details, .dash [hidden]").count(),0);
     async function visiblePaper(){
       return page.locator(".dash-cv-fit").evaluate(frame=>{
@@ -133,13 +136,14 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvFit><D
     await painted();
     assert.equal(await desktopRows(),1,"Laptop KPIs share one row");
     assert.ok(await visiblePaper(),"CV remains inside the frame on laptop");
+    assert.ok(await page.locator(".dash-grid").evaluate(el=>el.getBoundingClientRect().bottom<=800),"Laptop overview also fits");
     await page.setViewportSize({width:390,height:844});
     await painted();
     await page.locator(".dash-cv-paper").scrollIntoViewIfNeeded();
     assert.ok(await visiblePaper(),"CV is not clipped on mobile");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390,"Mobile has no horizontal scrolling");
     assert.equal(await page.locator('a.dash-cv-sheet').getAttribute("href"),"/cv");
-    console.log("PASS dashboard browser fixture: dense desktop stays in one viewport, KPIs one row on desktop and laptop, CV complete in both themes and on mobile; no disclosure or horizontal overflow");
+    console.log("PASS dashboard browser fixture: no duplicate panels, three recent items, one-screen desktop and laptop, full CV, mobile width and no disclosures");
   }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

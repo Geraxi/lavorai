@@ -18,16 +18,18 @@ export default function DashboardLoading() {
         </div>
         <div className="pm-card dash-command dash-placeholder dash-placeholder-command" aria-hidden><span className="dash-placeholder-line" /></div>
         <div className="dash-grid" aria-hidden>
-          {[0, 1, 2].map((column) => (
-            <div className={`dash-column ${column === 2 ? "dash-side" : ""}`} key={column}>
-              {[0, 1].map((panel) => (
-                <div className="pm-card dash-panel dash-placeholder" key={panel}>
-                  <span className="dash-placeholder-line" />
-                  <span className="dash-placeholder-block" />
-                </div>
-              ))}
-            </div>
-          ))}
+          <div className="dash-column">
+            {[0, 1].map((panel) => (
+              <div className="pm-card dash-panel dash-placeholder" key={panel}>
+                <span className="dash-placeholder-line" />
+                <span className="dash-placeholder-block" />
+              </div>
+            ))}
+          </div>
+          <div className="pm-card dash-panel dash-placeholder">
+            <span className="dash-placeholder-line" />
+            <span className="dash-placeholder-block" />
+          </div>
         </div>
       </div>
     </>

@@ -174,7 +174,7 @@ async function main() {
   assert.equal(pages, 2, "Dashboard evidence query paginates instead of silently truncating totals");
   const kpis: Record<string, unknown> = {};
   const kpiLinks: Record<string, unknown> = {};
-  const stageCounts: Record<string, number> = {};
+
   const sections: string[] = [];
   let hasDisclosure = false;
   const walk = (node: any) => {
@@ -193,12 +193,12 @@ async function main() {
     }
     if (node.type === "section" && node.props?.["aria-labelledby"]) sections.push(node.props["aria-labelledby"]);
     if (node.type === "details" || node.props?.hidden) hasDisclosure = true;
-    if (node.props?.["data-stage"]) stageCounts[node.props["data-stage"]] = node.props["data-count"];
+
     walk(node.props?.children);
   };
   walk(rendered);
   assert.deepEqual(Object.keys(kpis), ["confirmed", "sent_unverified", "replies", "interviews", "offers"]);
-  assert.deepEqual(sections, ["dash-next-title", "dash-discover-title", "dash-progress-title", "dash-trend-title", "dash-activity-title", "dash-interviews-title", "dash-cv-title", "dash-profile-title"]);
+  assert.deepEqual(sections, ["dash-next-title", "dash-trend-title", "dash-activity-title", "dash-cv-title"]);
   assert.equal(hasDisclosure, false, "Dashboard panels are visible directly, with no dropdown");
   assert.deepEqual(kpiLinks, {
     confirmed: "/applications?filter=sent", sent_unverified: "/applications?filter=sent_unverified",
@@ -219,6 +219,7 @@ async function main() {
   assert.equal(kpis.replies, "1", "Recruiter replies come from human, non-security-code source rows");
   assert.equal(kpis.interviews, "1", "Interviews count recruiter/user evidence only");
   assert.equal(kpis.offers, "1", "Manual offer status remains intact");
+  const {stages:stageCounts} = await metrics.getApplicationStageCounts("owner");
   assert.equal(stageCounts.sent, 1, "Progress 'sent' uses receipts/confirmedAt only, not Resend delivered");
   assert.equal(stageCounts.submitted, 1, "Resend accepted is provider-accepted, not ATS-accepted");
   assert.equal(stageCounts.email_delivered, 1, "Resend delivered stays a distinct email-delivered count");
