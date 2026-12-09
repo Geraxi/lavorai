@@ -188,3 +188,19 @@ jobs:
           node --import tsx scripts/test-assisted-opportunity.ts
           node --import tsx scripts/test-assisted-packet.ts
           node --import tsx scripts/test-assisted-route-postgres.ts
+
+      - name: Reviewed apply Greenhouse pilot (synthetic only)
+        env:
+          PGPASSWORD: ci_password
+          REVIEWED_PILOT_TEST_DATABASE_URL: "postgresql://ci_user:ci_password@127.0.0.1:5432/lavorai_approved_pilot_test?connection_limit=16"
+        run: |
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_approved_pilot_test'
+          node --import tsx scripts/test-reviewed-apply-pilot.ts
+
+      - name: Reviewed apply mail outbox and shared quota (synthetic only)
+        env:
+          PGPASSWORD: ci_password
+          REVIEWED_MAIL_TEST_DATABASE_URL: "postgresql://ci_user:ci_password@127.0.0.1:5432/lavorai_approved_pilot_mail?connection_limit=16"
+        run: |
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_approved_pilot_mail'
+          npm run test:reviewed-mail-pilot
