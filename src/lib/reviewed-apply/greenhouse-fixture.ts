@@ -60,8 +60,8 @@ export async function runGreenhouseFixture(id:string, mode:FixtureMode = "normal
   let postsAllowed = false;
   let receiptId: string|undefined;
   const end = async (result:Parameters<typeof finishPilot>[3]) => {
-    await finishPilot(id,claimToken,revision,result);
-    return {posts,state:result.state};
+    const recorded=await finishPilot(id,claimToken,revision,result);
+    return {posts,state:recorded?result.state:"unavailable" as const};
   };
 
   let folder: string|undefined;
@@ -129,7 +129,11 @@ export async function runGreenhouseFixture(id:string, mode:FixtureMode = "normal
       ? parseVerifiedSubmissionReceipt(JSON.stringify(outcome.receipt),"portal_greenhouse") : null;
     if (proof?.kind==="http" && posts===1 && receiptId && proof.receiptId===receiptId &&
         proof.jobId===PILOT_JOB_ID && proof.endpoint===PILOT_POST_URL) {
-      return await end({state:"submitted",receiptId});
+      const submitted=await end({state:"submitted",receiptId});
+      // Notification pressure can never erase or block the application receipt.
+      // A missed enqueue can be reconstructed from the proven receipt later.
+      if(submitted.state==="submitted") await import("./mail/outbox").then(({enqueueFixtureReceipt})=>enqueueFixtureReceipt(id)).catch(()=>null);
+      return submitted;
     }
     if (posts || postsAllowed) return await end({state:"failed",failure:"submission_unconfirmed_no_retry"});
     if (outcome.status==="needs_user_input") return await end({state:"needs_user_input",failure:"required_form_answer"});

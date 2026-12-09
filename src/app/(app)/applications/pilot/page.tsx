@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { MAIL_ACCOUNT, mailPilotEnabled } from "@/lib/reviewed-apply/mail/policy";
 import { getOwnedDraft, pilotMatch, readDraft } from "@/lib/reviewed-apply/store";
 import { pilotStopped } from "@/lib/reviewed-apply/scope";
 import { PilotForm } from "./pilot-form";
@@ -20,6 +22,9 @@ export default async function ReviewPilotPage() {
   if (!match) return <main className="space-y-3 p-6"><h1>Pilot candidature</h1><p>Nessun annuncio sintetico disponibile.</p></main>;
   const row=match.row ? await getOwnedDraft(userId,match.row.id) : null;
   const snapshot=row ? readDraft(row).snapshot : null;
+  const notice=row?.state==="submitted"&&mailPilotEnabled()?await prisma.reviewedMailOutbox.findFirst({
+    where:{userId,account:MAIL_ACCOUNT,template:"pilot_receipt",eventRef:row.id},select:{state:true},
+  }).catch(()=>null):null;
   const utcDay=(d:Date|null|undefined)=>d?.toISOString().slice(0,10);
   const used=utcDay(row?.transmitAt)===utcDay(new Date()) ? 1 : 0;
   return <main className="mx-auto max-w-4xl space-y-6 p-6">
@@ -54,6 +59,7 @@ export default async function ReviewPilotPage() {
       {row.state==="approved"&&row.expiresAt&&<p>Approvata per 15 minuti. In attesa del worker di test.</p>}
       {row.state==="submitted"&&row.receiptId&&row.submittedAt&&<div role="status">
         <p>Ricevuta sintetica: {row.receiptId}</p><p>Registrata: {row.submittedAt.toISOString()}</p>
+        {mailPilotEnabled()&&<p>Notifica di test: {notice?.state==="accepted"?"accettata dal provider finto":notice?.state==="uncertain"?"esito incerto, nessun reinvio automatico":notice?.state==="failed"||notice?.state==="expired"?"non inviata":"in attesa"}.</p>}
         <p>CV versione {row.revision}, SHA-256: <code className="break-all">{snapshot.cvDigest}</code></p>
       </div>}
       {row.state==="needs_user_input"&&<p role="status">Il modulo richiede una risposta aggiuntiva. Nessun dato trasmesso: verifica il modulo prima di una nuova approvazione.</p>}
