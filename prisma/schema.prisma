@@ -161,6 +161,7 @@ model User {
   accounts       Account[]
   sessions       Session[]
   portalSessions PortalSession[]
+  reviewedMailOutbox ReviewedMailOutbox[]
   applications   Application[]
   cvDocuments    CVDocument[]
   preferences         UserPreferences?
@@ -1377,4 +1378,59 @@ model ReviewedApplyPilotEvent {
   createdAt DateTime @default(now())
 
   @@index([pilotId, createdAt])
+}
+
+/// Shared quota for the local test notification provider. Never use an API key
+/// or recipient in this row. Limits are per provider account, not per worker.
+model ReviewedMailQuota {
+  account         String   @id
+  sampledAt       DateTime
+  dailyUsed       Int
+  dailyLimit      Int?
+  dailyResetsAt   DateTime
+  monthlyUsed     Int
+  monthlyLimit    Int?
+  monthlyResetsAt DateTime
+  rateLimit       Int
+  nextStartAt     DateTime?
+  inFlightId      String?
+  inFlightUntil   DateTime?
+}
+
+model ReviewedMailOutbox {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account         String
+  dedupeKey       String   @unique
+  eventRef        String
+  template        String
+  priority        Int
+  encryptedData   String?  @db.Text
+  state           String   @default("queued")
+  attempts        Int      @default(0)
+  nextAttemptAt   DateTime @default(now())
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  providerId      String?
+  reason          String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([account, state, priority, nextAttemptAt])
+  @@index([account, template, eventRef])
+}
+
+/// Ledger has no recipient, message, or FK which could refund quota on deletion.
+model ReviewedMailAttempt {
+  id          String   @id @default(cuid())
+  account     String
+  outboxId    String
+  ordinal     Int
+  reservedAt  DateTime
+  outcome     String
+  settledAt   DateTime?
+
+  @@unique([outboxId, ordinal])
+  @@index([account, reservedAt])
 }
