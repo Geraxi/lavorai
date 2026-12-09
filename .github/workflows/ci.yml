@@ -204,3 +204,8 @@ jobs:
         run: |
           psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_approved_pilot_mail'
           npm run test:reviewed-mail-pilot
+
+      - name: Muse browser pilot (mock API, synthetic fixture)
+        run: |
+          npx tsc --noEmit --target es2022 --module esnext --moduleResolution bundler --strict --skipLibCheck --esModuleInterop scripts/{muse/pilot,run-muse-browser-pilot,test-muse-browser-pilot}.ts
+          node --import tsx scripts/test-muse-browser-pilot.ts
