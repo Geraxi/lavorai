@@ -9,7 +9,7 @@ export default function DashboardLoading() {
       <div className="dash" aria-busy="true" aria-label="Dashboard">
         <div className="dash-kpis" aria-hidden>
           {[0, 1, 2, 3, 4].map((index) => (
-            <div className="peak-kpi-card dash-placeholder" key={index}>
+            <div className="dash-stat dash-placeholder" key={index}>
               <span className="dash-placeholder-line" />
               <span className="dash-placeholder-line dash-placeholder-number" />
               <span className="dash-placeholder-line dash-placeholder-detail" />

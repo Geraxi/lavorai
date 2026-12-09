@@ -169,6 +169,13 @@ async function main() {
     "./chart-path": load("src/components/ui-premium/chart-path.ts", {}),
   });
   dependencies["@/components/ui-premium/peak-kpi"] = peakKpi;
+  dependencies["@/components/dashboard-activity-chart"] = { DashboardActivityChart: "DashboardActivityChart" };
+  const statTile = load("src/components/dashboard-stat-tile.tsx", {
+    "react/jsx-runtime": dependencies["react/jsx-runtime"],
+    "next/link": dependencies["next/link"],
+    "lucide-react": { ArrowUpRight: "ArrowUpRight" },
+  });
+  dependencies["@/components/dashboard-stat-tile"] = statTile;
   const dashboard = load("src/app/(app)/dashboard/page.tsx", dependencies);
   const rendered = await dashboard.default();
   assert.equal(pages, 2, "Dashboard evidence query paginates instead of silently truncating totals");
@@ -186,7 +193,7 @@ async function main() {
       const find = (n: any): any => {
         if (!n || typeof n !== "object") return null;
         if (Array.isArray(n)) { for (const c of n) { const hit = find(c); if (hit) return hit; } return null; }
-        return n.props?.className === "peak-kpi-value" ? n : find(n.props?.children);
+        return n.props?.className === "dash-stat-value" ? n : find(n.props?.children);
       };
       kpis[kpi] = find(node.props.children).props.children;
       kpiLinks[kpi] = node.props.href;
@@ -215,6 +222,10 @@ async function main() {
   const zeroPeak = renderedPeak([0, 0, 0]);
   assert.match(zeroPeak, /Nessun evento nel periodo/);
   assert.doesNotMatch(zeroPeak, /peak-kpi-stroke/);
+  const renderedTile = (daily: number[] | null) => JSON.stringify(statTile.DashboardStatTile({ ...metric, daily }));
+  assert.match(renderedTile([0, 3, 0]), /dash-stat-spark/);
+  assert.doesNotMatch(renderedTile(null), /dash-stat-spark/);
+  assert.doesNotMatch(renderedTile([0, 0, 0]), /dash-stat-spark/);
   assert.equal(kpis.confirmed, "1", "Only verified portal receipt / confirmedAt count; Resend delivered is not confirmed");
   assert.equal(kpis.replies, "1", "Recruiter replies come from human, non-security-code source rows");
   assert.equal(kpis.interviews, "1", "Interviews count recruiter/user evidence only");

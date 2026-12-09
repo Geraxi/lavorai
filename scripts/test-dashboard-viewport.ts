@@ -32,6 +32,7 @@ const profile={
 const company=["Atelier","Linea Studio","Campus","Scale","Orizzonte","Forma"];
 const records=company.map((name,i)=>({id:`synthetic-${i}`,createdAt:new Date(+now-i*86400_000),
   lastReplyAt:new Date(+now-i*3600_000),stage:STAGE_ORDER[i+7],job:{title:i===1?"Senior Product Designer, Design Systems":"Product Designer",company:name}}));
+const weeks=Array.from({length:8},(_,i)=>({start:iso(-56+i*7),end:iso(-50+i*7),sent:[0,4,2,5,4,8,7,10][i],replies:[0,1,1,2,1,3,3,4][i]}));
 const fixtures=new Map<string,unknown>([
   ["@/lib/session",{getCurrentUser:async()=>({id:"synthetic",name:"Sofia Marini",emailVerified:now,subscriptionStatus:"active"})}],
   ["next-intl/server",{getLocale:async()=>"it"}],
@@ -52,7 +53,7 @@ const fixtures=new Map<string,unknown>([
     getRecruiterReplies:async()=>9,getInterviewInvites:async()=>3,getOffers:async()=>1,getMatchingOpportunityCount:async()=>24,
     getDashboardTimeSeries:async()=>({
       daily:{confirmed:[0,1,1,3,2,4,0,3,2],replies:[0,0,1,0,2,1,3,0,1],interviews:[0,0,0,0,1,0,1,1,0]},
-      weeks:Array.from({length:8},(_,i)=>({start:iso(-56+i*7),end:iso(-50+i*7),sent:[0,4,2,5,4,8,7,10][i],replies:[0,1,1,2,1,3,3,4][i]})),
+      weeks,
     }),
   }],
   ["@/components/design/topbar",{AppTopbar:({title,actions}:{title:string;actions:React.ReactNode})=>h("header",{className:"fixture-topbar"},h("h1",null,title),actions)}],
@@ -94,7 +95,9 @@ const fixtureCss=`
 async function main(){
   const {default:dashboard}=moduleAt(resolve("src/app/(app)/dashboard/page.tsx"));
   const rendered=renderToStaticMarkup(await dashboard());
-  const client=await build({stdin:{contents:`import React from "react";import {createRoot} from "react-dom/client";
+  const client=await build({stdin:{contents:`import React from "react";import {createRoot,hydrateRoot} from "react-dom/client";
+import {DashboardActivityChart} from "./src/components/dashboard-activity-chart";
+hydrateRoot(document.querySelector(".dash-trend .pm-pad"),<DashboardActivityChart weeks={${JSON.stringify(weeks)}} locale="it" />);
 import {DashboardCvFit} from "./src/components/dashboard-cv-fit";
 import {DashboardCvPaper} from "./src/components/dashboard-cv-paper";
 createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvFit><DashboardCvPaper profile={${JSON.stringify(profile)}} name="Sofia Marini" lang="it" /></DashboardCvFit>);`,
@@ -102,13 +105,27 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvFit><D
   const pkg=(await import("@sparticuz/chromium")).default; pkg.setGraphicsMode=false;
   const browser=await chromium.launch({executablePath:await pkg.executablePath(),args:pkg.args,headless:true});
   try {
-    const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
+    const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,hasTouch:true});
     await page.route("**/*",route=>route.abort());
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>${cssFiles.map(path=>readFileSync(path,"utf8")).join("\n")}${fixtureCss}</style>
 <div class="lavorai-app-shell"><nav class="fixture-nav"><h2>LavorAI</h2><p class="fixture-badge">DATI DI ESEMPIO</p>${["Dashboard","Candidature","Offerte","Inbox","CV","Preferenze"].map(item=>`<a href="#nav">${item}</a>`).join("")}</nav><main class="lavorai-main">${rendered}</main></div>`);
     await page.addScriptTag({content:client.outputFiles![0].text});
     await page.locator(".dash-cv-fit[data-fitted]").waitFor();
     assert.equal(await page.locator(".dash [data-kpi]").count(),5);
+    assert.equal(await page.locator(".dash-stat-spark").count(),3,"No synthetic sparklines for totals without history");
+    const weekly=page.getByRole("button",{name:/Invii confermati: 10 · Risposte: 4/});
+    assert.equal(await page.locator(".dash-chart-week").count(),8);
+    await weekly.hover();
+    await page.locator(".dash-chart-key b").first().waitFor();
+    assert.deepEqual(await page.locator(".dash-chart-key b").allTextContents(),["10","4"]);
+    await page.locator(".fixture-topbar").hover();
+    await weekly.focus();
+    await weekly.press("Enter");
+    assert.equal(await weekly.getAttribute("aria-pressed"),"true");
+    await weekly.press("Escape");
+    assert.equal(await weekly.getAttribute("aria-pressed"),"false");
+    assert.equal(await page.locator(".dash-chart-key b").count(),0);
+    await weekly.blur();
     assert.equal(await page.locator(".dash-activity .pm-row").count(),3,"Home shows just three most recent items");
     assert.equal(await page.locator(".dash-progress, .dash-todo, .dash-interviews, .peak-kpi-hint, .peak-kpi-top span").count(),0,"No duplicated blocks or secondary KPI text");
     assert.equal(await page.locator(".dash-activity .pm-link").getAttribute("href"),"/applications");
@@ -139,6 +156,8 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvFit><D
     assert.ok(await page.locator(".dash-grid").evaluate(el=>el.getBoundingClientRect().bottom<=800),"Laptop overview also fits");
     await page.setViewportSize({width:390,height:844});
     await painted();
+    await weekly.tap();
+    assert.equal(await weekly.getAttribute("aria-pressed"),"true");
     await page.locator(".dash-cv-paper").scrollIntoViewIfNeeded();
     assert.ok(await visiblePaper(),"CV is not clipped on mobile");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390,"Mobile has no horizontal scrolling");

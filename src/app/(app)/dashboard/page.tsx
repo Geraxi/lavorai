@@ -9,8 +9,9 @@ import { PostLoginCheckout } from "@/components/post-login-checkout";
 import { NewSearchButton } from "@/components/new-search-button";
 import { DashboardCvFit } from "@/components/dashboard-cv-fit";
 import { DashboardCvPaper } from "@/components/dashboard-cv-paper";
-import { TrendChart, TrendLegend } from "@/components/ui-premium/trend-chart";
-import { PeakKpiCard, dailyPeakLabels, type PeakKpiAccent } from "@/components/ui-premium/peak-kpi";
+import { DashboardActivityChart } from "@/components/dashboard-activity-chart";
+import { DashboardStatTile } from "@/components/dashboard-stat-tile";
+import type { PeakKpiAccent } from "@/components/ui-premium/peak-kpi";
 import { Pill } from "@/components/ui-premium/pill";
 import { STAGE_TONE } from "@/components/ui-premium/tone";
 import { getAttentionQueue } from "@/lib/attention-repository";
@@ -92,10 +93,6 @@ export default async function DashboardPage() {
     { key: "offers", label: tr("Offerte", "Offers"), value: offers, href: "/applications?filter=offerta", icon: Trophy, accent: "violet", daily: null },
   ];
   const trendHasData = !!series && series.weeks.some(w => w.sent > 0 || w.replies > 0);
-  const trendSeriesMeta = [
-    { key: "sent" as const, label: tr("Invii confermati", "Confirmed sends"), tone: "green" as const },
-    { key: "replies" as const, label: tr("Risposte", "Replies"), tone: "neutral" as const },
-  ];
 
   return (
     <>
@@ -106,8 +103,7 @@ export default async function DashboardPage() {
       <div className="dash">
         <section className="dash-kpis" aria-label={tr("Indicatori principali", "Key metrics")}>
           {kpis.map(({ key, icon: Icon, daily, ...metric }) => (
-            <PeakKpiCard key={key} id={key} {...metric} icon={<Icon size={16} strokeWidth={1.7} aria-hidden />}
-              series={daily} chartLabel={dailyPeakLabels(daily, metric.label, locale).chartLabel} locale={locale} />
+            <DashboardStatTile key={key} id={key} {...metric} icon={<Icon size={15} strokeWidth={1.8} />} daily={daily} locale={locale} />
           ))}
         </section>
 
@@ -133,15 +129,11 @@ export default async function DashboardPage() {
             <section aria-labelledby="dash-trend-title" className="pm-card dash-panel dash-trend">
               <header className="pm-card-head">
                 <h2 id="dash-trend-title"><TrendingUp size={16} aria-hidden /> {tr("Andamento", "Activity trend")}</h2>
-                {trendHasData && <TrendLegend series={trendSeriesMeta} />}
                 <Link href="/analytics" className="pm-link">{tr("Analisi", "Analytics")} <ChevronRight size={14} aria-hidden /></Link>
               </header>
               {series && trendHasData ? (
                 <div className="pm-pad">
-                  <TrendChart buckets={series.weeks}
-                    series={trendSeriesMeta.map(m => ({ ...m, values: series.weeks.map(w => w[m.key]) }))}
-                    locale={locale}
-                    ariaLabel={tr("Invii confermati e risposte, ultime 8 settimane", "Confirmed sends and replies, last 8 weeks")} />
+                  <DashboardActivityChart weeks={series.weeks} locale={locale} />
                 </div>
               ) : (
                 <p className="pm-muted pm-pad">{series ? tr("Gli invii e le risposte compariranno qui.", "Sends and replies will appear here.") : tr("Andamento non disponibile.", "Trend unavailable.")}</p>
