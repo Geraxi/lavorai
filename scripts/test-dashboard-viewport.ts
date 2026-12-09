@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
+import { runInNewContext } from "node:vm";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
+import type { build as buildEsbuild } from "esbuild";
+import { chromium } from "playwright";
+import { EMPTY_PROFILE } from "../src/lib/cv-profile-types";
+import { STAGE_ORDER } from "../src/components/ui-premium/tone";
+
+const now=new Date();
+const iso=(delta:number)=>new Date(+now+delta*86400_000).toISOString().slice(0,10);
+const h=React.createElement;
+const { build } = createRequire(require.resolve("tsx/package.json"))("esbuild") as { build: typeof buildEsbuild };
+const profile={
+  ...EMPTY_PROFILE,firstName:"Sofia",lastName:"Marini",title:"Product Designer",city:"Milano",email:"sofia@example.invalid",
+  summary:"Progetto prodotti digitali facendo ricerca con gli utenti e collaborando con team di prodotto e sviluppo.",
+  experiences:Array.from({length:5},(_,i)=>({
+    role:i===0?"Senior Product Designer":"Product Designer",company:["Studio Lume","Forma","Nuovo Spazio","Atlantide","Nodo"][i],
+    location:"Milano",startDate:String(2025-i),endDate:i?String(2026-i):"",
+    description:"Progettazione di flussi e interfacce accessibili, ricerca e verifica con gli utenti.",
+    bullets:["Analisi dei bisogni e prototipazione.","Collaborazione con un team multidisciplinare."],
+  })),
+  education:[{degree:"Design della Comunicazione",school:"Politecnico di Milano",location:"Milano",startDate:"2015",endDate:"2018",notes:""}],
+  skills:["Figma","UX research","Prototipazione","Design systems"].map(name=>({name})),
+  languages:[{name:"Italiano",level:"C2"},{name:"Inglese",level:"B2"}],
+  links:[{label:"Portfolio completo",url:"https://example.invalid/portfolio"}],
+};
+const company=["Atelier","Linea Studio","Campus","Scale","Orizzonte","Forma"];
+const records=company.map((name,i)=>({id:`synthetic-${i}`,createdAt:new Date(+now-i*86400_000),
+  lastReplyAt:new Date(+now-i*3600_000),stage:STAGE_ORDER[i+7],job:{title:i===1?"Senior Product Designer, Design Systems":"Product Designer",company:name}}));
+const fixtures=new Map<string,unknown>([
+  ["@/lib/session",{getCurrentUser:async()=>({id:"synthetic",name:"Sofia Marini",emailVerified:now,subscriptionStatus:"active"})}],
+  ["next-intl/server",{getLocale:async()=>"it"}],
+  ["@/lib/attention-repository",{getAttentionQueue:async()=>({items:[
+    {id:"review",title:"Approva la bozza per Studio Lume",detail:"Controlla CV e lettera prima di autorizzare l’invio.",href:"/applications/synthetic-review",unread:true},
+    {id:"questions",title:"Profilo richiesto da Forma",detail:"L’azienda chiede una risposta sul preavviso.",href:"/questions",unread:true},
+    {id:"reply",title:"Hai una risposta da Linea Studio",detail:"Il recruiter chiede gli orari per un primo incontro.",href:"/inbox",unread:true},
+    {id:"check",title:"Verifica una candidatura",detail:"La ricevuta non è disponibile.",href:"/applications/synthetic-check"},
+    {id:"draft",title:"Materiali pronti per Campus",detail:"Apri la bozza per controllare i documenti.",href:"/materiali"},
+  ]})}],
+  ["@/lib/onboarding",{getOnboardingState:async()=>({hasVerifiedEmail:true,hasUploadedCv:true,hasSetPreferences:true})}],
+  ["@/lib/db",{prisma:{cVProfile:{findUnique:async()=>profile},cVDocument:{findFirst:async()=>({originalFilename:"Sofia_Marini_CV.pdf",createdAt:now})},
+    application:{findMany:async({take}:{take:number})=>records.slice(0,take)}}}],
+  ["@/lib/cv-profile-types",{rowToProfile:()=>profile}],
+  ["@/lib/dashboard-metrics-shared",{
+    applicationStage:(r:(typeof records)[number])=>r.stage,
+    getApplicationStageCounts:async()=>({total:135,stages:Object.fromEntries(STAGE_ORDER.map((stage,i)=>[stage,i===0?2:i+3]))}),
+    getRecruiterReplies:async()=>9,getInterviewInvites:async()=>3,getOffers:async()=>1,getMatchingOpportunityCount:async()=>24,
+    getDashboardTimeSeries:async()=>({
+      daily:{confirmed:[0,1,1,3,2,4,0,3,2],replies:[0,0,1,0,2,1,3,0,1],interviews:[0,0,0,0,1,0,1,1,0]},
+      weeks:Array.from({length:8},(_,i)=>({start:iso(-56+i*7),end:iso(-50+i*7),sent:[0,4,2,5,4,8,7,10][i],replies:[0,1,1,2,1,3,3,4][i]})),
+    }),
+  }],
+  ["@/components/design/topbar",{AppTopbar:({title,actions}:{title:string;actions:React.ReactNode})=>h("header",{className:"fixture-topbar"},h("h1",null,title),actions)}],
+  ["@/components/new-search-button",{NewSearchButton:()=>h("a",{href:"/discover",className:"pm-btn-primary"},"Nuova ricerca")}],
+  ["@/components/welcome-modal",{WelcomeModal:()=>null}],
+  ["@/components/dashboard-live-refresh",{DashboardLiveRefresh:()=>null}],
+  ["@/components/post-login-checkout",{PostLoginCheckout:()=>null}],
+  ["@/components/dashboard-cv-fit",{DashboardCvFit:()=>h("div",{id:"cv-preview-root"})}],
+  ["next/link",{__esModule:true,default:({children,...props}:React.ComponentProps<"a">)=>h("a",props,children)}],
+]);
+const cache=new Map<string,any>();
+function moduleAt(input:string):any {
+  const full=([".tsx",".ts"].map(ext=>input+ext).find(path=>{try {readFileSync(path);return true;}catch{return false;}}))??input;
+  if(cache.has(full))return cache.get(full);
+  const exportsObj={};
+  cache.set(full,exportsObj);
+  const code=ts.transpileModule(readFileSync(full,"utf8"),{compilerOptions:{esModuleInterop:true,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+  const local=createRequire(full);
+  runInNewContext(code,{exports:exportsObj,Date,console,process,require:(id:string)=>{
+    if(fixtures.has(id))return fixtures.get(id);
+    if(id.endsWith(".css"))return {};
+    if(id.startsWith("@/"))return moduleAt(resolve("src",id.slice(2)));
+    if(id.startsWith("."))return moduleAt(resolve(dirname(full),id));
+    return local(id);
+  }},{filename:full});
+  return exportsObj;
+}
+const cssFiles=["src/components/ui-premium/premium.css","src/components/ui-premium/peak-kpi.css","src/app/(app)/dashboard/dashboard.css"];
+const fixtureCss=`
+*{box-sizing:border-box} body{margin:0;font:14px/1.4 system-ui,sans-serif}
+.lavorai-app-shell{display:grid;grid-template-columns:212px minmax(0,1fr);min-height:100vh;background:var(--pm-page);color:var(--pm-fg)}
+.fixture-nav{padding:18px 14px;background:var(--pm-sidebar);color:var(--pm-sidebar-fg)} .fixture-nav h2{margin:0 0 24px;font-size:19px}
+.fixture-badge{font-size:9px;letter-spacing:.08em;color:var(--pm-sidebar-fg-muted);margin:0 10px 12px}
+.fixture-nav a{display:block;color:inherit;text-decoration:none;padding:9px 10px;margin-bottom:3px;border-radius:8px} .fixture-nav a:first-of-type{background:var(--pm-sidebar-active-bg);font-weight:600}
+.fixture-topbar{min-height:52px;padding:8px 18px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--pm-line);background:var(--pm-card)}
+.fixture-topbar h1{font-size:17px;margin:0} .fixture-topbar .pm-btn-primary{font-size:12px;min-height:30px}
+@media(max-width:900px){.lavorai-app-shell{grid-template-columns:minmax(0,1fr)}.fixture-nav{display:none}}
+`;
+async function main(){
+  const {default:dashboard}=moduleAt(resolve("src/app/(app)/dashboard/page.tsx"));
+  const rendered=renderToStaticMarkup(await dashboard());
+  const client=await build({stdin:{contents:`import React from "react";import {createRoot} from "react-dom/client";
+import {DashboardCvFit} from "./src/components/dashboard-cv-fit";
+import {DashboardCvPaper} from "./src/components/dashboard-cv-paper";
+createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvFit><DashboardCvPaper profile={${JSON.stringify(profile)}} name="Sofia Marini" lang="it" /></DashboardCvFit>);`,
+    resolveDir:process.cwd(),loader:"tsx"},bundle:true,jsx:"automatic",write:false,define:{"process.env.NODE_ENV":'"production"'}});
+  const pkg=(await import("@sparticuz/chromium")).default; pkg.setGraphicsMode=false;
+  const browser=await chromium.launch({executablePath:await pkg.executablePath(),args:pkg.args,headless:true});
+  try {
+    const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
+    await page.route("**/*",route=>route.abort());
+    await page.setContent(`<!doctype html><meta charset="utf-8"><style>${cssFiles.map(path=>readFileSync(path,"utf8")).join("\n")}${fixtureCss}</style>
+<div class="lavorai-app-shell"><nav class="fixture-nav"><h2>LavorAI</h2><p class="fixture-badge">DATI DI ESEMPIO</p>${["Dashboard","Candidature","Offerte","Inbox","CV","Preferenze"].map(item=>`<a href="#nav">${item}</a>`).join("")}</nav><main class="lavorai-main">${rendered}</main></div>`);
+    await page.addScriptTag({content:client.outputFiles![0].text});
+    await page.locator(".dash-cv-fit[data-fitted]").waitFor();
+    assert.equal(await page.locator(".dash [data-kpi]").count(),5);
+    assert.equal(await page.locator(".dash .dash-stage").count(),STAGE_ORDER.length);
+    assert.equal(await page.locator(".dash details, .dash [hidden]").count(),0);
+    async function visiblePaper(){
+      return page.locator(".dash-cv-fit").evaluate(frame=>{
+        const b=frame.getBoundingClientRect(), paper=frame.querySelector(".dash-cv-paper")!, a=paper.getBoundingClientRect();
+        const last=paper.querySelector("section:last-child")!.getBoundingClientRect();
+        return a.top>=b.top-1&&a.bottom<=b.bottom+1&&a.left>=b.left-1&&a.right<=b.right+1&&last.bottom<=b.bottom+1;
+      });
+    }
+    const desktopRows=()=>page.locator("[data-kpi]").evaluateAll(cards=>new Set(cards.map(n=>Math.round(n.getBoundingClientRect().top))).size);
+    assert.equal(await desktopRows(),1,"Desktop KPIs share one row");
+    assert.ok(await visiblePaper(),"Full CV including last section belongs inside its frame");
+    const viewportBottom=await page.locator(".dash-grid").evaluate(el=>el.getBoundingClientRect().bottom);
+    if(process.env.DASHBOARD_FIXTURE_SCREENSHOT)await page.screenshot({path:process.env.DASHBOARD_FIXTURE_SCREENSHOT,fullPage:true});
+    if(viewportBottom>900) console.log(await page.locator(".dash-kpis, .dash-command, .dash-column, .dash-grid section").evaluateAll(nodes=>nodes.map(node=>({class:node.className,width:node.getBoundingClientRect().width,top:node.getBoundingClientRect().top,height:node.getBoundingClientRect().height}))));
+    assert.ok(viewportBottom<=900,`Main dashboard blocks exceed 1440×900 fixture: ${viewportBottom}`);
+    await page.evaluate(()=>document.documentElement.dataset.theme="light");
+    assert.equal(await desktopRows(),1);
+    assert.ok(await visiblePaper());
+    const painted=()=>page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    await page.setViewportSize({width:1280,height:800});
+    await painted();
+    assert.equal(await desktopRows(),1,"Laptop KPIs share one row");
+    assert.ok(await visiblePaper(),"CV remains inside the frame on laptop");
+    await page.setViewportSize({width:390,height:844});
+    await painted();
+    await page.locator(".dash-cv-paper").scrollIntoViewIfNeeded();
+    assert.ok(await visiblePaper(),"CV is not clipped on mobile");
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390,"Mobile has no horizontal scrolling");
+    assert.equal(await page.locator('a.dash-cv-sheet').getAttribute("href"),"/cv");
+    console.log("PASS dashboard browser fixture: dense desktop stays in one viewport, KPIs one row on desktop and laptop, CV complete in both themes and on mobile; no disclosure or horizontal overflow");
+  }finally{await browser.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

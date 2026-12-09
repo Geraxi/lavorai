@@ -52,6 +52,18 @@ import "./dashboard.css";
 export const metadata: Metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
 
+// Short visible explanations for the dashboard; the detailed stage copy
+// remains available in the rest of the app and as a hover description here.
+const stageHint: Partial<Record<(typeof STAGE_ORDER)[number], [string, string]>> = {
+  submitted: ["Risposta del provider email", "Email provider only"],
+  email_delivered: ["Consegnate via email, non ATS", "Email delivered, not ATS proof"],
+  sent: ["Ricevuta ATS o conferma", "ATS receipt or confirmation"],
+  sent_no_bounce: ["Esito non confermato", "Not confirmed"],
+  sent_unverified: ["Senza ricevuta verificabile", "No verifiable receipt"],
+  outcome_unknown: ["Tentativo senza prova", "Attempt with no evidence"],
+  unverified: ["Non conteggiate come inviate", "Not counted as sent"],
+};
+
 /**
  * Dashboard (redesign 2026-10).
  *
@@ -168,7 +180,7 @@ export default async function DashboardPage() {
 
   const kpis: { key: string; label: string; value: number; hint: string; href: string; icon: LucideIcon; daily: number[] | null; accent: PeakKpiAccent }[] = [
     { key: "confirmed", label: tr("Invii confermati", "Confirmed sends"), value: confirmed, hint: tr("con prova di consegna", "with delivery evidence"), href: "/applications?filter=sent", icon: Send, accent: "mint", daily: series?.daily.confirmed ?? null },
-    { key: "sent_unverified", label: tr("Invii registrati, senza conferma", "Recorded sends, unconfirmed"), value: sentUnverified, hint: tr("inviate, senza ricevuta verificabile", "sent, without a verifiable receipt"), href: "/applications?filter=sent_unverified", icon: CircleAlert, accent: "amber", daily: null },
+    { key: "sent_unverified", label: tr("Invii senza conferma", "Unconfirmed sends"), value: sentUnverified, hint: tr("registrati, senza ricevuta verificabile", "recorded, without a verifiable receipt"), href: "/applications?filter=sent_unverified", icon: CircleAlert, accent: "amber", daily: null },
     { key: "replies", label: tr("Risposte recruiter", "Recruiter replies"), value: replies, hint: tr("candidature con risposta", "applications with a reply"), href: "/inbox", icon: MessageSquare, accent: "blue", daily: series?.daily.replies ?? null },
     { key: "interviews", label: tr("Colloqui", "Interviews"), value: interviews, hint: tr("inviti ricevuti", "invites received"), href: "/interview", icon: CalendarCheck, accent: "cyan", daily: series?.daily.interviews ?? null },
     { key: "offers", label: tr("Offerte", "Offers"), value: offers, hint: tr("segnate da te", "marked by you"), href: "/applications?filter=offerta", icon: Trophy, accent: "violet", daily: null },
@@ -184,32 +196,47 @@ export default async function DashboardPage() {
 
       <div className="dash">
         <section className="dash-kpis" aria-label={tr("Indicatori principali", "Key metrics")}>
-          {kpis.map(({ key, icon: Icon, daily, ...metric }) => (
-            <PeakKpiCard key={key} id={key} {...metric} icon={<Icon size={15} strokeWidth={1.6} aria-hidden />}
-              series={daily} locale={locale} {...dailyPeakLabels(daily, metric.label, locale)} />
-          ))}
+          {kpis.map(({ key, icon: Icon, daily, ...metric }) => {
+            const { chartLabel } = dailyPeakLabels(daily, metric.label, locale);
+            const known = !!daily && daily.length > 1 && daily.every((n) => Number.isFinite(n) && n >= 0);
+            const hasEvents = known && daily.some((n) => n > 0);
+            const badge = hasEvents ? tr("30 giorni", "30 days")
+              : known ? tr("30g · 0 eventi", "30d · 0 events") : tr("Totale", "All time");
+            return (
+              <PeakKpiCard key={key} id={key} {...metric} icon={<Icon size={16} strokeWidth={1.7} aria-hidden />}
+                series={hasEvents ? daily : null} locale={locale} chartLabel={chartLabel} badge={badge} />
+            );
+          })}
         </section>
+
+        <div className="pm-card dash-command">
+          <section className="dash-command-next" aria-labelledby="dash-next-title">
+            <span className="dash-command-icon" aria-hidden><ArrowRight size={19} strokeWidth={1.8} /></span>
+            <div className="dash-command-copy">
+              <span className="pm-eyebrow">{tr("Prossimo passo", "Next step")}</span>
+              <h2 id="dash-next-title">{attention === null ? tr("Attività non disponibili", "Activity unavailable") : next.title}</h2>
+              <p>{attention === null ? tr("Ricarica la pagina per riprovare.", "Reload the page to try again.") : next.detail}</p>
+            </div>
+            <Link href={attention === null ? "/dashboard" : next.href} className="pm-btn-primary">
+              {attention === null ? tr("Riprova", "Retry") : tr("Apri", "Open")} <ArrowRight size={14} strokeWidth={1.8} aria-hidden />
+            </Link>
+          </section>
+          <section className="dash-command-jobs" aria-labelledby="dash-discover-title">
+            <span className="dash-command-icon" aria-hidden><Compass size={19} strokeWidth={1.8} /></span>
+            <div className="dash-command-copy">
+              <span className="pm-eyebrow">{tr("Ultimi 14 giorni", "Last 14 days")}</span>
+              <h2 id="dash-discover-title"><strong>{opportunities.toLocaleString(en ? "en-GB" : "it-IT")}</strong> {tr("offerte compatibili", "matching roles")}</h2>
+            </div>
+            <Link href="/discover" className="pm-btn-ghost">{tr("Esplora", "Browse")} <ChevronRight size={14} strokeWidth={1.8} aria-hidden /></Link>
+          </section>
+        </div>
 
         <div className="dash-grid">
           <div className="dash-column dash-actions">
-            {/* Next step (featured) */}
-            <section className="pm-card dash-panel dash-panel-mint dash-next" aria-labelledby="dash-next-title">
-              <div className="dash-next-body">
-                <div className="dash-next-text">
-                  <div className="pm-eyebrow"><span className="pm-dot tone-green" aria-hidden /> {tr("Il prossimo passo", "Your next step")}</div>
-                  <h2 id="dash-next-title">{attention === null ? tr("Attività non disponibili", "Activity unavailable") : next.title}</h2>
-                  <p>{attention === null ? tr("Ricarica la pagina per riprovare.", "Reload the page to try again.") : next.detail}</p>
-                </div>
-                <Link href={attention === null ? "/dashboard" : next.href} className="pm-btn-primary">
-                  {attention === null ? tr("Riprova", "Retry") : tr("Apri", "Open")} <ArrowRight size={14} strokeWidth={2} aria-hidden />
-                </Link>
-              </div>
-            </section>
-
             {/* Progress */}
             <section aria-labelledby="dash-progress-title" className="pm-card dash-panel dash-panel-blue dash-progress">
               <header className="pm-card-head">
-                <h2 id="dash-progress-title"><Briefcase size={15} strokeWidth={1.75} aria-hidden /> {tr("Avanzamento candidature", "Application progress")}</h2>
+                <h2 id="dash-progress-title"><Briefcase size={15} strokeWidth={1.75} aria-hidden /> {tr("Stato candidature", "Application status")}</h2>
                 <Link href="/applications" className="pm-link">{tr("Vedi tutte", "View all")} <ChevronRight size={14} strokeWidth={1.75} aria-hidden /></Link>
               </header>
               {stages.length > 0 ? (
@@ -220,12 +247,12 @@ export default async function DashboardPage() {
                       <Link key={stage} href="/applications" className={`dash-stage tone-${STAGE_TONE[stage]}`} data-stage={stage} data-count={count} title={STAGE_LABEL[stage].hint[lang]}>
                         <span className="dash-stage-label"><span className={`pm-dot tone-${STAGE_TONE[stage]}`} aria-hidden />{STAGE_LABEL[stage][lang]}</span>
                         <span className="dash-stage-count">{count} <small>{Math.round(count / classifiedTotal * 100)}%</small></span>
-                        <span className="dash-stage-hint">{STAGE_LABEL[stage].hint[lang]}</span>
+                        {stageHint[stage] && <span className="dash-stage-hint">{stageHint[stage]?.[en ? 1 : 0]}</span>}
                       </Link>
                     ))}
                   </div>
                   <p className="pm-muted pm-foot">
-                    {totalApplications} {tr("candidature in totale · contiamo come inviate solo quelle con ricevuta ATS o consegna email", "applications in total · only those with an ATS receipt or email delivery count as sent")}
+                    {totalApplications} {tr("candidature totali · ricevute ATS e consegne email distinte", "total applications · ATS receipts and email deliveries shown separately")}
                   </p>
                 </>
               ) : (
@@ -257,11 +284,12 @@ export default async function DashboardPage() {
               </section>
             )}
 
+
           </div>
 
           <div className="dash-column dash-results">
             {/* Weekly trend */}
-            <section aria-labelledby="dash-trend-title" className="pm-card dash-panel dash-panel-mint dash-trend">
+            <section aria-labelledby="dash-trend-title" className="pm-card dash-panel dash-panel-mint dash-trend dash-panel-featured">
               <header className="pm-card-head">
                 <h2 id="dash-trend-title"><TrendingUp size={15} strokeWidth={1.75} aria-hidden /> {tr("Andamento settimanale", "Weekly trend")}</h2>
                 {trendHasData && <TrendLegend series={trendSeriesMeta} />}
@@ -309,18 +337,30 @@ export default async function DashboardPage() {
                 <Empty icon={Clock} title={tr("Nessuna attività recente", "No recent activity")} text={tr("Qui compariranno le tue candidature più recenti.", "Your latest applications will appear here.")} />
               )}
             </section>
-            {/* Discover */}
-            <section className="pm-card dash-panel dash-panel-blue" aria-labelledby="dash-discover-title">
+            {/* Interviews */}
+            <section className="pm-card dash-panel dash-panel-violet dash-interviews" aria-labelledby="dash-interviews-title">
               <header className="pm-card-head">
-                <h2 id="dash-discover-title"><Compass size={15} strokeWidth={1.75} aria-hidden /> {tr("Scopri", "Discover")}</h2>
+                <h2 id="dash-interviews-title"><CalendarCheck size={15} strokeWidth={1.75} aria-hidden /> {tr("Colloqui", "Interviews")}</h2>
+                {interviews > 0 && <Link href="/interview" className="pm-link">{tr("Vedi tutti", "View all")} <ChevronRight size={14} strokeWidth={1.75} aria-hidden /></Link>}
               </header>
-              <div className="pm-pad dash-discover">
-                <div>
-                  <span className="dash-discover-count">{opportunities.toLocaleString(en ? "en-GB" : "it-IT")}</span>
-                  <span className="pm-muted">{tr("offerte compatibili · ultimi 14 giorni", "matching roles · last 14 days")}</span>
-                </div>
-                <Link href="/discover" className="pm-btn-ghost">{tr("Esplora", "Browse")} <ArrowRight size={14} strokeWidth={1.75} aria-hidden /></Link>
-              </div>
+              {recentInterviews.length > 0 ? (
+                <ul className="pm-list">
+                  {recentInterviews.map((iv) => (
+                    <li key={iv.id}>
+                      <Link href={`/applications/${iv.id}`} className="pm-row">
+                        <Avatar name={iv.job.company ?? ""} />
+                        <span className="pm-row-text">
+                          <strong>{iv.job.company}</strong>
+                          <small title={iv.job.title}>{iv.job.title}</small>
+                        </span>
+                        {iv.lastReplyAt && <time className="pm-time" dateTime={iv.lastReplyAt.toISOString()}>{formatRelativeTime(iv.lastReplyAt, locale)}</time>}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="pm-muted pm-pad">{tr("Nessun invito a colloquio per ora. Gli inviti dei recruiter compaiono qui.", "No interview invites yet. Recruiter invites show up here.")}</p>
+              )}
             </section>
           </div>
 
@@ -372,31 +412,6 @@ export default async function DashboardPage() {
               </ul>
             </section>
 
-            {/* Interviews */}
-            <section className="pm-card dash-panel dash-panel-violet" aria-labelledby="dash-interviews-title">
-              <header className="pm-card-head">
-                <h2 id="dash-interviews-title"><CalendarCheck size={15} strokeWidth={1.75} aria-hidden /> {tr("Colloqui", "Interviews")}</h2>
-                {interviews > 0 && <Link href="/interview" className="pm-link">{tr("Vedi tutti", "View all")} <ChevronRight size={14} strokeWidth={1.75} aria-hidden /></Link>}
-              </header>
-              {recentInterviews.length > 0 ? (
-                <ul className="pm-list">
-                  {recentInterviews.map((iv) => (
-                    <li key={iv.id}>
-                      <Link href={`/applications/${iv.id}`} className="pm-row">
-                        <Avatar name={iv.job.company ?? ""} />
-                        <span className="pm-row-text">
-                          <strong>{iv.job.company}</strong>
-                          <small title={iv.job.title}>{iv.job.title}</small>
-                        </span>
-                        {iv.lastReplyAt && <time className="pm-time" dateTime={iv.lastReplyAt.toISOString()}>{formatRelativeTime(iv.lastReplyAt, locale)}</time>}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="pm-muted pm-pad">{tr("Nessun invito a colloquio per ora. Gli inviti dei recruiter compaiono qui.", "No interview invites yet. Recruiter invites show up here.")}</p>
-              )}
-            </section>
 
           </aside>
         </div>

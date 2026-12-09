@@ -198,7 +198,7 @@ async function main() {
   };
   walk(rendered);
   assert.deepEqual(Object.keys(kpis), ["confirmed", "sent_unverified", "replies", "interviews", "offers"]);
-  assert.deepEqual(sections, ["dash-next-title", "dash-progress-title", "dash-trend-title", "dash-activity-title", "dash-discover-title", "dash-cv-title", "dash-profile-title", "dash-interviews-title"]);
+  assert.deepEqual(sections, ["dash-next-title", "dash-discover-title", "dash-progress-title", "dash-trend-title", "dash-activity-title", "dash-interviews-title", "dash-cv-title", "dash-profile-title"]);
   assert.equal(hasDisclosure, false, "Dashboard panels are visible directly, with no dropdown");
   assert.deepEqual(kpiLinks, {
     confirmed: "/applications?filter=sent", sent_unverified: "/applications?filter=sent_unverified",
