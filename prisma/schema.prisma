@@ -782,6 +782,7 @@ model Application {
   job     Job                 @relation(fields: [jobId], references: [id], onDelete: Cascade)
   session ApplicationSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
+  reviewedApplyPilot ReviewedApplyPilot?
   interviewSessions InterviewSession[]
   replies           ApplicationReply[]
   gmailMessages     GmailMessage[]
@@ -1340,4 +1341,40 @@ model UserNudge {
 
   @@unique([userId, kind])
   @@index([lastProviderEmailId])
+}
+
+/// Test-only reviewed application. A separate state prevents any synthetic
+/// acceptance from counting as a production delivery.
+model ReviewedApplyPilot {
+  id            String   @id @default(cuid())
+  applicationId String   @unique
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  revision      Int      @default(1)
+  state         String   @default("draft")
+  digest        String
+  encryptedDraft String  @db.Text
+  approvedAt    DateTime?
+  expiresAt     DateTime?
+  claimToken    String?
+  claimedAt     DateTime?
+  transmitAt    DateTime?
+  submittedAt   DateTime?
+  receiptId     String?
+  failure       String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  events        ReviewedApplyPilotEvent[]
+
+  @@index([state, approvedAt])
+}
+
+model ReviewedApplyPilotEvent {
+  id        String   @id @default(cuid())
+  pilotId   String
+  pilot     ReviewedApplyPilot @relation(fields: [pilotId], references: [id], onDelete: Cascade)
+  kind      String
+  revision  Int
+  createdAt DateTime @default(now())
+
+  @@index([pilotId, createdAt])
 }
