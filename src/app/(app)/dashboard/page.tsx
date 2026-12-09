@@ -67,6 +67,7 @@ export default async function DashboardPage() {
       take: 3,
       select: {
         id: true, status: true, submittedVia: true, submitConfirmation: true, submissionReceiptJson: true,
+        confirmedAt: true, submittedAt: true,
         emailAttempts: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, providerEmailId: true, acceptedAt: true } },
         job: { select: { title: true, company: true } },
       },

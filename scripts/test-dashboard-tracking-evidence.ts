@@ -62,6 +62,22 @@ async function main() {
     { ...base, id: "foreign", userId: "someone-else", emailAttempts: [{ status: "delivered", providerEmailId: "foreign-id" }] },
     ...Array.from({ length: 196 }, (_, i) => ({ ...base, id: `old-${i}`, submittedAt: new Date("2026-10-01") })),
   ];
+  const recentFixture = [
+    { ...fixture[2], id: "confirmed-inbound", confirmedAt: new Date("2026-10-02") },
+    fixture[0], // legacy timestamp, no proof
+    fixture[2], // provider delivery alone
+  ];
+  // Simulate Prisma's projection for the recent rows, not the full fixtures.
+  function project(row: Record<string, unknown>, select: Record<string, unknown>): Record<string, unknown> {
+    return Object.fromEntries(Object.entries(select).flatMap(([key, spec]) => {
+      if (!spec) return [];
+      const value = row[key];
+      if (typeof spec !== "object" || !("select" in spec) || !spec.select || value == null) return [[key, value]];
+      const child = spec.select as Record<string, unknown>;
+      return [[key, Array.isArray(value) ? value.slice(0, "take" in spec ? Number(spec.take) : value.length)
+        .map(item => project(item, child)) : project(value as Record<string, unknown>, child)]];
+    }));
+  }
   let pages = 0;
   const db = { application: {
     findMany: async (query: any) => {
@@ -77,7 +93,10 @@ async function main() {
       }
       assert.equal(query.select.emailAttempts.take, 1); assert.equal(query.select.submissionReceiptJson, true);
       // Recent-activity list: a small, owner-scoped page that reads the same delivery evidence.
-      if (query.take !== 200) return fixture.filter((row) => row.userId === "owner").slice(0, query.take);
+      if (query.take !== 200) {
+        assert.equal(query.take, 3);
+        return recentFixture.filter((row) => row.userId === "owner").map(row => project(row, query.select));
+      }
       pages++;
       const start = query.cursor ? fixture.findIndex((row) => row.id === query.cursor.id) + 1 : 0;
       if (query.cursor) assert.equal(query.skip, 1);
@@ -183,6 +202,7 @@ async function main() {
   const kpiLinks: Record<string, unknown> = {};
 
   const sections: string[] = [];
+  const recentLabels: Record<string, string> = {};
   let hasDisclosure = false;
   const walk = (node: any) => {
     if (!node || typeof node !== "object") return;
@@ -198,6 +218,10 @@ async function main() {
       kpis[kpi] = find(node.props.children).props.children;
       kpiLinks[kpi] = node.props.href;
     }
+    if (node.props?.className === "pm-row" && node.props.href.startsWith("/applications/")) {
+      const badge = node.props.children.find((child: any) => child?.props?.title);
+      recentLabels[node.props.href] = badge?.props.children.props.children;
+    }
     if (node.type === "section" && node.props?.["aria-labelledby"]) sections.push(node.props["aria-labelledby"]);
     if (node.type === "details" || node.props?.hidden) hasDisclosure = true;
 
@@ -207,6 +231,11 @@ async function main() {
   assert.deepEqual(Object.keys(kpis), ["confirmed", "sent_unverified", "replies", "interviews", "offers"]);
   assert.deepEqual(sections, ["dash-next-title", "dash-trend-title", "dash-activity-title", "dash-cv-title"]);
   assert.equal(hasDisclosure, false, "Dashboard panels are visible directly, with no dropdown");
+  assert.deepEqual(recentLabels, {
+    "/applications/confirmed-inbound": "Con prova ATS",
+    "/applications/legacy": "Senza ricevuta",
+    "/applications/delivered": "Email consegnata",
+  }, "Recent rows distinguish ATS proof, timestamp without proof, and provider-only delivery");
   assert.deepEqual(kpiLinks, {
     confirmed: "/applications?filter=sent", sent_unverified: "/applications?filter=sent_unverified",
     replies: "/inbox", interviews: "/interview", offers: "/applications?filter=offerta",
