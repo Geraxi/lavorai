@@ -23,7 +23,15 @@ async function main() {
   assert.equal(pilotEnabled({...process.env,NODE_ENV:"production"}),false);
   assert.equal(pilotEnabled({...process.env,DATABASE_URL:"postgresql://remote.test/lavorai_approved_pilot_test"}),false);
   assert.equal(pilotEnabled({...process.env,VERCEL:"1"}),false);
-  assert.equal(localPilotDb(url+"?host=remote.test"),false);
+  const withRemoteOverride = new URL(url);
+  withRemoteOverride.searchParams.set("host","remote.test");
+  assert.equal(localPilotDb(withRemoteOverride.href),false);
+  const withMalformedLimit = new URL(url);
+  withMalformedLimit.searchParams.set("connection_limit","16?host=remote.test");
+  assert.equal(localPilotDb(withMalformedLimit.href),false);
+  const withValidLimit = new URL(url);
+  withValidLimit.searchParams.set("connection_limit","16");
+  assert.equal(localPilotDb(withValidLimit.href),true);
 
   const {prisma}=await import("../src/lib/db");
   const existing=await prisma.$queryRaw<Array<{count:bigint}>>`SELECT count(*) FROM pg_tables WHERE schemaname='public'`;

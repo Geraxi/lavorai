@@ -12,12 +12,15 @@ export const PILOT_DAILY_CAP = 1;
 export function localPilotDb(url: string | undefined): boolean {
   try {
     const u = new URL(url ?? "");
+    const limits = u.searchParams.getAll("connection_limit");
+    const schemas = u.searchParams.getAll("schema");
     return (u.protocol === "postgresql:" || u.protocol === "postgres:") &&
       (u.hostname === "127.0.0.1" || u.hostname === "[::1]") &&
       /^\/lavorai_approved_pilot(?:_[a-z0-9]+)?$/.test(u.pathname) && !u.hash &&
       // Disallow socket/host overrides in the PostgreSQL query string.
       [...u.searchParams.keys()].every(key => ["connection_limit", "schema"].includes(key)) &&
-      (!u.searchParams.has("schema") || u.searchParams.get("schema") === "public");
+      limits.length <= 1 && limits.every(value => /^[1-9]\d{0,2}$/.test(value)) &&
+      schemas.length <= 1 && schemas.every(value => value === "public");
   } catch { return false; }
 }
 
