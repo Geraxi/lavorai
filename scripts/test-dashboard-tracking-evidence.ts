@@ -62,6 +62,22 @@ async function main() {
     { ...base, id: "foreign", userId: "someone-else", emailAttempts: [{ status: "delivered", providerEmailId: "foreign-id" }] },
     ...Array.from({ length: 196 }, (_, i) => ({ ...base, id: `old-${i}`, submittedAt: new Date("2026-10-01") })),
   ];
+  const recentFixture = [
+    { ...fixture[2], id: "confirmed-inbound", confirmedAt: new Date("2026-10-02") },
+    fixture[0], // legacy timestamp, no proof
+    fixture[2], // provider delivery alone
+  ];
+  // Simulate Prisma's projection for the recent rows, not the full fixtures.
+  function project(row: Record<string, unknown>, select: Record<string, unknown>): Record<string, unknown> {
+    return Object.fromEntries(Object.entries(select).flatMap(([key, spec]) => {
+      if (!spec) return [];
+      const value = row[key];
+      if (typeof spec !== "object" || !("select" in spec) || !spec.select || value == null) return [[key, value]];
+      const child = spec.select as Record<string, unknown>;
+      return [[key, Array.isArray(value) ? value.slice(0, "take" in spec ? Number(spec.take) : value.length)
+        .map(item => project(item, child)) : project(value as Record<string, unknown>, child)]];
+    }));
+  }
   let pages = 0;
   const db = { application: {
     findMany: async (query: any) => {
@@ -77,7 +93,10 @@ async function main() {
       }
       assert.equal(query.select.emailAttempts.take, 1); assert.equal(query.select.submissionReceiptJson, true);
       // Recent-activity list: a small, owner-scoped page that reads the same delivery evidence.
-      if (query.take !== 200) return fixture.filter((row) => row.userId === "owner").slice(0, query.take);
+      if (query.take !== 200) {
+        assert.equal(query.take, 3);
+        return recentFixture.filter((row) => row.userId === "owner").map(row => project(row, query.select));
+      }
       pages++;
       const start = query.cursor ? fixture.findIndex((row) => row.id === query.cursor.id) + 1 : 0;
       if (query.cursor) assert.equal(query.skip, 1);
@@ -169,13 +188,21 @@ async function main() {
     "./chart-path": load("src/components/ui-premium/chart-path.ts", {}),
   });
   dependencies["@/components/ui-premium/peak-kpi"] = peakKpi;
+  dependencies["@/components/dashboard-activity-chart"] = { DashboardActivityChart: "DashboardActivityChart" };
+  const statTile = load("src/components/dashboard-stat-tile.tsx", {
+    "react/jsx-runtime": dependencies["react/jsx-runtime"],
+    "next/link": dependencies["next/link"],
+    "lucide-react": { ArrowUpRight: "ArrowUpRight" },
+  });
+  dependencies["@/components/dashboard-stat-tile"] = statTile;
   const dashboard = load("src/app/(app)/dashboard/page.tsx", dependencies);
   const rendered = await dashboard.default();
   assert.equal(pages, 2, "Dashboard evidence query paginates instead of silently truncating totals");
   const kpis: Record<string, unknown> = {};
   const kpiLinks: Record<string, unknown> = {};
-  const stageCounts: Record<string, number> = {};
+
   const sections: string[] = [];
+  const recentLabels: Record<string, string> = {};
   let hasDisclosure = false;
   const walk = (node: any) => {
     if (!node || typeof node !== "object") return;
@@ -186,20 +213,29 @@ async function main() {
       const find = (n: any): any => {
         if (!n || typeof n !== "object") return null;
         if (Array.isArray(n)) { for (const c of n) { const hit = find(c); if (hit) return hit; } return null; }
-        return n.props?.className === "peak-kpi-value" ? n : find(n.props?.children);
+        return n.props?.className === "dash-stat-value" ? n : find(n.props?.children);
       };
       kpis[kpi] = find(node.props.children).props.children;
       kpiLinks[kpi] = node.props.href;
     }
+    if (node.props?.className === "pm-row" && node.props.href.startsWith("/applications/")) {
+      const badge = node.props.children.find((child: any) => child?.props?.title);
+      recentLabels[node.props.href] = badge?.props.children.props.children;
+    }
     if (node.type === "section" && node.props?.["aria-labelledby"]) sections.push(node.props["aria-labelledby"]);
     if (node.type === "details" || node.props?.hidden) hasDisclosure = true;
-    if (node.props?.["data-stage"]) stageCounts[node.props["data-stage"]] = node.props["data-count"];
+
     walk(node.props?.children);
   };
   walk(rendered);
   assert.deepEqual(Object.keys(kpis), ["confirmed", "sent_unverified", "replies", "interviews", "offers"]);
-  assert.deepEqual(sections, ["dash-next-title", "dash-progress-title", "dash-trend-title", "dash-activity-title", "dash-discover-title", "dash-cv-title", "dash-profile-title", "dash-interviews-title"]);
+  assert.deepEqual(sections, ["dash-next-title", "dash-trend-title", "dash-activity-title", "dash-cv-title"]);
   assert.equal(hasDisclosure, false, "Dashboard panels are visible directly, with no dropdown");
+  assert.deepEqual(recentLabels, {
+    "/applications/confirmed-inbound": "Con prova ATS",
+    "/applications/legacy": "Senza ricevuta",
+    "/applications/delivered": "Email consegnata",
+  }, "Recent rows distinguish ATS proof, timestamp without proof, and provider-only delivery");
   assert.deepEqual(kpiLinks, {
     confirmed: "/applications?filter=sent", sent_unverified: "/applications?filter=sent_unverified",
     replies: "/inbox", interviews: "/interview", offers: "/applications?filter=offerta",
@@ -215,10 +251,15 @@ async function main() {
   const zeroPeak = renderedPeak([0, 0, 0]);
   assert.match(zeroPeak, /Nessun evento nel periodo/);
   assert.doesNotMatch(zeroPeak, /peak-kpi-stroke/);
+  const renderedTile = (daily: number[] | null) => JSON.stringify(statTile.DashboardStatTile({ ...metric, daily }));
+  assert.match(renderedTile([0, 3, 0]), /dash-stat-spark/);
+  assert.doesNotMatch(renderedTile(null), /dash-stat-spark/);
+  assert.doesNotMatch(renderedTile([0, 0, 0]), /dash-stat-spark/);
   assert.equal(kpis.confirmed, "1", "Only verified portal receipt / confirmedAt count; Resend delivered is not confirmed");
   assert.equal(kpis.replies, "1", "Recruiter replies come from human, non-security-code source rows");
   assert.equal(kpis.interviews, "1", "Interviews count recruiter/user evidence only");
   assert.equal(kpis.offers, "1", "Manual offer status remains intact");
+  const {stages:stageCounts} = await metrics.getApplicationStageCounts("owner");
   assert.equal(stageCounts.sent, 1, "Progress 'sent' uses receipts/confirmedAt only, not Resend delivered");
   assert.equal(stageCounts.submitted, 1, "Resend accepted is provider-accepted, not ATS-accepted");
   assert.equal(stageCounts.email_delivered, 1, "Resend delivered stays a distinct email-delivered count");
