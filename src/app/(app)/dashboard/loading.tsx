@@ -16,7 +16,13 @@ export default function DashboardLoading() {
             </div>
           ))}
         </div>
-        <div className="pm-card dash-command dash-placeholder dash-placeholder-command" aria-hidden><span className="dash-placeholder-line" /></div>
+        <div className="dash-command" aria-hidden>
+          {[0, 1].map((panel) => (
+            <div className="pm-card dash-command-next dash-placeholder-command" key={panel}>
+              <span className="dash-placeholder-line" />
+            </div>
+          ))}
+        </div>
         <div className="dash-grid" aria-hidden>
           <div className="dash-column">
             {[0, 1].map((panel) => (

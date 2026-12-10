@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import type { build as buildEsbuild } from "esbuild";
 import { chromium } from "playwright";
+import { LayoutDashboard, Briefcase, Compass, Inbox, FileText, SlidersHorizontal } from "lucide-react";
 import { EMPTY_PROFILE } from "../src/lib/cv-profile-types";
 import { STAGE_ORDER } from "../src/components/ui-premium/tone";
 
@@ -56,7 +57,7 @@ const fixtures=new Map<string,unknown>([
       weeks,
     }),
   }],
-  ["@/components/design/topbar",{AppTopbar:({title,actions}:{title:string;actions:React.ReactNode})=>h("header",{className:"fixture-topbar"},h("h1",null,title),actions)}],
+  ["@/components/design/topbar",{AppTopbar:({title,actions}:{title:string;actions:React.ReactNode})=>h("header",{className:"fixture-topbar workspace-topbar pm-topbar"},h("h1",null,title),actions)}],
   ["@/components/new-search-button",{NewSearchButton:()=>h("a",{href:"/discover",className:"pm-btn-primary"},"Nuova ricerca")}],
   ["@/components/welcome-modal",{WelcomeModal:()=>null}],
   ["@/components/dashboard-live-refresh",{DashboardLiveRefresh:()=>null}],
@@ -81,13 +82,13 @@ function moduleAt(input:string):any {
   }},{filename:full});
   return exportsObj;
 }
-const cssFiles=["src/components/ui-premium/premium.css","src/components/ui-premium/peak-kpi.css","src/app/(app)/dashboard/dashboard.css"];
+const cssFiles=["src/components/ui-premium/premium.css","src/components/design/product-workspace.css","src/components/ui-premium/shell.css","src/components/ui-premium/peak-kpi.css","src/app/(app)/dashboard/dashboard.css"];
 const fixtureCss=`
 *{box-sizing:border-box} body{margin:0;font:14px/1.4 system-ui,sans-serif}
 .lavorai-app-shell{display:grid;grid-template-columns:212px minmax(0,1fr);min-height:100vh;background:var(--pm-page);color:var(--pm-fg)}
 .fixture-nav{padding:18px 14px;background:var(--pm-sidebar);color:var(--pm-sidebar-fg)} .fixture-nav h2{margin:0 0 24px;font-size:19px}
 .fixture-badge{font-size:9px;letter-spacing:.08em;color:var(--pm-sidebar-fg-muted);margin:0 10px 12px}
-.fixture-nav a{display:block;color:inherit;text-decoration:none;padding:9px 10px;margin-bottom:3px;border-radius:8px} .fixture-nav a:first-of-type{background:var(--pm-sidebar-active-bg);font-weight:600}
+.fixture-nav a{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none;padding:9px 10px;margin-bottom:3px;border-radius:8px} .fixture-nav a:first-of-type{background:var(--pm-sidebar-active-bg);font-weight:600}
 .fixture-topbar{min-height:52px;padding:8px 18px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--pm-line);background:var(--pm-card)}
 .fixture-topbar h1{font-size:17px;margin:0} .fixture-topbar .pm-btn-primary{font-size:12px;min-height:30px}
 @media(max-width:900px){.lavorai-app-shell{grid-template-columns:minmax(0,1fr)}.fixture-nav{display:none}}
@@ -108,7 +109,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvFit><D
     const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,hasTouch:true});
     await page.route("**/*",route=>route.abort());
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>${cssFiles.map(path=>readFileSync(path,"utf8")).join("\n")}${fixtureCss}</style>
-<div class="lavorai-app-shell"><nav class="fixture-nav"><h2>LavorAI</h2><p class="fixture-badge">DATI DI ESEMPIO</p>${["Dashboard","Candidature","Offerte","Inbox","CV","Preferenze"].map(item=>`<a href="#nav">${item}</a>`).join("")}</nav><main class="lavorai-main">${rendered}</main></div>`);
+<div class="lavorai-app-shell product-workspace reference-workspace"><nav class="fixture-nav"><h2>LavorAI</h2><p class="fixture-badge">DATI DI ESEMPIO</p>${["Dashboard","Candidature","Offerte","Inbox","CV","Preferenze"].map((item,i)=>renderToStaticMarkup(h("a",{href:"#nav", "aria-current": i===0 ? "page" : undefined}, h([LayoutDashboard,Briefcase,Compass,Inbox,FileText,SlidersHorizontal][i],{size:15,"aria-hidden":true}),item))).join("")}</nav><main class="lavorai-main">${rendered}</main></div>`);
     await page.addScriptTag({content:client.outputFiles![0].text});
     await page.locator(".dash-cv-fit[data-fitted]").waitFor();
     assert.equal(await page.locator(".dash [data-kpi]").count(),5);
@@ -140,20 +141,29 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvFit><D
     }
     const desktopRows=()=>page.locator("[data-kpi]").evaluateAll(cards=>new Set(cards.map(n=>Math.round(n.getBoundingClientRect().top))).size);
     assert.equal(await desktopRows(),1,"Desktop KPIs share one row");
+    assert.match(await page.locator(".lavorai-main").evaluate(el=>getComputedStyle(el).backgroundImage),/radial-gradient/, "Dashboard background wins the shared shell cascade");
+    const opportunitiesTile=page.getByRole("link",{name:/^24 Offerte compatibili$/});
+    assert.equal(await opportunitiesTile.getAttribute("href"),"/discover");
+    const placement=await page.locator(".dash-command-jobs, .dash-cv-panel").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().left));
+    assert.ok(Math.abs(placement[0]-placement[1])<1,"Mint opportunity tile aligns with CV column");
+    assert.equal(await page.locator(".dash-activity .pm-row").count(),3);
     assert.ok(await visiblePaper(),"Full CV including last section belongs inside its frame");
     const viewportBottom=await page.locator(".dash-grid").evaluate(el=>el.getBoundingClientRect().bottom);
     if(process.env.DASHBOARD_FIXTURE_SCREENSHOT)await page.screenshot({path:process.env.DASHBOARD_FIXTURE_SCREENSHOT,fullPage:true});
     if(viewportBottom>900) console.log(await page.locator(".dash-kpis, .dash-command, .dash-column, .dash-grid section").evaluateAll(nodes=>nodes.map(node=>({class:node.className,width:node.getBoundingClientRect().width,top:node.getBoundingClientRect().top,height:node.getBoundingClientRect().height}))));
     assert.ok(viewportBottom<=900,`Main dashboard blocks exceed 1440×900 fixture: ${viewportBottom}`);
-    await page.evaluate(()=>document.documentElement.dataset.theme="light");
-    assert.equal(await desktopRows(),1);
-    assert.ok(await visiblePaper());
     const painted=()=>page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     await page.setViewportSize({width:1280,height:800});
     await painted();
     assert.equal(await desktopRows(),1,"Laptop KPIs share one row");
     assert.ok(await visiblePaper(),"CV remains inside the frame on laptop");
     assert.ok(await page.locator(".dash-grid").evaluate(el=>el.getBoundingClientRect().bottom<=800),"Laptop overview also fits");
+    await page.evaluate(()=>document.documentElement.dataset.theme="light");
+    await painted();
+    assert.equal(await desktopRows(),1);
+    assert.ok(await visiblePaper());
+    assert.ok(await page.locator(".dash-grid").evaluate(el=>el.getBoundingClientRect().bottom<=800),"Laptop overview also fits in light mode");
+    await page.evaluate(()=>delete document.documentElement.dataset.theme);
     await page.setViewportSize({width:390,height:844});
     await painted();
     await weekly.tap();
@@ -161,6 +171,8 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvFit><D
     await page.locator(".dash-cv-paper").scrollIntoViewIfNeeded();
     assert.ok(await visiblePaper(),"CV is not clipped on mobile");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390,"Mobile has no horizontal scrolling");
+    const mobilePlacement=await page.locator(".dash-command-next, .dash-command-jobs").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
+    assert.ok(mobilePlacement[1]>mobilePlacement[0],"Opportunity tile follows the next action on mobile");
     assert.equal(await page.locator('a.dash-cv-sheet').getAttribute("href"),"/cv");
     console.log("PASS dashboard browser fixture: no duplicate panels, three recent items, one-screen desktop and laptop, full CV, mobile width and no disclosures");
   }finally{await browser.close();}

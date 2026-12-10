@@ -108,8 +108,8 @@ export default async function DashboardPage() {
           ))}
         </section>
 
-        <section className="pm-card dash-command" aria-labelledby="dash-next-title">
-          <div className="dash-command-next">
+        <section className="dash-command" aria-labelledby="dash-next-title">
+          <div className="pm-card dash-command-next">
             <div className="dash-command-copy">
               <span className="pm-eyebrow">{tr("Prossimo passo", "Next step")}</span>
               <h2 id="dash-next-title">{next.title}</h2>
@@ -120,7 +120,7 @@ export default async function DashboardPage() {
             </Link>
           </div>
           <Link className="dash-command-jobs" href="/discover">
-            <strong>{opportunities.toLocaleString(en ? "en-GB" : "it-IT")}</strong> {tr("offerte compatibili", "matching roles")}
+            <strong>{opportunities.toLocaleString(en ? "en-GB" : "it-IT")}</strong> <span>{tr("Offerte compatibili", "Matching roles")}</span>
             <ChevronRight size={16} aria-hidden />
           </Link>
         </section>

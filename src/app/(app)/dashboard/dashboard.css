@@ -1,9 +1,54 @@
-/* Dashboard-only layout and charts; shared analytics components are unchanged. */
+/* Dashboard-only: graphite glass and a mint focal card, informed by the Agentix reference.
+   Shared analytics, app layout and delivery evidence stay unchanged. */
+:root:not([data-theme="light"]) .lavorai-app-shell:has(.dash) {
+  --dash-ink: #0c0e0e;
+  --dash-surface: linear-gradient(135deg, rgba(32, 38, 37, .88), rgba(19, 22, 23, .92) 58%, rgba(19, 22, 22, .96));
+  --pm-sidebar: linear-gradient(155deg, #1d2321, #111515 62%);
+  --pm-sidebar-active-bg: rgba(144, 246, 200, .12);
+  --pm-sidebar-active-border: rgba(144, 246, 200, .27);
+  --pm-sidebar-active-indicator: #91f3c6;
+}
+/* The shared shell normally leaves main transparent for its aurora. */
+:root:not([data-theme="light"]) .lavorai-app-shell .lavorai-main:has(> .dash) {
+  background:
+    radial-gradient(74% 60% at 98% 0%, #28664d60, transparent 75%),
+    radial-gradient(82% 68% at 0% 15%, #45504e55, transparent 74%),
+    var(--dash-ink, #0c0e0e) !important;
+}
+:root:not([data-theme="light"]) .lavorai-main:has(.dash) .workspace-topbar {
+  background: #101514bb !important;
+  border-bottom-color: #b6d2c822;
+}
+:root:not([data-theme="light"]) .dash {
+  --pm-fg: #f0f5f2;
+  --pm-fg-2: #c4cfcc;
+  --pm-muted: #a4b1ad;
+  --pm-card: #181d1c;
+  --pm-inset: #101513;
+  --pm-green: #85edb9;
+  --pm-line: rgba(212, 247, 232, .11);
+  --pm-line-strong: rgba(212, 247, 232, .19);
+  --pm-highlight: inset 0 1px 0 #f0fff414, 0 10px 24px #00000025;
+}
+:root:not([data-theme="light"]) .dash :is(.dash-stat, .dash-panel, .dash-command-next) {
+  background: var(--dash-surface);
+  border-color: var(--pm-line-strong);
+}
+:root:not([data-theme="light"]) .dash .dash-stat:hover {
+  border-color: color-mix(in srgb, var(--tile-accent) 48%, var(--pm-line-strong));
+}
+:root:not([data-theme="light"]) .dash .dash-chart .is-sent {
+  background: linear-gradient(#a7f9d1, #40b784);
+}
+:root:not([data-theme="light"]) .dash .dash-chart .is-replies {
+  background: linear-gradient(#a6c4df, #5b7d9c);
+}
 .dash {
   max-inline-size: 1430px;
   margin-inline: auto;
   padding: clamp(14px, 2vw, 26px) clamp(14px, 2.3vw, 34px) 20px;
   display: grid;
+  --dash-columns: minmax(0, 1.7fr) minmax(0, 1fr);
   gap: 16px;
   color: var(--pm-fg);
 }
@@ -22,9 +67,9 @@
   align-content: start;
   justify-items: start;
   gap: 3px;
-  padding: 11px 13px;
+  padding: 12px 14px;
   border: 1px solid var(--pm-line-strong);
-  border-radius: 13px;
+  border-radius: 15px;
   background: var(--pm-card);
   color: var(--pm-fg);
   text-decoration: none;
@@ -74,11 +119,9 @@
 
 .dash-command {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: stretch;
-  border-radius: 13px;
-  border-color: var(--pm-line-strong);
-  background: linear-gradient(110deg, color-mix(in srgb, var(--pm-green) 10%, transparent), transparent 65%), var(--pm-card);
+  grid-template-columns: var(--dash-columns);
+  gap: 16px;
+  min-inline-size: 0;
 }
 .dash-command-next {
   display: flex;
@@ -86,7 +129,9 @@
   justify-content: space-between;
   gap: 14px;
   min-inline-size: 0;
-  padding: 12px 16px;
+  min-block-size: 68px;
+  padding: 10px 15px;
+  border-radius: 15px;
 }
 .dash-command-copy { min-inline-size: 0; }
 .dash-command-copy .pm-eyebrow { color: var(--pm-muted); font-size: 10px; line-height: 1.15; }
@@ -94,21 +139,41 @@
 .dash-command-jobs {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 12px 16px;
-  border-inline-start: 1px solid var(--pm-line);
-  color: var(--pm-fg-2);
-  font-size: 12px;
+  gap: 11px;
+  min-inline-size: 0;
+  min-block-size: 68px;
+  padding: 9px 14px;
+  border-radius: 15px;
+  border: 1px solid #2a9e74;
+  background: linear-gradient(117deg, #91efc4 0%, #72dbb1 52%, #48ba94 100%);
+  box-shadow: inset 0 1px 0 #ecfff57a, 0 8px 26px #0e65512e;
+  color: #09291e;
+  font-size: 13px;
+  font-weight: 650;
   text-decoration: none;
 }
-.dash-command-jobs strong { color: var(--pm-fg); font-variant-numeric: tabular-nums; }
-.dash-command-jobs:hover { background: var(--pm-inset); }
+.dash-command-jobs strong {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-inline-size: 46px;
+  min-block-size: 44px;
+  padding-inline: 8px;
+  border: 1px solid #164f3c60;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 3px #d1ffeb33;
+  font-size: 20px;
+  letter-spacing: -.045em;
+  font-variant-numeric: tabular-nums;
+}
+.dash-command-jobs svg { margin-inline-start: auto; flex: none; }
+.dash .dash-command-jobs:focus-visible { outline-color: #09291e; outline-offset: -4px; }
+.dash-command-jobs:hover { background: linear-gradient(117deg, #a4f7d1, #65d8ae); }
 .dash-command .pm-btn-primary { min-height: 32px; padding: 6px 10px; font-size: 12px; white-space: nowrap; flex-shrink: 0; }
 
-.dash-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; gap: 16px; }
+.dash-grid { display: grid; grid-template-columns: var(--dash-columns); align-items: start; gap: 16px; }
 .dash-column { display: grid; min-inline-size: 0; gap: 16px; }
-.dash-panel { min-inline-size: 0; border-radius: 14px; background: var(--pm-card); }
+.dash-panel { min-inline-size: 0; border-radius: 16px; background: var(--pm-card); }
 .dash-grid .pm-card-head { flex-wrap: wrap; padding: 11px 15px; gap: 6px 13px; }
 .dash-grid .pm-card-head h2 { font-size: 15px; font-weight: 620; line-height: 1.25; white-space: normal; }
 .dash-grid .pm-card-head h2 svg { color: var(--pm-muted); flex-shrink: 0; }
@@ -137,7 +202,7 @@
 .dash-cv-bullets { margin: 2px 0 0; padding-inline-start: 14px; }
 
 .dash a:focus-visible { outline: 2px solid var(--pm-green); outline-offset: -2px; }
-:root:not([data-theme="light"]) .lavorai-main:has(.dash) { background: #0c1015; }
+
 
 @media (max-width: 1023px) {
   .dash { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
@@ -150,8 +215,7 @@
   .dash-kpis .dash-stat:last-child { grid-column: 1 / -1; min-block-size: 90px; }
   .dash-command, .dash-grid { grid-template-columns: minmax(0, 1fr); }
   .dash-command-next, .dash-command-jobs { padding: 10px 12px; }
-  .dash-command-jobs { justify-content: flex-start; border-inline-start: 0; border-block-start: 1px solid var(--pm-line); }
-  .dash-command-jobs svg { margin-inline-start: auto; }
+  .dash-command { gap: 8px; }
   .dash-grid .pm-card-head, .dash-grid .pm-pad { padding-inline: 12px; }
   .dash-activity .pm-row { padding-inline: 12px; }
   .dash-activity .pm-row-text { flex-direction: column; align-items: flex-start; }
