@@ -1,29 +1,44 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { areaPath, monotonePath } from "./ui-premium/chart-path";
 import type { PeakKpiAccent } from "./ui-premium/peak-kpi";
 
-export function DashboardStatTile({ id, label, value, href, icon, accent, daily, locale }: {
+export function DashboardStatTile({ id, label, value, hint, href, icon, accent, daily, locale }: {
   id: string;
   label: string;
   value: number;
+  hint: string;
   href: string;
   icon: ReactNode;
   accent: PeakKpiAccent;
   daily: number[] | null;
   locale: string;
 }) {
-  const values = daily?.slice(-10);
-  const known = values && values.length > 1 && values.every(n => Number.isFinite(n) && n >= 0);
-  const peak = known ? Math.max(...values) : 0;
+  const en = locale === "en";
+  const number = new Intl.NumberFormat(en ? "en-GB" : "it-IT");
+  const values = daily?.length === 30 && daily.every(n => Number.isSafeInteger(n) && n >= 0) ? daily : null;
+  const total = values?.reduce((sum, n) => sum + n, 0) ?? 0;
+  const max = values ? Math.max(...values) : 0;
+  const points = values && max > 0
+    ? values.map((n, i) => ({ x: 2 + 76 * i / (values.length - 1), y: 22 - 19 * n / max }))
+    : [];
+  const path = points.length ? monotonePath(points) : "";
+  const eventCount = en ? `${number.format(total)} ${total === 1 ? "event" : "events"}` : `${number.format(total)} ${total === 1 ? "evento" : "eventi"}`;
   return (
     <Link href={href} className={`dash-stat accent-${accent}`} data-kpi={id}>
       <span className="dash-stat-icon" aria-hidden>{icon}</span>
-      <ArrowUpRight className="dash-stat-arrow" size={14} aria-hidden />
+      <ArrowUpRight className="dash-stat-arrow" size={13} aria-hidden />
       <span className="dash-stat-label">{label}</span>
-      <strong className="dash-stat-value">{value.toLocaleString(locale === "en" ? "en-GB" : "it-IT")}</strong>
-      {values && peak > 0 && <span className="dash-stat-spark" aria-hidden>
-        {values.map((n, i) => <i key={i} style={{ height: `${100 * n / peak}%` }} />)}
+      <strong className="dash-stat-value">{number.format(value)}</strong>
+      <span className="dash-stat-total">{en ? "All time" : "Totale"}</span>
+      <span className="dash-stat-hint">{hint}</span>
+      {values && <span className="dash-stat-history">
+        <span className="dash-stat-period">{eventCount} <span aria-hidden>·</span> {en ? "30 days" : "30 gg"}</span>
+        {path && <svg className="dash-stat-spark" viewBox="0 0 80 25" preserveAspectRatio="none" aria-hidden>
+          <path d={areaPath(path, points, 25)} fill="currentColor" opacity=".14" />
+          <path d={path} fill="none" stroke="currentColor" strokeWidth="1.25" vectorEffect="non-scaling-stroke" />
+        </svg>}
       </span>}
     </Link>
   );

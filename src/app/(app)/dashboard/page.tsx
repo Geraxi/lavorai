@@ -7,7 +7,7 @@ import { WelcomeModal } from "@/components/welcome-modal";
 import { DashboardLiveRefresh } from "@/components/dashboard-live-refresh";
 import { PostLoginCheckout } from "@/components/post-login-checkout";
 import { NewSearchButton } from "@/components/new-search-button";
-import { DashboardCvFit } from "@/components/dashboard-cv-fit";
+import { DashboardCvPreview } from "@/components/dashboard-cv-preview";
 import { DashboardCvPaper } from "@/components/dashboard-cv-paper";
 import { DashboardActivityChart } from "@/components/dashboard-activity-chart";
 import { DashboardStatTile } from "@/components/dashboard-stat-tile";
@@ -57,7 +57,7 @@ export default async function DashboardPage() {
     getInterviewInvites(user.id),
     getOffers(user.id),
     getMatchingOpportunityCount(user.id),
-    prisma.cVDocument.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, select: { id: true } }),
+    prisma.cVDocument.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, select: { id: true, originalFilename: true } }),
     prisma.cVProfile.findUnique({ where: { userId: user.id } }),
     getOnboardingState(user.id),
     getAttentionQueue(user.id, locale).catch(() => null),
@@ -75,8 +75,17 @@ export default async function DashboardPage() {
     getDashboardTimeSeries(user.id).catch(() => null),
   ]);
 
-  const cvProfile = cvProfileRow ? rowToProfile(cvProfileRow) : null;
+  const profile = cvProfileRow ? rowToProfile(cvProfileRow) : null;
+  const cvProfile = profile && (
+    [profile.firstName, profile.lastName, profile.title, profile.summary, profile.email, profile.phone, profile.city].some(value => value.trim()) ||
+    profile.experiences.length || profile.education.length || profile.skills.length || profile.languages.length || profile.links.length
+  ) ? profile : null;
   const cvName = [cvProfile?.firstName, cvProfile?.lastName].filter(Boolean).join(" ") || user.name || "";
+  const cvRole = cvProfile?.title.trim() || cvProfile?.experiences.find(item => item.role.trim())?.role;
+  // Only legacy uploads without a populated profile need the extracted text. The lookup is still owner-scoped.
+  const cvText = !cvProfile && latestCv
+    ? (await prisma.cVDocument.findFirst({ where: { id: latestCv.id, userId: user.id }, select: { extractedText: true } }))?.extractedText.trim()
+    : null;
   const fallback = !onboarding?.hasVerifiedEmail
     ? { href: "/verify-email", title: tr("Verifica la tua email", "Verify your email") }
     : !onboarding.hasUploadedCv
@@ -86,12 +95,12 @@ export default async function DashboardPage() {
         : { href: "/discover", title: tr("Trova la prossima offerta", "Find your next role") };
   const next = attention ? attention.items[0] ?? fallback
     : { href: "/dashboard", title: tr("Attività non disponibili", "Activity unavailable") };
-  const kpis: { key: string; label: string; value: number; href: string; icon: LucideIcon; daily: number[] | null; accent: PeakKpiAccent }[] = [
-    { key: "confirmed", label: tr("Invii confermati", "Confirmed sends"), value: stageData.stages.sent, href: "/applications?filter=sent", icon: Send, accent: "mint", daily: series?.daily.confirmed ?? null },
-    { key: "sent_unverified", label: tr("Invii senza conferma", "Unconfirmed sends"), value: stageData.stages.sent_unverified, href: "/applications?filter=sent_unverified", icon: CircleAlert, accent: "amber", daily: null },
-    { key: "replies", label: tr("Risposte recruiter", "Recruiter replies"), value: replies, href: "/inbox", icon: MessageSquare, accent: "blue", daily: series?.daily.replies ?? null },
-    { key: "interviews", label: tr("Colloqui", "Interviews"), value: interviews, href: "/interview", icon: CalendarCheck, accent: "cyan", daily: series?.daily.interviews ?? null },
-    { key: "offers", label: tr("Offerte", "Offers"), value: offers, href: "/applications?filter=offerta", icon: Trophy, accent: "violet", daily: null },
+  const kpis: { key: string; label: string; hint: string; value: number; href: string; icon: LucideIcon; daily: number[] | null; accent: PeakKpiAccent }[] = [
+    { key: "confirmed", label: tr("Invii confermati", "Confirmed sends"), hint: tr("Con ricevuta ATS", "With ATS receipt"), value: stageData.stages.sent, href: "/applications?filter=sent", icon: Send, accent: "mint", daily: series?.daily.confirmed ?? null },
+    { key: "sent_unverified", label: tr("Invii senza conferma", "Unconfirmed sends"), hint: tr("Senza ricevuta verificabile", "No verifiable receipt"), value: stageData.stages.sent_unverified, href: "/applications?filter=sent_unverified", icon: CircleAlert, accent: "amber", daily: null },
+    { key: "replies", label: tr("Risposte recruiter", "Recruiter replies"), hint: tr("Candidature con risposta", "Applications with replies"), value: replies, href: "/inbox", icon: MessageSquare, accent: "blue", daily: series?.daily.replies ?? null },
+    { key: "interviews", label: tr("Colloqui", "Interviews"), hint: tr("Da invito o segnati da te", "Invited or marked by you"), value: interviews, href: "/interview", icon: CalendarCheck, accent: "cyan", daily: series?.daily.interviews ?? null },
+    { key: "offers", label: tr("Offerte", "Offers"), hint: tr("Segnate da te", "Marked by you"), value: offers, href: "/applications?filter=offerta", icon: Trophy, accent: "violet", daily: null },
   ];
   const trendHasData = !!series && series.weeks.some(w => w.sent > 0 || w.replies > 0);
 
@@ -119,7 +128,7 @@ export default async function DashboardPage() {
               {attention ? tr("Apri", "Open") : tr("Riprova", "Retry")} <ArrowRight size={14} strokeWidth={1.8} aria-hidden />
             </Link>
           </div>
-          <Link className="dash-command-jobs" href="/discover">
+          <Link className="pm-card dash-command-jobs" href="/discover">
             <strong>{opportunities.toLocaleString(en ? "en-GB" : "it-IT")}</strong> <span>{tr("Offerte compatibili", "Matching roles")}</span>
             <ChevronRight size={16} aria-hidden />
           </Link>
@@ -173,18 +182,34 @@ export default async function DashboardPage() {
           <section className="pm-card dash-panel dash-cv-panel" aria-labelledby="dash-cv-title">
             <header className="pm-card-head">
               <h2 id="dash-cv-title"><FileText size={16} aria-hidden /> {tr("Il tuo CV", "Your CV")}</h2>
-              {(cvProfile || latestCv) && <Link href="/cv" className="pm-link">{tr("Apri CV", "Open CV")} <ChevronRight size={14} aria-hidden /></Link>}
+              {(cvProfile || latestCv) && <Link href="/cv" className="pm-link">{tr("Gestisci CV", "Manage CV")} <ChevronRight size={14} aria-hidden /></Link>}
             </header>
-            {cvProfile ? (
-              <div className="pm-pad">
-                <Link href="/cv" className="dash-cv-sheet" aria-label={tr("Apri il tuo CV", "Open your CV")}>
-                  <DashboardCvFit><DashboardCvPaper profile={cvProfile} name={cvName} lang={lang} /></DashboardCvFit>
-                </Link>
+            {cvProfile || cvText ? (
+              <div className="pm-pad dash-cv-summary-card">
+                <DashboardCvPreview lang={lang} plainText={!cvProfile} summary={<>
+                    <span className="dash-cv-identity">
+                      <span className="dash-cv-icon"><FileText size={20} aria-hidden /></span>
+                      <span className="dash-cv-identity-text">
+                        <strong>{cvName || tr("Curriculum", "Résumé")}</strong>
+                        {(cvRole || (!cvProfile && latestCv)) && (
+                          <span>{cvRole || latestCv?.originalFilename}</span>
+                        )}
+                      </span>
+                    </span>
+                    {cvProfile && cvProfile.experiences.length > 0 && (
+                      <span className="dash-cv-count">{cvProfile.experiences.length} {cvProfile.experiences.length === 1
+                        ? tr("esperienza", "role")
+                        : tr("esperienze", "roles")}</span>
+                    )}
+                </>}>
+                  {cvProfile ? <DashboardCvPaper profile={cvProfile} name={cvName} lang={lang} />
+                    : <div className="dash-cv-paper dash-cv-extracted"><p>{cvText}</p></div>}
+                </DashboardCvPreview>
               </div>
             ) : latestCv ? (
-              <p className="pm-muted pm-pad">{tr("Completa il profilo CV per vedere l’anteprima.", "Complete your CV profile to see the preview.")}</p>
+              <p className="pm-muted pm-pad">{tr("L’anteprima non è disponibile. Completa il profilo CV.", "Preview unavailable. Complete your CV profile.")}</p>
             ) : (
-              <div className="pm-pad"><Link href="/cv" className="pm-btn-ghost">{tr("Carica il CV", "Upload CV")}</Link></div>
+              <div className="pm-pad"><Link href="/cv" className="pm-btn-ghost">{tr("Carica il CV", "Upload your CV")}</Link></div>
             )}
           </section>
         </div>
