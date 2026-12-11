@@ -69,6 +69,8 @@ function AnswerField({ question, value, onChange, locale }: { question: Question
 }
 
 export function QuestionsView() {
+  const [applicationScope, setApplicationScope] = useState<string | null>(null);
+  const [scopeMissing, setScopeMissing] = useState(false);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
   const [waiting, setWaiting] = useState(0);
@@ -87,7 +89,19 @@ export function QuestionsView() {
 
   async function load() {
     setLoadError(false);
-    const response = await fetch("/api/questions", { cache: "no-store" });
+    const applicationId = new URLSearchParams(window.location.search).get("applicationId");
+    setApplicationScope(applicationId);
+    setScopeMissing(false);
+    const endpoint = applicationId === null ? "/api/questions" : `/api/questions?${new URLSearchParams({ applicationId })}`;
+    const response = await fetch(endpoint, { cache: "no-store" });
+    if (applicationId && response.status === 404) {
+      setQuestions([]);
+      setContinuations([]);
+      setValues({});
+      setWaiting(0);
+      setScopeMissing(true);
+      return;
+    }
     if (!response.ok) throw new Error("Impossibile caricare le domande.");
     const data: { questions?: Question[]; continuations?: Continuation[]; waitingApplications?: number; locale?: string } = await response.json();
     const rows = data.questions ?? [];
@@ -182,7 +196,8 @@ export function QuestionsView() {
     <main className="qa-page">
       <header className="qa-header pm-page-head">
         <div><h1>{view === "focus" ? "Una risposta alla volta" : view === "review" ? "Verifica le tue risposte" : "Domande per le candidature"}</h1><p>Riutilizziamo i fatti espliciti da CV, profilo, preferenze e risposte verificate; i dati discordanti richiedono conferma. Ogni risposta resta legata alla candidatura indicata. Salvare non avvia l’invio.</p></div>
-        {waiting > 0 && <Link className="qa-waiting" href="/applications" data-metric="needs-answers"><BriefcaseBusiness size={15} aria-hidden />{waiting} {waiting === 1 ? "candidatura in attesa" : "candidature in attesa"}<ChevronRight size={15} aria-hidden /></Link>}
+        {applicationScope && <a className="qa-waiting" href="/questions">Tutte le domande<ChevronRight size={15} aria-hidden /></a>}
+        {!applicationScope && waiting > 0 && <Link className="qa-waiting" href="/applications" data-metric="needs-answers"><BriefcaseBusiness size={15} aria-hidden />{waiting} {waiting === 1 ? "candidatura in attesa" : "candidature in attesa"}<ChevronRight size={15} aria-hidden /></Link>}
       </header>
 
       {notice && <div className="qa-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")} aria-label="Chiudi avviso">×</button></div>}
@@ -236,7 +251,7 @@ export function QuestionsView() {
           {resumable.map(single)}
         </>;
       })()}
-      {loading ? <div className="qa-empty" role="status">Caricamento delle domande…</div> : loadError ? <div className="qa-empty" role="alert"><h2>Impossibile caricare le domande</h2><p>Le risposte salvate restano disponibili. Riprova a caricare la sezione.</p><button type="button" className="qa-primary" onClick={() => void retryLoad()}>Riprova</button></div> : total === 0 ? <section className="pm-card"><EmptyState icon={CircleCheck} title="Nessuna domanda in sospeso" text="Quando un form di candidatura chiede qualcosa a cui solo tu puoi rispondere, la domanda compare qui." cta={{ href: "/applications", label: "Vai alle candidature" }} /></section> : <>
+      {loading ? <div className="qa-empty" role="status">Caricamento delle domande…</div> : loadError ? <div className="qa-empty" role="alert"><h2>Impossibile caricare le domande</h2><p>Le risposte salvate restano disponibili. Riprova a caricare la sezione.</p><button type="button" className="qa-primary" onClick={() => void retryLoad()}>Riprova</button></div> : scopeMissing ? <section className="pm-card"><EmptyState icon={FileQuestion} title="Domande non disponibili" text="Questa candidatura non ha più domande in attesa oppure non è disponibile nel tuo account." /></section> : total === 0 ? <section className="pm-card"><EmptyState icon={CircleCheck} title="Nessuna domanda in sospeso" text="Quando un form di candidatura chiede qualcosa a cui solo tu puoi rispondere, la domanda compare qui." cta={{ href: "/applications", label: "Vai alle candidature" }} /></section> : <>
         {view === "focus" && focused ? <div className="qa-focus-layout">
           <section className="qa-focus-main">
             <button className="qa-back" type="button" onClick={() => setView("pending")}><ArrowLeft size={16} aria-hidden /> Tutte le domande</button>

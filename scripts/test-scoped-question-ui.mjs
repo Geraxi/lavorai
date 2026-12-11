@@ -33,7 +33,7 @@ await build({
   window.__requests = []; window.__fail = false; window.__resumed = false; window.__cards = ${JSON.stringify(cards)};
   window.fetch = async (url, options) => { window.__requests.push({url, options});
     if(url === '/api/account/privacy-consent') return {ok: !window.__privacyFailure};
-    if (!options?.method) return { ok: true, json: async () => ({ questions: window.__cards, waitingApplications: 4, locale: 'en', continuations: [{ applicationId: 'alpha', company: 'Alpha Studio', title: 'Product Designer', canResume: !window.__resumed && window.__cards[0].answer === 'Yes', reason: 'answers_incomplete', proofDigest: 'a'.repeat(64) }, { applicationId: 'beta', company: 'Beta Company', title: 'UX Researcher', canResume: false, reason: 'continuation_proof_missing', proofDigest: null, guidance: continuationGuidance('continuation_proof_missing', 'beta', true) }, { applicationId: 'delta', company: 'Delta Agency', title: 'Developer', canResume: false, reason: 'privacy_consent_missing', proofDigest: null, guidance: continuationGuidance('privacy_consent_missing', 'delta', true) }] }) };
+    if (!options?.method) { const appId = new URL(url, location.origin).searchParams.get('applicationId'); const visible = window.__cards.filter(card => !appId || card.applicationId === appId); if (appId && !visible.length) return {ok:false,status:404}; return { ok: true, json: async () => ({ questions: visible, waitingApplications: visible.length, locale: 'en', continuations: [{ applicationId: 'alpha', company: 'Alpha Studio', title: 'Product Designer', canResume: !window.__resumed && window.__cards[0].answer === 'Yes', reason: 'answers_incomplete', proofDigest: 'a'.repeat(64) }, { applicationId: 'beta', company: 'Beta Company', title: 'UX Researcher', canResume: false, reason: 'continuation_proof_missing', proofDigest: null, guidance: continuationGuidance('continuation_proof_missing', 'beta', true) }, { applicationId: 'delta', company: 'Delta Agency', title: 'Developer', canResume: false, reason: 'privacy_consent_missing', proofDigest: null, guidance: continuationGuidance('privacy_consent_missing', 'delta', true) }].filter(app => (!appId || app.applicationId === appId) && !(app.applicationId === 'alpha' && window.__resumed)) }) }; }
     const body = JSON.parse(options.body);
     if (body.reuseCvOnly) return {ok:true,json:async()=>({ok:true})};
     if(window.__fail) return {ok:false,status:409,json:async()=>({error:'questions_changed_reload'})};
@@ -68,6 +68,15 @@ try {
     if (!route.request().url().startsWith(`http://127.0.0.1:${port}/`)) { external.push(route.request().url()); return route.abort(); }
     return route.continue();
   });
+  await page.goto(`http://127.0.0.1:${port}/questions?applicationId=beta`);
+  await page.locator('article.qa-row').first().waitFor();
+  assert.equal(await page.locator('article.qa-row').count(), 1);
+  assert.match(await page.locator('article.qa-row').innerText(), /Beta Company/);
+  assert.equal(await page.getByRole('link', {name:'Tutte le domande',exact:true}).getAttribute('href'), '/questions');
+  assert.equal(await page.evaluate(() => window.__requests[0].url), '/api/questions?applicationId=beta');
+  await page.goto(`http://127.0.0.1:${port}/questions?applicationId=missing`);
+  await page.getByText('Domande non disponibili', { exact: true }).waitFor();
+  assert.equal(await page.locator('article.qa-row').count(), 0);
   await page.goto(`http://127.0.0.1:${port}/`);
   await page.locator('article.qa-row').nth(3).waitFor();
   const alpha = page.locator('article.qa-row').filter({ hasText: 'Alpha Studio' });
@@ -84,7 +93,7 @@ try {
   let submissions = await page.evaluate(() => window.__requests.filter(request => request.options?.body && JSON.parse(request.options.body).answers).map(request => JSON.parse(request.options.body)));
   assert.deepEqual(submissions[0].answers, [{ applicationId: 'alpha', fingerprint: cards[0].fingerprint, answer: 'Yes' }]);
   assert.equal(await page.evaluate(() => window.__requests.filter(request => request.options?.body && JSON.parse(request.options.body).resumeApplications).length), 0, 'Save must not confirm continuation');
-  const confirmation = page.getByRole('button', { name: 'Conferma ripresa di questa candidatura' });
+  const confirmation = page.getByRole('button', { name: 'Conferma risposte e autorizza l’invio di questa candidatura' });
   await page.getByRole('button', { name: /Completate/ }).click();
   await alpha.locator('.qa-row-head').click();
   await alpha.locator('input[value="No"]').locator('..').click();
@@ -95,7 +104,8 @@ try {
   await page.getByRole('status').filter({ hasText: 'Ripresa confermata e in coda' }).waitFor();
   const confirmed = await page.evaluate(() => window.__requests.filter(request => request.options?.body && JSON.parse(request.options.body).resumeApplications).map(request => JSON.parse(request.options.body)));
   assert.deepEqual(confirmed, [{ resumeApplications: [{ applicationId: 'alpha', proofDigest: 'a'.repeat(64) }] }]);
-  assert.match(await page.locator('.qa-notice').filter({ hasText: 'Beta Company' }).innerText(), /Continuation is blocked/);
+  await page.getByRole('button', {name: 'Mostra (2)'}).click();
+  assert.match(await page.locator('.qa-blocked-list').innerText(), /Beta Company/);
   await page.getByRole('button', { name: /Da rispondere/ }).click();
   await beta.locator('.qa-row-head').click();
   assert.equal(await beta.locator('input:checked').count(), 0, 'Saving Alpha consent must not select Beta consent');
@@ -114,8 +124,8 @@ try {
   await page.getByRole('status').filter({ hasText: 'Il form o le risposte sono cambiati' }).waitFor();
   assert.equal(await delta.count(), 1, 'A failed CAS must not make the question look completed');
   const privacy = page.locator('#privacy-consent');
-  assert.equal(await page.getByRole('link', {name:'Review privacy consent',exact:true}).getAttribute('href'), '/settings#privacy-consent');
-  assert.equal(await page.getByRole('link', {name:'Review this application',exact:true}).getAttribute('href'), '/applications?id=beta&includeAll=1');
+  assert.equal(await page.locator('.qa-blocked-list a[href="/settings#privacy-consent"]').getAttribute('href'), '/settings#privacy-consent');
+  assert.equal(await page.locator('.qa-blocked-list a[href="/applications?id=beta&includeAll=1"]').getAttribute('href'), '/applications?id=beta&includeAll=1');
   assert.equal(await privacy.getByRole('checkbox').isChecked(), false);
   const consentButton = privacy.getByRole('button', {name:'Save privacy consent'});
   assert.equal(await consentButton.isDisabled(), true);
