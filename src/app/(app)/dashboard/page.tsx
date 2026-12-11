@@ -86,12 +86,12 @@ export default async function DashboardPage() {
         : { href: "/discover", title: tr("Trova la prossima offerta", "Find your next role") };
   const next = attention ? attention.items[0] ?? fallback
     : { href: "/dashboard", title: tr("Attività non disponibili", "Activity unavailable") };
-  const kpis: { key: string; label: string; value: number; href: string; icon: LucideIcon; daily: number[] | null; accent: PeakKpiAccent }[] = [
-    { key: "confirmed", label: tr("Invii confermati", "Confirmed sends"), value: stageData.stages.sent, href: "/applications?filter=sent", icon: Send, accent: "mint", daily: series?.daily.confirmed ?? null },
-    { key: "sent_unverified", label: tr("Invii senza conferma", "Unconfirmed sends"), value: stageData.stages.sent_unverified, href: "/applications?filter=sent_unverified", icon: CircleAlert, accent: "amber", daily: null },
-    { key: "replies", label: tr("Risposte recruiter", "Recruiter replies"), value: replies, href: "/inbox", icon: MessageSquare, accent: "blue", daily: series?.daily.replies ?? null },
-    { key: "interviews", label: tr("Colloqui", "Interviews"), value: interviews, href: "/interview", icon: CalendarCheck, accent: "cyan", daily: series?.daily.interviews ?? null },
-    { key: "offers", label: tr("Offerte", "Offers"), value: offers, href: "/applications?filter=offerta", icon: Trophy, accent: "violet", daily: null },
+  const kpis: { key: string; label: string; hint: string; value: number; href: string; icon: LucideIcon; daily: number[] | null; accent: PeakKpiAccent }[] = [
+    { key: "confirmed", label: tr("Invii confermati", "Confirmed sends"), hint: tr("Con ricevuta ATS", "With ATS receipt"), value: stageData.stages.sent, href: "/applications?filter=sent", icon: Send, accent: "mint", daily: series?.daily.confirmed ?? null },
+    { key: "sent_unverified", label: tr("Invii senza conferma", "Unconfirmed sends"), hint: tr("Senza ricevuta verificabile", "No verifiable receipt"), value: stageData.stages.sent_unverified, href: "/applications?filter=sent_unverified", icon: CircleAlert, accent: "amber", daily: null },
+    { key: "replies", label: tr("Risposte recruiter", "Recruiter replies"), hint: tr("Candidature con risposta", "Applications with replies"), value: replies, href: "/inbox", icon: MessageSquare, accent: "blue", daily: series?.daily.replies ?? null },
+    { key: "interviews", label: tr("Colloqui", "Interviews"), hint: tr("Da invito o segnati da te", "Invited or marked by you"), value: interviews, href: "/interview", icon: CalendarCheck, accent: "cyan", daily: series?.daily.interviews ?? null },
+    { key: "offers", label: tr("Offerte", "Offers"), hint: tr("Segnate da te", "Marked by you"), value: offers, href: "/applications?filter=offerta", icon: Trophy, accent: "violet", daily: null },
   ];
   const trendHasData = !!series && series.weeks.some(w => w.sent > 0 || w.replies > 0);
 
@@ -119,7 +119,7 @@ export default async function DashboardPage() {
               {attention ? tr("Apri", "Open") : tr("Riprova", "Retry")} <ArrowRight size={14} strokeWidth={1.8} aria-hidden />
             </Link>
           </div>
-          <Link className="dash-command-jobs" href="/discover">
+          <Link className="pm-card dash-command-jobs" href="/discover">
             <strong>{opportunities.toLocaleString(en ? "en-GB" : "it-IT")}</strong> <span>{tr("Offerte compatibili", "Matching roles")}</span>
             <ChevronRight size={16} aria-hidden />
           </Link>

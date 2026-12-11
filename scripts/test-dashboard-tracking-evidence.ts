@@ -193,6 +193,7 @@ async function main() {
     "react/jsx-runtime": dependencies["react/jsx-runtime"],
     "next/link": dependencies["next/link"],
     "lucide-react": { ArrowUpRight: "ArrowUpRight" },
+    "./ui-premium/chart-path": load("src/components/ui-premium/chart-path.ts", {}),
   });
   dependencies["@/components/dashboard-stat-tile"] = statTile;
   const dashboard = load("src/app/(app)/dashboard/page.tsx", dependencies);
@@ -252,9 +253,13 @@ async function main() {
   assert.match(zeroPeak, /Nessun evento nel periodo/);
   assert.doesNotMatch(zeroPeak, /peak-kpi-stroke/);
   const renderedTile = (daily: number[] | null) => JSON.stringify(statTile.DashboardStatTile({ ...metric, daily }));
-  assert.match(renderedTile([0, 3, 0]), /dash-stat-spark/);
-  assert.doesNotMatch(renderedTile(null), /dash-stat-spark/);
-  assert.doesNotMatch(renderedTile([0, 0, 0]), /dash-stat-spark/);
+  const dayBuckets = Array<number>(30).fill(0);
+  assert.match(renderedTile(dayBuckets.map((n, i) => i === 4 ? 3 : n)), /3 eventi.*30 gg.*dash-stat-spark/);
+  assert.match(renderedTile(dayBuckets), /0 eventi.*30 gg/);
+  assert.doesNotMatch(renderedTile(dayBuckets), /dash-stat-spark/);
+  for (const unavailable of [null, [0, 7, 0], dayBuckets.map((n, i) => i ? n : NaN)]) {
+    assert.doesNotMatch(renderedTile(unavailable), /dash-stat-history|dash-stat-spark/);
+  }
   assert.equal(kpis.confirmed, "1", "Only verified portal receipt / confirmedAt count; Resend delivered is not confirmed");
   assert.equal(kpis.replies, "1", "Recruiter replies come from human, non-security-code source rows");
   assert.equal(kpis.interviews, "1", "Interviews count recruiter/user evidence only");
