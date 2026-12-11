@@ -157,7 +157,13 @@
 .dash-activity .pm-pill { white-space: normal; line-height: 1.2; }
 
 /* Summary stays in the grid; the document opens at reading size in its own scroll region. */
-.dash-cv-summary-card { display: grid; justify-items: start; gap: 12px; }
+.dash-cv-trigger {
+  display: grid; justify-items: start; gap: 10px; inline-size: 100%; padding: 11px 12px;
+  min-inline-size: 0; border: 1px solid var(--dash-border); border-radius: 10px;
+  background: var(--pm-inset); color: var(--pm-fg); text-align: start; font: inherit; cursor: pointer;
+}
+.dash-cv-trigger:hover { border-color: var(--pm-green); }
+.dash-cv-action { display: inline-flex; align-items: center; gap: 7px; color: var(--pm-green); font-size: 13px; font-weight: 650; }
 .dash-cv-identity { display: flex; align-items: center; gap: 11px; min-inline-size: 0; inline-size: 100%; }
 .dash-cv-icon {
   display: grid; place-items: center; flex: none; inline-size: 42px; block-size: 42px;
@@ -167,7 +173,6 @@
 .dash-cv-identity-text :is(strong, span) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .dash-cv-identity-text strong { font-size: 15px; }
 .dash-cv-identity-text span, .dash-cv-count { color: var(--pm-fg-2); font-size: 12px; }
-.dash-cv-summary-card .dash-cv-trigger { min-block-size: 44px; margin-block-start: 2px; }
 .dash-cv-dialog {
   box-sizing: border-box;
   position: fixed;

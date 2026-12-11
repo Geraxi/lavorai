@@ -4,12 +4,14 @@ import { Eye, X } from "lucide-react";
 import { useId, useRef, type ReactNode } from "react";
 
 /** A native modal keeps the overview short without shrinking or clipping the document. */
-export function DashboardCvPreview({ children, lang, plainText = false }: {
+export function DashboardCvPreview({ children, summary, lang, plainText = false }: {
   children: ReactNode;
+  summary: ReactNode;
   lang: "it" | "en";
   plainText?: boolean;
 }) {
   const titleId = useId();
+  const triggerLabelId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
@@ -18,12 +20,13 @@ export function DashboardCvPreview({ children, lang, plainText = false }: {
 
   return (
     <>
-      <button type="button" ref={trigger} className="pm-btn-primary dash-cv-trigger" aria-haspopup="dialog" onClick={() => {
+      <button type="button" ref={trigger} className="dash-cv-trigger" aria-labelledby={triggerLabelId} aria-haspopup="dialog" onClick={() => {
         if (!dialog.current || dialog.current.open) return;
         dialog.current.showModal();
         if (scroll.current) scroll.current.scrollTop = 0;
       }}>
-        <Eye size={16} aria-hidden /> {label}
+        {summary}
+        <span className="dash-cv-action" id={triggerLabelId}><Eye size={16} aria-hidden /> {label}</span>
       </button>
       <dialog ref={dialog} className="dash-cv-dialog" aria-labelledby={titleId}
         onClose={() => trigger.current?.focus({ preventScroll: true })}>

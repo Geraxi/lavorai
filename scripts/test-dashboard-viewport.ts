@@ -102,7 +102,7 @@ import {DashboardActivityChart} from "./src/components/dashboard-activity-chart"
 hydrateRoot(document.querySelector(".dash-trend .pm-pad"),<DashboardActivityChart weeks={${JSON.stringify(weeks)}} locale="it" />);
 import {DashboardCvPreview} from "./src/components/dashboard-cv-preview";
 import {DashboardCvPaper} from "./src/components/dashboard-cv-paper";
-createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPreview lang="it"><DashboardCvPaper profile={${JSON.stringify(profile)}} name="Sofia Marini" lang="it" /></DashboardCvPreview>);`,
+createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPreview lang="it" summary={<span className="dash-cv-identity"><strong>Sofia Marini</strong></span>}><DashboardCvPaper profile={${JSON.stringify(profile)}} name="Sofia Marini" lang="it" /></DashboardCvPreview>);`,
     resolveDir:process.cwd(),loader:"tsx"},bundle:true,jsx:"automatic",write:false,define:{"process.env.NODE_ENV":'"production"'}});
   const pkg=(await import("@sparticuz/chromium")).default; pkg.setGraphicsMode=false;
   const browser=await chromium.launch({executablePath:await pkg.executablePath(),args:pkg.args,headless:true});
@@ -183,7 +183,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     await painted();
     await weekly.tap();
     assert.equal(await weekly.getAttribute("aria-pressed"),"true");
-    await preview.tap();
+    await preview.getByText("Sofia Marini",{exact:true}).tap();
     await modal.waitFor();
     assert.ok(await modal.evaluate(el=>{
       const b=el.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight;

@@ -186,21 +186,22 @@ export default async function DashboardPage() {
             </header>
             {cvProfile || cvText ? (
               <div className="pm-pad dash-cv-summary-card">
-                <div className="dash-cv-identity">
-                  <span className="dash-cv-icon"><FileText size={20} aria-hidden /></span>
-                  <div className="dash-cv-identity-text">
-                    <strong>{cvName || tr("Curriculum", "Résumé")}</strong>
-                    {(cvRole || (!cvProfile && latestCv)) && (
-                      <span>{cvRole || latestCv?.originalFilename}</span>
+                <DashboardCvPreview lang={lang} plainText={!cvProfile} summary={<>
+                    <span className="dash-cv-identity">
+                      <span className="dash-cv-icon"><FileText size={20} aria-hidden /></span>
+                      <span className="dash-cv-identity-text">
+                        <strong>{cvName || tr("Curriculum", "Résumé")}</strong>
+                        {(cvRole || (!cvProfile && latestCv)) && (
+                          <span>{cvRole || latestCv?.originalFilename}</span>
+                        )}
+                      </span>
+                    </span>
+                    {cvProfile && cvProfile.experiences.length > 0 && (
+                      <span className="dash-cv-count">{cvProfile.experiences.length} {cvProfile.experiences.length === 1
+                        ? tr("esperienza", "role")
+                        : tr("esperienze", "roles")}</span>
                     )}
-                  </div>
-                </div>
-                {cvProfile && cvProfile.experiences.length > 0 && (
-                  <span className="dash-cv-count">{cvProfile.experiences.length} {cvProfile.experiences.length === 1
-                    ? tr("esperienza", "role")
-                    : tr("esperienze", "roles")}</span>
-                )}
-                <DashboardCvPreview lang={lang} plainText={!cvProfile}>
+                </>}>
                   {cvProfile ? <DashboardCvPaper profile={cvProfile} name={cvName} lang={lang} />
                     : <div className="dash-cv-paper dash-cv-extracted"><p>{cvText}</p></div>}
                 </DashboardCvPreview>
