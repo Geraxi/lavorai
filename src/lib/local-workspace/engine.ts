@@ -17,8 +17,11 @@ export class WorkspaceEngine {
   if(!['standard','ambiguous_cv','missing_letter','unsupported','upload_rejection'].includes(scenario))throw Error('Unknown synthetic scenario');
   if(engineId!=='chromium')throw Error('Obscura is unavailable; no silent engine substitution');
   if(this.creating.has(owner))throw Error('Session creation already in progress');
-  if([...this.sessions.values()].filter(s=>!['expired','closed','unknown','accepted'].includes(s.status)).length+this.creating.size>=3)throw Error('Local session capacity reached. Close an existing session.');
-  if([...this.sessions.values()].some(s=>s.owner===owner&&!['closed','expired'].includes(s.status)))throw Error('A session already exists for this local owner.');
+  // The outcome record can outlive its browser. A closed connection no longer
+  // occupies a slot, even if its verified receipt or rejection stays visible.
+  const active=[...this.sessions.values()].filter(s=>s.browser.isConnected());
+  if(active.length+this.creating.size>=3)throw Error('Local session capacity reached. Close an existing session.');
+  if(active.some(s=>s.owner===owner))throw Error('A session already exists for this local owner.');
   this.creating.add(owner);
   try {
   const launch=this.launch ?? (async (options: LaunchOptions) => (await import('playwright')).chromium.launch(options));
@@ -39,7 +42,7 @@ export class WorkspaceEngine {
  private get(id:string,owner:string){const s=this.sessions.get(id);if(!s||s.owner!==owner)throw Error('Session unavailable');return s;}
  private view(s:State){return {pending:s.pending,documents:s.docs.map(digest),selectedDocuments:s.selected.map(d=>({...digest(d),content:d.content})),facts,uploadEvidence:s.uploadEvidence,receiptEvidence:s.receiptEvidence,id:s.id,revision:s.revision,controller:s.controller,status:s.status,expiresAt:s.expiresAt,answer:s.answer,posts:s.posts,receipt:s.receipt,events:[...s.events],engine:'Chromium · real local fixture',obscura:'Unavailable — not installed or tested'};}
  inspect(id:string,owner:string){return this.view(this.get(id,owner));}
- async snapshot(id:string,owner:string){const s=this.get(id,owner);const image=['closed','expired','unknown','disconnected'].includes(s.status)?null:await s.page.screenshot({type:'jpeg',quality:65}).then(b=>'data:image/jpeg;base64,'+b.toString('base64')).catch(()=>null);return {...this.view(s),image};}
+ async snapshot(id:string,owner:string){const s=this.get(id,owner);const image=!s.browser.isConnected()||['closed','expired','unknown','disconnected'].includes(s.status)?null:await s.page.screenshot({type:'jpeg',quality:65}).then(b=>'data:image/jpeg;base64,'+b.toString('base64')).catch(()=>null);return {...this.view(s),image};}
  async act(id:string,owner:string,revision:number,action:Action,answer?:string,input?:BrowserInput,resolution?:{key:string;value:unknown}){
   const s=this.get(id,owner);if(s.busy||revision!==s.revision)throw Error('Control changed. Refresh before acting.');
   if(action==='close'){s.controller='none';s.status=s.submitStarted&&!s.receipt&&s.status!=='rejected'?'unknown':'closed';s.revision++;clearTimeout(s.timer);await s.browser.close();return this.view(s);}

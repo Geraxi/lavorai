@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { once } from 'node:events';
 import { chromium } from 'playwright';
 import headless from '@sparticuz/chromium';
 import { WorkspaceEngine } from '../src/lib/local-workspace/engine';
@@ -7,14 +8,14 @@ import { createOwnedApplicationBrowser } from '../src/lib/local-workspace/owned-
 
 async function main() {
   const request = new AsyncLocalStorage<string>();
-  const records = new Map([['app-alpha', 'alpha'], ['app-beta', 'beta'], ['app-second', 'alpha']]);
+  const records = new Map([['app-alpha', 'alpha'], ['app-beta', 'beta'], ['app-second', 'alpha'], ['app-after-expiry', 'alpha']]);
   const egress = new Set<string>();
   const launch: NonNullable<ConstructorParameters<typeof WorkspaceEngine>[1]> = async options =>
     chromium.launch(process.platform === 'darwin'
       ? { ...options, channel: 'chrome' }
       : { ...options, executablePath: await headless.executablePath(), args: [...headless.args, ...options.args ?? []] });
   const engine = new WorkspaceEngine(60_000, launch);
-  const expiryEngine = new WorkspaceEngine(2_000, launch);
+  const expiryEngine = new WorkspaceEngine(6_000, launch);
   const dependencies = {
     enabled: true, engine,
     authenticatedOwner: async () => request.getStore() ?? null,
@@ -79,11 +80,25 @@ async function main() {
     const expiry = createOwnedApplicationBrowser({ ...dependencies, engine: expiryEngine });
     const expires = await as('alpha', () => expiry.open('app-second'));
     const target = { applicationId: 'app-second', sessionId: expires.id };
-    await new Promise(resolve => setTimeout(resolve, Math.max(0, expires.expiresAt - Date.now() + 50)));
+    const browserClosed = once(expiryEngine.sessions.get(expires.id)!.browser, 'disconnected', { signal: AbortSignal.timeout(15_000) });
+    const expPrepared = await as('alpha', () => expiry.act({ ...target, revision: expires.revision, action: 'prepare' }));
+    const expReady = await as('alpha', () => expiry.act({ ...target, revision: expPrepared.revision, action: 'answer', answer: 'Remote' }));
+    const expAccepted = await as('alpha', () => expiry.confirmSyntheticSubmit({ ...target, revision: expReady.revision, approved: true }));
+    assert.equal(expAccepted.posts, 1);
+    assert.ok(expAccepted.receipt);
+    await assert.rejects(as('alpha', () => expiry.open('app-after-expiry')), /session already exists/);
+    await browserClosed;
     const terminal = await as('alpha', () => expiry.view(target));
-    assert.equal(terminal.status, 'expired');
+    assert.equal(terminal.status, 'accepted', 'expiry closes Chromium but retains the outcome');
+    assert.equal(terminal.receipt, expAccepted.receipt);
+    assert.equal(terminal.posts, 1);
     assert.equal(terminal.image, null);
     await assert.rejects(as('alpha', () => expiry.act({ ...target, revision: terminal.revision, action: 'take' })), /terminal/);
+    await assert.rejects(as('alpha', () => expiry.open('app-second')), /no browser retry/);
+    const fresh = await as('alpha', () => expiry.open('app-after-expiry'));
+    assert.equal(fresh.status, 'ready', 'accepted/closed browser no longer consumes the account cap');
+    assert.notEqual(fresh.id, expAccepted.id);
+    assert.equal((await as('alpha', () => expiry.view(target))).receipt, expAccepted.receipt);
     await assert.rejects(as('alpha', () => worker.view(target)), /unavailable/);
     assert.throws(() => createOwnedApplicationBrowser({ ...dependencies, enabled: false }), /disabled/);
     const env = process.env as Record<string, string | undefined>;
