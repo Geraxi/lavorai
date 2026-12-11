@@ -66,7 +66,7 @@ export function ApplicationBoard({ applications, onOpen, pages, busy, onPage }: 
         <hr /><h2>{tr("Lettera di presentazione", "Cover letter")}</h2>
         <p className="workspace-muted" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{selected.coverLetterText ? selected.coverLetterText.slice(0, 260) + (selected.coverLetterText.length > 260 ? "…" : "") : tr("Nessuna lettera generata per questa candidatura.", "No cover letter generated for this application.")}</p>
         <button type="button" className="ds-btn ds-btn-primary" onClick={() => onOpen(selected)}>{tr("Apri tutti i dettagli", "Open full details")}</button>
-        {selected.backendStatus === "needs_answers" && <a href="/questions" className="ds-btn">{tr("Completa le risposte", "Complete answers")}</a>}
+        {selected.backendStatus === "needs_answers" && <a href={`/questions?${new URLSearchParams({ applicationId: selected.id })}`} className="ds-btn">{tr("Completa le risposte", "Complete answers")}</a>}
         <hr /><p className="workspace-muted">{tr("Le aperture email non confermano la lettura del recruiter. Le categorie dei messaggi sono stime; gli esiti sono dichiarati da te.", "Email opens do not confirm recruiter readership. Message labels are estimates; outcomes are reported by you.")}</p>
       </>}
     </aside>

@@ -30,7 +30,7 @@ function setup(options: { apps?: any[]; authenticated?: boolean; profile?: any; 
   };
   const prisma = {
     application: {
-      findMany: async ({ where }: any) => structuredClone(apps.filter(app => app.userId === where.userId && app.status === where.status)),
+      findMany: async ({ where }: any) => structuredClone(apps.filter(app => app.userId === where.userId && app.status === where.status && (!where.id || app.id === where.id))),
       updateMany: async ({ where, data }: any) => {
         const app = apps.find(app => app.id === where.id); if (!app) return { count: 0 };
         options.race?.(app);
@@ -63,7 +63,7 @@ function setup(options: { apps?: any[]; authenticated?: boolean; profile?: any; 
   const code = ts.transpileModule(readFileSync("src/app/api/questions/route.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(code, { module, exports: module.exports, Date, Map, Set, console,
     require: (id: string) => { assert.ok(id in dependencies, id); return dependencies[id]; }, fetch: () => { throw new Error("No network"); } });
-  return { apps, get counts() { return { writes, resumes, queued }; }, get: () => module.exports.GET(),
+  return { apps, get counts() { return { writes, resumes, queued }; }, get: (applicationId?: string) => module.exports.GET(applicationId === undefined ? undefined : { nextUrl: new URL(`https://lavorai.test/api/questions?${new URLSearchParams({ applicationId })}`) }),
     post: (body: any = { answers: [{ applicationId: "owned", fingerprint, answer: "Yes" }] }) => module.exports.POST({ json: async () => body }) };
 }
 async function main() {
@@ -106,6 +106,15 @@ async function main() {
   assert.equal(conflictCard.suggestion, null); assert.equal(conflictCard.conflict, true);
   const cards = (await setup({ apps: [makeApp("a"), makeApp("b")] }).get()).body.questions;
   assert.equal(cards.length, 2); assert.notEqual(cards[0].id, cards[1].id); assert.equal(cards[0].suggestion, null);
+  const scope = setup({ apps: [makeApp("a"), makeApp("b"), makeApp("foreign", { userId: "other" }), makeApp("sent", { status: "success" })] });
+  const scopedGet = await scope.get("a");
+  assert.equal(scopedGet.status, 200);
+  assert.deepEqual(Array.from(scopedGet.body.questions, (q: any) => q.applicationId), ["a"]);
+  assert.deepEqual(Array.from(scopedGet.body.continuations, (q: any) => q.applicationId), ["a"]);
+  for (const id of ["foreign", "sent", "missing"]) assert.equal((await scope.get(id)).status, 404);
+  assert.equal((await scope.get("")).status, 400);
+  assert.equal((await scope.get()).body.waitingApplications, 2);
+  assert.deepEqual(scope.counts, { writes: 0, resumes: 0, queued: 0 });
   const needsAnswersSave = setup({ apps: [makeApp("owned", { submitConfirmation: "NEEDS_ANSWERS" })] });
   assert.equal((await needsAnswersSave.post()).status, 200);
   assert.equal(needsAnswersSave.counts.writes, 1, "NEEDS_ANSWERS paused rows can still save answers");

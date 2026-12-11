@@ -454,7 +454,7 @@ export default function ApplicationsPage() {
                             {tr("Approva", "Approve")}
                           </button>
                         ) : a.backendStatus === "needs_answers" ? (
-                          <a href="/questions" className="pm-btn-ghost apps-approve">{tr("Rispondi", "Answer")}</a>
+                          <a href={`/questions?${new URLSearchParams({ applicationId: a.id })}`} className="pm-btn-ghost apps-approve">{tr("Rispondi", "Answer")}</a>
                         ) : (
                           <button type="button" className="apps-open" aria-label={tr(`Apri ${a.company}`, `Open ${a.company}`)} onClick={() => setSelected(a)}>
                             <ChevronRight size={15} strokeWidth={1.75} aria-hidden />

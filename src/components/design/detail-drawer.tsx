@@ -25,6 +25,7 @@ export interface DrawerApp {
   userStatus?: string | null;
   status: "inviata" | "vista" | "colloquio" | "offerta" | "rifiutata";
   jobUrl?: string;
+  backendStatus?: string;
   coverLetterText?: string | null;
   hasCvDocx?: boolean;
   hasCoverLetterDocx?: boolean;
@@ -130,6 +131,7 @@ export function DetailDrawer({
                 {app.delivery.action === "privacy_consent" && <a className="ds-btn ds-btn-sm" href="/settings#privacy-consent">{tr("Rivedi il consenso privacy", "Review privacy consent")}</a>}
                 {app.deliveryRecipient && <p style={{ fontSize: 12, marginTop: 6 }}>{tr("Destinatario", "Recipient")}: {app.deliveryRecipient}</p>}
               </section>}
+              {app.backendStatus === "needs_answers" && <a className="ds-btn ds-btn-sm mb-4" href={`/questions?${new URLSearchParams({ applicationId: app.id })}`}>{tr("Completa le risposte", "Complete answers")}</a>}
               {/* Mini stats */}
               <div
                 style={{

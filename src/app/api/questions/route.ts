@@ -23,12 +23,16 @@ export const runtime = "nodejs";
 
 /** One card per exact form question. Generic declarations never inherit consent
  * from a global UserAnswer or another application with the same label. */
-export async function GET() {
+export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const applicationId = request?.nextUrl.searchParams.get("applicationId");
+  if (applicationId !== null && applicationId !== undefined && (!applicationId || applicationId.length > 200)) {
+    return NextResponse.json({ error: "invalid_application_id" }, { status: 400 });
+  }
   const [waiting, globalAnswers, profileRow, preferences, userFacts] = await Promise.all([
     prisma.application.findMany({
-      where: { userId: user.id, status: "needs_answers" },
+      where: { userId: user.id, status: "needs_answers", ...(applicationId ? { id: applicationId } : {}) },
       select: { ...continuationSelect,
         job: { select: { company: true, title: true, location: true, description: true, url: true } } },
     }),
@@ -37,6 +41,7 @@ export async function GET() {
     prisma.userPreferences.findUnique({ where: { userId: user.id }, select: { applicationAnswersJson: true, locationsJson: true, availableFrom: true, portfolioUrl: true } }),
     prisma.user.findUnique({ where: { id: user.id }, select: { email: true, name: true, yearsExperience: true, englishLevel: true, noticePeriod: true, privacyConsentAt: true, euAuthorized: true, onboardedAt: true } }),
   ]);
+  if (applicationId && waiting.length === 0) return NextResponse.json({ error: "application_not_found" }, { status: 404 });
   const profile = profileRow ? rowToProfile(profileRow) : null;
   const facts = candidateFacts(profile, { ...(userFacts ?? user), availableFrom: preferences?.availableFrom, portfolioUrl: preferences?.portfolioUrl,
     euAuthorized: userFacts?.onboardedAt ? userFacts.euAuthorized : null }, parseAnswers(preferences?.applicationAnswersJson), globalAnswers);
