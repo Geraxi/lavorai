@@ -79,6 +79,8 @@ async function main() {
     }));
   }
   let pages = 0;
+  let legacyUpload: string | null = null;
+  let extractedReads = 0;
   const db = { application: {
     findMany: async (query: any) => {
       assert.equal(query.where.userId, "owner");
@@ -140,7 +142,16 @@ async function main() {
   } },
   userPreferences: { findUnique: async (query: any) => { assert.equal(query.where.userId, "owner"); return { rolesJson: JSON.stringify(["Product Designer"]), salaryMin: 30, matchMin: 0 }; } },
   user: { findUnique: async (query: any) => { assert.equal(query.where.id, "owner"); return { avoidCompanies: "Avoid Co", cvProfile: null }; } },
-  cVDocument: { findFirst: async (query: any) => { assert.equal(query.where.userId, "owner"); return null; } },
+  cVDocument: { findFirst: async (query: any) => {
+    assert.equal(query.where.userId, "owner");
+    if (query.select.extractedText) {
+      assert.equal(query.where.id, "fixture-document");
+      extractedReads++;
+      return { extractedText: legacyUpload };
+    }
+    assert.equal(query.select.extractedText, undefined, "Normal dashboard avoids reading the raw CV");
+    return legacyUpload === null ? null : { id: "fixture-document", originalFilename: "my.fixture.cv.pdf" };
+  } },
   cVProfile: { findUnique: async (query: any) => { assert.equal(query.where.userId, "owner"); return null; } },
   };
   const element = (type: unknown, props: unknown) => ({ type, props });
@@ -157,7 +168,7 @@ async function main() {
     "next/link": { default: "Link" }, "next-intl/server": { getLocale: async () => "it", getTranslations: async () => (key: string) => key },
     "@/lib/db": { prisma: db }, "@/lib/application-evidence": evidence, "@/lib/dashboard-metrics-shared": metrics,
     "lucide-react": lucide, "./dashboard.css": {},
-    "@/components/dashboard-cv-fit": { DashboardCvFit: "DashboardCvFit" },
+    "@/components/dashboard-cv-preview": { DashboardCvPreview: "DashboardCvPreview" },
     "@/components/dashboard-cv-paper": { DashboardCvPaper: "DashboardCvPaper" },
     "@/components/ui-premium/sparkline": { Sparkline: "Sparkline" },
     "@/components/ui-premium/trend-chart": { TrendChart: "TrendChart", TrendLegend: "TrendLegend" },
@@ -272,6 +283,16 @@ async function main() {
   assert.equal(stageCounts.stopped, 1, "A bounced email is not sent");
   assert.equal(stageCounts.sent_unverified, 198, "Legacy success+submittedAt rows are sent-unverified, not fabricated receipts");
   assert.equal(stageCounts.unverified, 1, "Mock/demo success without a send timestamp stays outcome-unverified");
+  assert.match(JSON.stringify(rendered), /Carica il CV/);
+  assert.equal(extractedReads, 0);
+  legacyUpload = "Curriculum di esempio\nUltima esperienza";
+  const legacyView = JSON.stringify(await dashboard.default());
+  assert.equal(extractedReads, 1);
+  assert.match(legacyView, /DashboardCvPreview.*"plainText":true.*Ultima esperienza/);
+  legacyUpload = "  ";
+  const blankView = JSON.stringify(await dashboard.default());
+  assert.match(blankView, /L’anteprima non è disponibile/);
+  assert.doesNotMatch(blankView, /DashboardCvPreview/);
   const { DashboardCvPaper } = load("src/components/dashboard-cv-paper.tsx", { "react/jsx-runtime": dependencies["react/jsx-runtime"] });
   const doc = DashboardCvPaper({
     name: "Sample User", lang: "it",

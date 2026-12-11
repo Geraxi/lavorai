@@ -68,7 +68,6 @@ const fixtures=new Map<string,unknown>([
   ["@/components/welcome-modal",{WelcomeModal:()=>null}],
   ["@/components/dashboard-live-refresh",{DashboardLiveRefresh:()=>null}],
   ["@/components/post-login-checkout",{PostLoginCheckout:()=>null}],
-  ["@/components/dashboard-cv-fit",{DashboardCvFit:()=>h("div",{id:"cv-preview-root"})}],
   ["next/link",{__esModule:true,default:({children,...props}:React.ComponentProps<"a">)=>h("a",props,children)}],
 ]);
 const cache=new Map<string,any>();
@@ -94,15 +93,16 @@ const fixtureCss=`
 [data-fixture-label] { position: fixed; inset: auto auto 6px 12px; z-index: 90; padding: 2px 6px; border-radius: 4px; background: var(--bg); color: var(--fg-muted); font: 9px system-ui; pointer-events: none; }
 `;
 async function main(){
+  fixtures.set("@/components/dashboard-cv-preview",{DashboardCvPreview:()=>h("div",{id:"cv-preview-root"})});
   const {default:dashboard}=moduleAt(resolve("src/app/(app)/dashboard/page.tsx"));
   const {AppShell}=moduleAt(resolve("src/components/design/app-shell.tsx"));
   const rendered=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await dashboard()));
   const client=await build({stdin:{contents:`import React from "react";import {createRoot,hydrateRoot} from "react-dom/client";
 import {DashboardActivityChart} from "./src/components/dashboard-activity-chart";
 hydrateRoot(document.querySelector(".dash-trend .pm-pad"),<DashboardActivityChart weeks={${JSON.stringify(weeks)}} locale="it" />);
-import {DashboardCvFit} from "./src/components/dashboard-cv-fit";
+import {DashboardCvPreview} from "./src/components/dashboard-cv-preview";
 import {DashboardCvPaper} from "./src/components/dashboard-cv-paper";
-createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvFit><DashboardCvPaper profile={${JSON.stringify(profile)}} name="Sofia Marini" lang="it" /></DashboardCvFit>);`,
+createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPreview lang="it"><DashboardCvPaper profile={${JSON.stringify(profile)}} name="Sofia Marini" lang="it" /></DashboardCvPreview>);`,
     resolveDir:process.cwd(),loader:"tsx"},bundle:true,jsx:"automatic",write:false,define:{"process.env.NODE_ENV":'"production"'}});
   const pkg=(await import("@sparticuz/chromium")).default; pkg.setGraphicsMode=false;
   const browser=await chromium.launch({executablePath:await pkg.executablePath(),args:pkg.args,headless:true});
@@ -112,7 +112,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvFit><D
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>${cssFiles.map(path=>readFileSync(path,"utf8")).join("\n")}${fixtureCss}</style>
 <body>${rendered}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
     await page.addScriptTag({content:client.outputFiles![0].text});
-    await page.locator(".dash-cv-fit[data-fitted]").waitFor();
+    await page.getByRole("button",{name:"Anteprima CV"}).waitFor();
     assert.equal(await page.locator(".dash [data-kpi]").count(),5);
     assert.equal(await page.locator(".dash-stat-spark").count(),3,"No synthetic sparklines for totals without history");
     const weekly=page.getByRole("button",{name:/Invii confermati: 10 · Risposte: 4/});
@@ -133,13 +133,20 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvFit><D
     assert.equal(await page.locator(".dash-activity .pm-link").getAttribute("href"),"/applications");
     assert.equal(await page.locator(".dash-trend .pm-link").getAttribute("href"),"/analytics");
     assert.equal(await page.locator(".dash details, .dash [hidden]").count(),0);
-    async function visiblePaper(){
-      return page.locator(".dash-cv-fit").evaluate(frame=>{
-        const b=frame.getBoundingClientRect(), paper=frame.querySelector(".dash-cv-paper")!, a=paper.getBoundingClientRect();
-        const last=paper.querySelector("section:last-child")!.getBoundingClientRect();
-        return a.top>=b.top-1&&a.bottom<=b.bottom+1&&a.left>=b.left-1&&a.right<=b.right+1&&last.bottom<=b.bottom+1;
-      });
-    }
+    const preview=page.getByRole("button",{name:"Anteprima CV"});
+    const modal=page.getByRole("dialog",{name:"Anteprima CV"});
+    const close=modal.getByRole("button",{name:"Chiudi anteprima"});
+    assert.equal(await modal.isVisible(),false,"No full CV on the dashboard before opening");
+    assert.ok(await page.locator(".dash-cv-panel").evaluate(el=>el.getBoundingClientRect().height<240),"Dashboard CV is a compact summary");
+    await preview.focus();
+    await preview.press("Enter");
+    await modal.waitFor();
+    assert.equal(await close.evaluate(el=>el===document.activeElement),true);
+    assert.ok(await modal.locator(".dash-cv-paper").evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=14),"No scale-to-fit text");
+    assert.ok(await modal.getByText("Portfolio completo",{exact:false}).count(),"Last section remains present");
+    await close.press("Escape");
+    assert.equal(await modal.isVisible(),false,"Escape closes the preview");
+    assert.ok(await preview.evaluate(el=>el===document.activeElement),"Focus returns to the preview button");
     const desktopRows=()=>page.locator("[data-kpi]").evaluateAll(cards=>new Set(cards.map(n=>Math.round(n.getBoundingClientRect().top))).size);
     assert.equal(await desktopRows(),1,"Desktop KPIs share one row");
     assert.equal(await page.locator(".dash-stat-hint").count(),5,"Each KPI explains what it counts");
@@ -156,22 +163,19 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvFit><D
     const placement=await page.locator(".dash-command-jobs, .dash-cv-panel").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().left));
     assert.ok(Math.abs(placement[0]-placement[1])<1,"Opportunity tile aligns with CV column");
     assert.equal(await page.locator(".dash-activity .pm-row").count(),3);
-    assert.ok(await visiblePaper(),"Full CV including last section belongs inside its frame");
     const viewportBottom=await page.locator(".dash-grid").evaluate(el=>el.getBoundingClientRect().bottom);
-    if(process.env.DASHBOARD_FIXTURE_SCREENSHOT)await page.screenshot({path:process.env.DASHBOARD_FIXTURE_SCREENSHOT,fullPage:true});
+    if(process.env.DASHBOARD_FIXTURE_SCREENSHOT){await preview.blur();await page.screenshot({path:process.env.DASHBOARD_FIXTURE_SCREENSHOT,fullPage:true});}
     if(viewportBottom>900) console.log(await page.locator(".dash-kpis, .dash-command, .dash-column, .dash-grid section").evaluateAll(nodes=>nodes.map(node=>({class:node.className,width:node.getBoundingClientRect().width,top:node.getBoundingClientRect().top,height:node.getBoundingClientRect().height}))));
     assert.ok(viewportBottom<=900,`Main dashboard blocks exceed 1440×900 fixture: ${viewportBottom}`);
     const painted=()=>page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     await page.setViewportSize({width:1280,height:800});
     await painted();
     assert.equal(await desktopRows(),1,"Laptop KPIs share one row");
-    assert.ok(await visiblePaper(),"CV remains inside the frame on laptop");
     assert.ok(await page.locator(".dash-grid").evaluate(el=>el.getBoundingClientRect().bottom<=800),"Laptop overview also fits");
     await page.locator(".workspace-topbar").hover();
     await page.evaluate(()=>document.documentElement.dataset.theme="light");
     await painted();
     assert.equal(await desktopRows(),1);
-    assert.ok(await visiblePaper());
     assert.equal(await surfaces(),1,"Cards share the same visual treatment in light mode");
     assert.ok(await page.locator(".dash-grid").evaluate(el=>el.getBoundingClientRect().bottom<=800),"Laptop overview also fits in light mode");
     await page.evaluate(()=>delete document.documentElement.dataset.theme);
@@ -179,15 +183,29 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvFit><D
     await painted();
     await weekly.tap();
     assert.equal(await weekly.getAttribute("aria-pressed"),"true");
-    await page.locator(".dash-cv-paper").scrollIntoViewIfNeeded();
-    assert.ok(await visiblePaper(),"CV is not clipped on mobile");
+    await preview.tap();
+    await modal.waitFor();
+    assert.ok(await modal.evaluate(el=>{
+      const b=el.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight;
+    }),"Modal fits a phone screen");
+    const content=modal.getByRole("region",{name:"Contenuto del CV"});
+    assert.ok(await content.evaluate(el=>el.scrollHeight>el.clientHeight&&el.scrollWidth===el.clientWidth),"Only the document body scrolls");
+    await content.getByText("Portfolio completo",{exact:false}).scrollIntoViewIfNeeded();
+    assert.ok(await content.evaluate(el=>el.scrollTop>0),"Can scroll to the last section");
+    assert.ok(await close.isVisible(),"Close stays visible after scrolling");
+    await close.tap();
+    assert.equal(await modal.isVisible(),false);
+    await preview.tap();
+    assert.equal(await content.evaluate(el=>el.scrollTop),0,"Reopening begins at the top");
+    if(process.env.DASHBOARD_CV_FIXTURE_SCREENSHOT)await page.screenshot({path:process.env.DASHBOARD_CV_FIXTURE_SCREENSHOT});
+    await close.tap();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390,"Mobile has no horizontal scrolling");
     assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth===el.clientWidth),"The actual app scroll container does not overflow sideways");
     assert.ok(await page.locator(".lavorai-mobile-bottom-nav").isVisible(),"Real mobile navigation is still rendered");
     const mobilePlacement=await page.locator(".dash-command-next, .dash-command-jobs").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
     assert.ok(mobilePlacement[1]>mobilePlacement[0],"Opportunity tile follows the next action on mobile");
-    assert.equal(await page.locator('a.dash-cv-sheet').getAttribute("href"),"/cv");
-    console.log("PASS dashboard browser fixture: no duplicate panels, three recent items, one-screen desktop and laptop, full CV, mobile width and no disclosures");
+    assert.equal(await page.getByRole("link",{name:"Gestisci CV",exact:true}).getAttribute("href"),"/cv");
+    console.log("PASS dashboard browser fixture: no duplicate panels, three recent items, one-screen desktop and laptop, readable CV modal, focus return and no mobile overflow");
   }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
