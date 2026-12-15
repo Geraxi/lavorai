@@ -94,9 +94,9 @@ async function main() {
         return [];
       }
       assert.equal(query.select.emailAttempts.take, 1); assert.equal(query.select.submissionReceiptJson, true);
-      // Recent-activity list: a small, owner-scoped page that reads the same delivery evidence.
+      // Recent + activity feed: one owner-scoped page that reads the same delivery evidence.
       if (query.take !== 200) {
-        assert.equal(query.take, 3);
+        assert.equal(query.take, 12);
         return recentFixture.filter((row) => row.userId === "owner").map(row => project(row, query.select));
       }
       pages++;
@@ -174,11 +174,14 @@ async function main() {
     "@/components/ui-premium/trend-chart": { TrendChart: "TrendChart", TrendLegend: "TrendLegend" },
     "@/components/ui-premium/pill": { Pill: "Pill" }, "@/components/ui-premium/avatar": { Avatar: "Avatar" },
     "@/components/ui-premium/empty-state": { EmptyState: "EmptyState" }, "@/components/ui-premium/status-bar": { StatusBar: "StatusBar" },
+    "@/components/ui-premium/activity-panel": { ActivityPanel: "ActivityPanel" },
+    "@/components/ui-premium/progress-stepper": { ProgressStepper: "ProgressStepper" },
     "@/components/ui-premium/tone": load("src/components/ui-premium/tone.ts", {}),
+    "@/lib/dashboard-activity-feed": { buildDashboardActivityFeed: () => [] },
     "@/lib/session": { getCurrentUser: async () => ({ id: "owner", email: "owner@example.test", name: "Owner", welcomeSeenAt: new Date(), emailVerified: new Date(), subscriptionStatus: "active" }) },
     "@/lib/attention-repository": { getAttentionQueue: async () => ({ items: [], unread: 0, unknownRead: 0, drafts: 0, limited: false }) },
     "@/components/attention-queue": { AttentionQueue: "AttentionQueue" },
-    "@/lib/onboarding": { getOnboardingState: async () => ({ hasUploadedCv: true, hasSetPreferences: true, hasFirstApplication: true }) },
+    "@/lib/onboarding": { getOnboardingState: async () => ({ hasUploadedCv: true, hasSetPreferences: true, hasVerifiedEmail: true, hasFirstApplication: true }) },
     "@/lib/dashboard-globe-data": { getDashboardGlobeData: async () => ({ markers: [], stats: { counts: { open: 0 } } }) },
     "@/lib/auto-apply-readiness": { getAutoApplyReadiness: async () => ({}) },
     "@/lib/cv-profile-types": { rowToProfile: () => null },
@@ -192,6 +195,10 @@ async function main() {
     "auto-apply-readiness": ["AutoApplyReadinessCard"],
   };
   for (const [path, names] of Object.entries(components)) dependencies[`@/components/${path}`] = Object.fromEntries(names.map((name) => [name, name]));
+  dependencies["@/components/design/company-logo"] = {
+    CompanyLogo: "CompanyLogo",
+    companyColor: () => "#3ecf8e",
+  };
   // Render the actual dashboard KPI card so presentation cannot silently change totals or destinations.
   const peakKpi = load("src/components/ui-premium/peak-kpi.tsx", {
     "react/jsx-runtime": dependencies["react/jsx-runtime"],
@@ -230,8 +237,9 @@ async function main() {
       kpis[kpi] = find(node.props.children).props.children;
       kpiLinks[kpi] = node.props.href;
     }
-    if (node.props?.className === "pm-row" && node.props.href.startsWith("/applications/")) {
-      const badge = node.props.children.find((child: any) => child?.props?.title);
+    const rowClass = typeof node.props?.className === "string" ? node.props.className.split(/\s+/) : [];
+    if (rowClass.includes("pm-row") && node.props.href?.startsWith("/applications/")) {
+      const badge = node.props.children.find((child: any) => child?.props?.title || child?.props?.className === "dash-app-status");
       recentLabels[node.props.href] = badge?.props.children.props.children;
     }
     if (node.type === "section" && node.props?.["aria-labelledby"]) sections.push(node.props["aria-labelledby"]);
@@ -241,6 +249,7 @@ async function main() {
   };
   walk(rendered);
   assert.deepEqual(Object.keys(kpis), ["confirmed", "sent_unverified", "replies", "interviews", "offers"]);
+  // Greeting uses a header (dash-hero-title); command + panels are the labelled sections.
   assert.deepEqual(sections, ["dash-next-title", "dash-trend-title", "dash-activity-title", "dash-cv-title"]);
   assert.equal(hasDisclosure, false, "Dashboard panels are visible directly, with no dropdown");
   assert.deepEqual(recentLabels, {
@@ -265,7 +274,10 @@ async function main() {
   assert.doesNotMatch(zeroPeak, /peak-kpi-stroke/);
   const renderedTile = (daily: number[] | null) => JSON.stringify(statTile.DashboardStatTile({ ...metric, daily }));
   const dayBuckets = Array<number>(30).fill(0);
-  assert.match(renderedTile(dayBuckets.map((n, i) => i === 4 ? 3 : n)), /3 eventi.*30 gg.*dash-stat-spark/);
+  const tiledWithHistory = renderedTile(dayBuckets.map((n, i) => i === 4 ? 3 : n));
+  // Period copy comes before the spark in the tile DOM.
+  assert.match(tiledWithHistory, /3 eventi[\s\S]*30 gg/);
+  assert.match(tiledWithHistory, /dash-stat-spark/);
   assert.match(renderedTile(dayBuckets), /0 eventi.*30 gg/);
   assert.doesNotMatch(renderedTile(dayBuckets), /dash-stat-spark/);
   for (const unavailable of [null, [0, 7, 0], dayBuckets.map((n, i) => i ? n : NaN)]) {
@@ -291,7 +303,7 @@ async function main() {
   assert.match(legacyView, /DashboardCvPreview.*"plainText":true.*Ultima esperienza/);
   legacyUpload = "  ";
   const blankView = JSON.stringify(await dashboard.default());
-  assert.match(blankView, /L’anteprima non è disponibile/);
+  assert.match(blankView, /Anteprima non disponibile/);
   assert.doesNotMatch(blankView, /DashboardCvPreview/);
   const { DashboardCvPaper } = load("src/components/dashboard-cv-paper.tsx", { "react/jsx-runtime": dependencies["react/jsx-runtime"] });
   const doc = DashboardCvPaper({

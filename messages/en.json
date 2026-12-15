@@ -79,7 +79,26 @@
     "dailyCapLabel": "{sent} of {cap} applications today",
     "activityLastRun": "Last run",
     "activityNextRun": "Next",
-    "activityNever": "never"
+    "activityNever": "never",
+    "activityTitle": "Activity",
+    "activityAll": "All",
+    "activityReplies": "Replies",
+    "activityNeedsAction": "Needs action",
+    "activityDelivered": "Delivered",
+    "activityEmpty": "No activity in this selection.",
+    "activityUnread": "Unread",
+    "activityNew": "{count} new"
+  },
+  "referralCard": {
+    "title": "Invite a friend",
+    "share": "Share",
+    "copy": "Copy",
+    "copied": "Copied",
+    "close": "Close",
+    "whatsapp": "WhatsApp",
+    "x": "X",
+    "linkedin": "LinkedIn",
+    "email": "Email"
   },
   "applicationsPage": {
     "title": "Applications",

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { CompanyLogo, companyColor } from "@/components/design/company-logo";
 import { CvChanges } from "./cv-changes";
+import { documentGenerationPhase, GenerationPlaceholder } from "@/components/ui-premium/generation-placeholder";
 
 export interface MaterialItem {
   id: string;
@@ -113,6 +114,23 @@ function CvPreview({ item }: { item: MaterialItem }) {
 
   if (preview.pdfUrl) return <><iframe title={`${tr("CV su misura")} · ${item.title}`} src={preview.pdfUrl} /><a className="mat-preview-open" href={preview.pdfUrl} target="_blank" rel="noopener noreferrer">{tr("Apri il CV in una nuova scheda")} <ArrowUpRight size={14} aria-hidden /></a></>;
   if (preview.text) return <article className="mat-cv-paper"><span>{tr("CV su misura")} · {item.company}</span><div>{preview.text}</div></article>;
+  const phase = documentGenerationPhase(item);
+  if (!preview.error && phase) {
+    return (
+      <div className="mat-preview-fallback mat-preview-gen">
+        <GenerationPlaceholder
+          phase={phase}
+          prompt={`${item.title} · ${item.company}`}
+          resolution="A4"
+          labels={{
+            queued: tr("In coda"),
+            generating: tr("Generazione in corso"),
+            refining: tr("Rifinitura dettagli"),
+          }}
+        />
+      </div>
+    );
+  }
   return <div className="mat-preview-fallback"><FileText size={32} aria-hidden /><h3>{preview.error ? tr("Anteprima non disponibile") : tr("Caricamento del CV…")}</h3><p>{preview.error ? tr("Non siamo riusciti ad aprire questo documento. Puoi scaricarlo dal pannello accanto.") : tr("Stiamo aprendo il documento per questa posizione.")}</p></div>;
 }
 
@@ -224,7 +242,13 @@ export function MaterialiView({ items, total }: { items: MaterialItem[]; total: 
                   <div className="mat-preview" role="tabpanel" id={`mat-panel-${tab}`} aria-labelledby={`mat-tab-${tab}`}>
                     {tab === "cv" ? <CvPreview key={selected.id} item={selected} /> : null}
                     {tab === "changes" ? <CvChanges key={selected.id} applicationId={selected.id} hasDocx={selected.hasDocx} /> : null}
-                    {tab === "letter" ? selected.letterText ? <article className="mat-letter-paper"><span>{locale === "en" ? "Cover letter for" : "Lettera per"} {selected.company}</span><h3>{selected.title}</h3><div>{selected.letterText}</div></article> : <div className="mat-preview-fallback"><Mail size={32} aria-hidden /><h3>{selected.hasLetter ? tr("Lettera pronta da scaricare") : tr("Lettera non disponibile")}</h3><p>{selected.hasLetter ? tr("Puoi scaricarla in formato DOCX dal pannello accanto.") : tr("Questa candidatura non ha ancora una lettera associata.")}</p></div> : null}
+                    {tab === "letter" ? selected.letterText ? <article className="mat-letter-paper"><span>{locale === "en" ? "Cover letter for" : "Lettera per"} {selected.company}</span><h3>{selected.title}</h3><div>{selected.letterText}</div></article> : (() => {
+                      const letterPhase = documentGenerationPhase(selected);
+                      if (!selected.hasLetter && letterPhase) {
+                        return <div className="mat-preview-fallback mat-preview-gen"><GenerationPlaceholder phase={letterPhase} prompt={`${selected.title} · ${selected.company}`} resolution="A4" labels={{ queued: tr("In coda"), generating: tr("Generazione in corso"), refining: tr("Rifinitura dettagli") }} /></div>;
+                      }
+                      return <div className="mat-preview-fallback"><Mail size={32} aria-hidden /><h3>{selected.hasLetter ? tr("Lettera pronta da scaricare") : tr("Lettera non disponibile")}</h3><p>{selected.hasLetter ? tr("Puoi scaricarla in formato DOCX dal pannello accanto.") : tr("Questa candidatura non ha ancora una lettera associata.")}</p></div>;
+                    })() : null}
                     {tab === "job" ? <div className="mat-job-paper"><BriefcaseBusiness size={30} aria-hidden /><span>{tr("Annuncio originale")}</span><h3>{selected.title}</h3><p>{selected.company}{selected.location ? ` · ${selected.location}` : ""}</p><a href={selected.jobUrl} target="_blank" rel="noopener noreferrer">{tr("Apri annuncio")} <ArrowUpRight size={16} aria-hidden /></a></div> : null}
                   </div>
                   <aside className="mat-document-aside" aria-label={tr("File disponibili")}>

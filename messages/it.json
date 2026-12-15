@@ -79,7 +79,26 @@
     "dailyCapLabel": "{sent} di {cap} candidature oggi",
     "activityLastRun": "Ultima run",
     "activityNextRun": "Prossima",
-    "activityNever": "mai"
+    "activityNever": "mai",
+    "activityTitle": "Attività",
+    "activityAll": "Tutte",
+    "activityReplies": "Risposte",
+    "activityNeedsAction": "Da fare",
+    "activityDelivered": "Consegnate",
+    "activityEmpty": "Nessuna attività in questa selezione.",
+    "activityUnread": "Non letto",
+    "activityNew": "{count} nuove"
+  },
+  "referralCard": {
+    "title": "Invita un amico",
+    "share": "Condividi",
+    "copy": "Copia",
+    "copied": "Copiato",
+    "close": "Chiudi",
+    "whatsapp": "WhatsApp",
+    "x": "X",
+    "linkedin": "LinkedIn",
+    "email": "Email"
   },
   "applicationsPage": {
     "title": "Candidature",

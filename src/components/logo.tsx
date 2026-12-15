@@ -50,14 +50,11 @@ export function Logo({ href = "/", className, size = "md" }: LogoProps) {
   const cfg = sizes[size];
   const content = (
     <span
-      className={cn("inline-flex items-center text-foreground", className)}
-      style={{ gap: cfg.gap, lineHeight: 1 }}
+      className={cn("lavorai-logo-inner text-foreground", className)}
+      style={{ gap: cfg.gap }}
     >
       <Mark size={cfg.mark} />
-      <span
-        className={cn("font-bold tracking-tight", cfg.text)}
-        style={{ letterSpacing: "-0.02em" }}
-      >
+      <span className={cn("lavorai-logo-word tracking-tight", cfg.text)}>
         avor<span style={{ color: ACCENT }}>AI</span>
       </span>
     </span>
@@ -66,11 +63,7 @@ export function Logo({ href = "/", className, size = "md" }: LogoProps) {
   if (!href) return content;
 
   return (
-    <Link
-      href={href}
-      aria-label="LavorAI — home"
-      className="inline-flex items-center"
-    >
+    <Link href={href} aria-label="LavorAI — home" className="lavorai-logo">
       {content}
     </Link>
   );
