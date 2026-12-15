@@ -141,7 +141,16 @@
 /* Kanban (legacy board component, restyled to the premium surfaces) */
 .apps-board .pipeline-board { gap: 12px; }
 .apps-board .pipeline-lane { background: var(--pm-inset); border: 1px solid var(--pm-line); border-radius: 12px; }
-.apps-board .pipeline-lane h2 { font-size: 12px; font-weight: 500; color: var(--pm-fg-2); }
+.apps-board .pipeline-lane h2 {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 12px; font-weight: 500; color: var(--pm-fg-2);
+}
+.apps-board .pipeline-lane-title {
+  display: inline-flex; align-items: center; gap: 8px; min-inline-size: 0;
+}
+.apps-board .pipeline-lane-title > span:first-child {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .apps-board .pipeline-card { background: var(--pm-card); border: 1px solid var(--pm-line); border-radius: 10px; box-shadow: var(--pm-highlight); transition: border-color 0.15s, transform 0.15s; }
 .apps-board .pipeline-card:hover { border-color: var(--pm-line-strong); transform: translateY(-1px); }
 .apps-board .pipeline-card[aria-pressed="true"] { border-color: var(--pm-line-strong); box-shadow: none; }

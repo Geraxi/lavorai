@@ -14,7 +14,10 @@ import { DashboardStatTile } from "@/components/dashboard-stat-tile";
 import type { PeakKpiAccent } from "@/components/ui-premium/peak-kpi";
 import { Pill } from "@/components/ui-premium/pill";
 import { STAGE_TONE } from "@/components/ui-premium/tone";
+import { ActivityPanel } from "@/components/ui-premium/activity-panel";
+import { CompanyLogo, companyColor } from "@/components/design/company-logo";
 import { getAttentionQueue } from "@/lib/attention-repository";
+import { buildDashboardActivityFeed } from "@/lib/dashboard-activity-feed";
 import { getCurrentUser } from "@/lib/session";
 import { getOnboardingState } from "@/lib/onboarding";
 import { prisma } from "@/lib/db";
@@ -64,16 +67,22 @@ export default async function DashboardPage() {
     prisma.application.findMany({
       where: { userId: user.id, status: { not: "diagnostic" } },
       orderBy: { createdAt: "desc" },
-      take: 3,
+      take: 12,
       select: {
         id: true, status: true, submittedVia: true, submitConfirmation: true, submissionReceiptJson: true,
         confirmedAt: true, submittedAt: true,
         emailAttempts: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, providerEmailId: true, acceptedAt: true } },
-        job: { select: { title: true, company: true } },
+        job: { select: { title: true, company: true, url: true } },
       },
     }),
     getDashboardTimeSeries(user.id).catch(() => null),
   ]);
+  const recentApps = recent.slice(0, 3);
+  const activityItems = buildDashboardActivityFeed({
+    attention,
+    recent,
+    locale: lang,
+  });
 
   const profile = cvProfileRow ? rowToProfile(cvProfileRow) : null;
   const cvProfile = profile && (
@@ -155,13 +164,15 @@ export default async function DashboardPage() {
                 <h2 id="dash-activity-title"><Briefcase size={16} aria-hidden /> {tr("Ultime candidature", "Recent applications")}</h2>
                 <Link href="/applications" className="pm-link">{tr("Vedi tutte", "View all")} <ChevronRight size={14} aria-hidden /></Link>
               </header>
-              {recent.length > 0 ? (
+              {recentApps.length > 0 ? (
                 <ol className="pm-list">
-                  {recent.map(app => {
+                  {recentApps.map(app => {
                     const stage = applicationStage(app);
+                    const company = app.job.company?.trim() || "—";
                     return (
                       <li key={app.id}>
                         <Link href={`/applications/${app.id}`} className="pm-row">
+                          <CompanyLogo company={company} color={companyColor(company)} size={30} rounded={999} url={app.job.url} />
                           <span className="pm-row-text">
                             <strong>{app.job.title}</strong>
                             {app.job.company && <small>{app.job.company}</small>}
@@ -176,6 +187,24 @@ export default async function DashboardPage() {
               ) : (
                 <p className="pm-muted pm-pad">{tr("Nessuna candidatura per ora.", "No applications yet.")}</p>
               )}
+            </section>
+
+            <section className="pm-card dash-panel dash-feed" aria-label={tr("Attività", "Activity")}>
+              <ActivityPanel
+                items={activityItems}
+                labels={{
+                  title: tr("Attività", "Activity"),
+                  newBadge: (count) => en ? `${count} new` : `${count} nuove`,
+                  tabs: {
+                    all: tr("Tutte", "All"),
+                    reply: tr("Risposte", "Replies"),
+                    needs_action: tr("Da fare", "Needs action"),
+                    delivered: tr("Consegnate", "Delivered"),
+                  },
+                  empty: tr("Nessuna attività in questa selezione.", "No activity in this selection."),
+                  unread: tr("Non letto", "Unread"),
+                }}
+              />
             </section>
           </div>
 

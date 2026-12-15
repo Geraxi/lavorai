@@ -7,6 +7,7 @@ import { CompanyLogo, companyColor } from "@/components/design/company-logo";
 import { ArrowLeft, ArrowRight, BriefcaseBusiness, ChevronDown, ChevronRight, CircleCheck, FileQuestion, LockKeyhole, Search, ShieldCheck, Sparkles, Users, Zap } from "lucide-react";
 import { displayOption, displayQuestion } from "@/lib/question-display-language";
 import { EmptyState } from "@/components/ui-premium/empty-state";
+import { AiPromptComposer } from "@/components/ui-premium/ai-prompt-composer";
 
 interface ApplicationExample { id: string; company: string; title: string; location?: string | null; description?: string | null; url?: string }
 interface Question {
@@ -64,7 +65,19 @@ function AnswerField({ question, value, onChange, locale }: { question: Question
       })}
     </fieldset>;
   }
-  if (question.kind === "textarea") return <textarea className="qa-input" rows={4} value={value} onChange={(event) => onChange(event.target.value)} placeholder="Scrivi la tua risposta…" aria-label={questionWording(question, locale).text} />;
+  if (question.kind === "textarea") {
+    const en = locale === "en";
+    return (
+      <AiPromptComposer
+        value={value}
+        onChange={onChange}
+        placeholder={en ? "Write your answer…" : "Scrivi la tua risposta…"}
+        ariaLabel={questionWording(question, locale).text}
+        submitLabel={en ? "Answer ready" : "Risposta pronta"}
+        modeLabel={en ? "Answer" : "Risposta"}
+      />
+    );
+  }
   return <><input className="qa-input" type="text" list={options.length ? `qa-options-${question.id}` : undefined} value={value} onChange={(event) => onChange(event.target.value)} placeholder="Scrivi o scegli una risposta…" aria-label={questionWording(question, locale).text} />{options.length ? <datalist id={`qa-options-${question.id}`}>{options.map((option) => <option key={option} value={option} label={displayOption(option, locale)} />)}</datalist> : null}</>;
 }
 

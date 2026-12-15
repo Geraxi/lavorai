@@ -9,7 +9,9 @@ Shared dark-first design system for the signed-in app (dashboard redesign, 2026-
 - `shell.css` – sidebar, top bar, mobile header/bottom nav, app-wide notices; dark palette
   overrides for legacy `--bg`/`--fg`/`--primary` variables.
 - React: `Card`/`CardHead`, `KpiCard`, `Pill`/`Dot`, `Avatar`, `EmptyState`, `Notice`,
-  `StatusBar`, `Sparkline`, `TrendChart`/`TrendLegend` (hand-rolled SVG), `navIcon`.
+  `StatusBar`, `Sparkline`, `TrendChart`/`TrendLegend` (hand-rolled SVG), `navIcon`,
+  `ActivityPanel`, `AiPromptComposer`, `GenerationPlaceholder`, `AvatarGroup`,
+  `SharePopover`.
 - `tone.ts` – `STAGE_ORDER` / `STAGE_TONE` for application journey stages.
 
 Rules: green only for primary CTAs, status dots and evidence; hairline borders; no glass,

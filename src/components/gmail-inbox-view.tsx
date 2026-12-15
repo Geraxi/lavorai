@@ -9,6 +9,7 @@ import { filterInboxMessages, inboxThreadKey, type InboxFilter, type InboxMessag
 import "./design/inbox-mailbox.css";
 import "./design/inbox-premium.css";
 import { countUnreadJobMessages } from "@/lib/inbox-counts";
+import { AiPromptComposer } from "@/components/ui-premium/ai-prompt-composer";
 
 export type GmailInboxMessage = InboxMessage;
 interface InboxViewProps { messages: InboxMessage[]; gmailConnected: boolean; userEmail: string | null; locale?: string; ownerId?: string; outgoing?: InboxOutgoing[] }
@@ -89,20 +90,33 @@ function ReplyComposer({ message, ownerId, en, initial, onSaved, onDiscarded }: 
     finally { inFlight.current = false; setBusy(false); }
   };
   const restartRejected = () => { const next = crypto.randomUUID(); setId(next); setResult(undefined); setNotice(""); try { sessionStorage.setItem(key, JSON.stringify({ id: next, body })); } catch {} };
+  const retryable = locked && ["unknown", "sending"].includes(result?.status ?? "");
+  const canSend = (!locked || retryable) && !busy && !!context && !contextError && !!body.trim();
   return <section className="mail-compose" aria-label={en ? "Reply composer" : "Scrivi risposta"}>
     <header><Reply size={16} /><strong>{en ? "Reply" : "Rispondi"}</strong></header>
     <div className="mail-recipient"><span>{en ? "To" : "A"}</span><span>{context?.recipient ?? (en ? "Checking reply address…" : "Verifica indirizzo…")}</span></div>
     {contextError && <p role="alert" className="mail-notice">{contextError}</p>}
-    <textarea aria-label={en ? "Reply message" : "Testo risposta"} value={body} onChange={event => edit(event.target.value)} maxLength={10000} readOnly={locked} placeholder={en ? "Write your reply…" : "Scrivi la tua risposta…"} />
+    <AiPromptComposer
+      value={body}
+      onChange={edit}
+      onSubmit={(!locked || retryable) ? () => void submit("send") : undefined}
+      placeholder={en ? "Write your reply…" : "Scrivi la tua risposta…"}
+      ariaLabel={en ? "Reply message" : "Testo risposta"}
+      submitLabel={busy ? (en ? "Please wait…" : "Attendi…") : locked ? (en ? "Retry same reply" : "Riprova stessa risposta") : (en ? "Send reply" : "Invia risposta")}
+      disabled={busy}
+      submitDisabled={!canSend}
+      readOnly={locked && !retryable}
+      maxLength={10000}
+      modeLabel={en ? "Reply" : "Rispondi"}
+      footerActions={<>
+        {!locked && <button type="button" className="mail-text-button" disabled={busy || !context || !!contextError || !body.trim()} onClick={() => void submit("draft")}>{en ? "Save draft" : "Salva bozza"}</button>}
+        {!locked && <button type="button" className="mail-text-button" disabled={busy || !body} onClick={() => void discard()}>{en ? "Discard" : "Elimina"}</button>}
+        {result?.status === "failed" && ["email_quota_reached", "provider_rejected"].includes(result.failureCode ?? "") && <button type="button" className="mail-text-button" onClick={restartRejected}>{en ? "Edit and retry" : "Modifica e riprova"}</button>}
+        <small className="pm-composer-count">{body.length.toLocaleString()} / 10,000</small>
+      </>}
+    />
     <div className="mail-compose-note">{en ? "Sent via LavorAI. Replies return to this application conversation." : "Inviata tramite LavorAI. Le risposte tornano nella conversazione di questa candidatura."}</div>
-    {(notice || locked) && <p role="status" className="mail-notice">{notice || statusText(result!.status, en)}</p>}
-    <footer>
-      {(!locked || ["unknown", "sending"].includes(result!.status)) && <button type="button" className="mail-send" disabled={busy || !context || !!contextError || !body.trim()} onClick={() => submit("send")}><Send size={15} />{busy ? (en ? "Please wait…" : "Attendi…") : locked ? (en ? "Retry same reply" : "Riprova stessa risposta") : (en ? "Send reply" : "Invia risposta")}</button>}
-      {!locked && <button type="button" className="mail-text-button" disabled={busy || !context || !!contextError || !body.trim()} onClick={() => submit("draft")}>{en ? "Save draft" : "Salva bozza"}</button>}
-      {!locked && <button type="button" className="mail-text-button" disabled={busy || !body} onClick={discard}>{en ? "Discard" : "Elimina"}</button>}
-      {result?.status === "failed" && ["email_quota_reached", "provider_rejected"].includes(result.failureCode ?? "") && <button type="button" className="mail-text-button" onClick={restartRejected}>{en ? "Edit and retry rejected reply" : "Modifica e riprova la risposta rifiutata"}</button>}
-      <small>{body.length.toLocaleString()} / 10,000</small>
-    </footer>
+    {(notice || locked) && result && <p role="status" className="mail-notice">{notice || statusText(result.status, en)}</p>}
   </section>;
 }
 

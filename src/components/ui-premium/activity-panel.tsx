@@ -1,0 +1,137 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { AtSign, CheckCircle2, CircleAlert, MessageCircle } from "lucide-react";
+import { Avatar } from "@/components/ui-premium/avatar";
+
+export type ActivityKind = "reply" | "needs_action" | "delivered";
+
+export type ActivityFeedItem = {
+  id: string;
+  href: string;
+  kind: ActivityKind;
+  actor: string;
+  action: string;
+  target: string;
+  timeLabel: string | null;
+  unread: boolean;
+};
+
+type TabId = "all" | ActivityKind;
+
+const KIND_ICON = {
+  reply: MessageCircle,
+  needs_action: CircleAlert,
+  delivered: CheckCircle2,
+} as const;
+
+export function ActivityPanel({
+  items,
+  labels,
+}: {
+  items: ActivityFeedItem[];
+  labels: {
+    title: string;
+    newBadge: (count: number) => string;
+    tabs: Record<TabId, string>;
+    empty: string;
+    unread: string;
+  };
+}) {
+  const [tab, setTab] = useState<TabId>("all");
+  const unreadCount = useMemo(() => items.filter((item) => item.unread).length, [items]);
+  const visible = useMemo(
+    () => (tab === "all" ? items : items.filter((item) => item.kind === tab)),
+    [items, tab],
+  );
+  const tabs: TabId[] = ["all", "reply", "needs_action", "delivered"];
+
+  return (
+    <section className="pm-activity" aria-labelledby="pm-activity-title">
+      <header className="pm-activity-head">
+        <h2 id="pm-activity-title">{labels.title}</h2>
+        {unreadCount > 0 ? (
+          <span className="pm-activity-badge">{labels.newBadge(unreadCount)}</span>
+        ) : null}
+      </header>
+
+      <div className="pm-activity-tabs" role="tablist" aria-label={labels.title}>
+        {tabs.map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`pm-activity-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls={`pm-activity-panel-${id}`}
+            tabIndex={tab === id ? 0 : -1}
+            className={tab === id ? "is-active" : undefined}
+            onClick={() => setTab(id)}
+            onKeyDown={(event) => {
+              const index = tabs.indexOf(id);
+              const next =
+                event.key === "ArrowRight" ? tabs[(index + 1) % tabs.length]
+                : event.key === "ArrowLeft" ? tabs[(index + tabs.length - 1) % tabs.length]
+                : event.key === "Home" ? tabs[0]
+                : event.key === "End" ? tabs[tabs.length - 1]
+                : null;
+              if (!next) return;
+              event.preventDefault();
+              setTab(next);
+              document.getElementById(`pm-activity-tab-${next}`)?.focus();
+            }}
+          >
+            {labels.tabs[id]}
+          </button>
+        ))}
+      </div>
+
+      <div
+        role="tabpanel"
+        id={`pm-activity-panel-${tab}`}
+        aria-labelledby={`pm-activity-tab-${tab}`}
+        className="pm-activity-body"
+      >
+        {visible.length === 0 ? (
+          <p className="pm-muted pm-pad">{labels.empty}</p>
+        ) : (
+          <ul className="pm-activity-list">
+            {visible.map((item) => {
+              const Icon = KIND_ICON[item.kind] ?? AtSign;
+              return (
+                <li key={`${item.kind}:${item.id}`}>
+                  <Link href={item.href} className="pm-activity-row">
+                    <span className="pm-activity-avatar">
+                      <Avatar name={item.actor} size={36} />
+                      <span className="pm-activity-kind" aria-hidden>
+                        <Icon size={11} strokeWidth={2} />
+                      </span>
+                    </span>
+                    <span className="pm-activity-copy">
+                      <span className="pm-activity-text">
+                        <strong>{item.actor}</strong>{" "}
+                        <span className="pm-activity-action">{item.action}</span>{" "}
+                        <strong>{item.target}</strong>
+                      </span>
+                      {item.timeLabel ? (
+                        <time className="pm-activity-time">{item.timeLabel}</time>
+                      ) : null}
+                    </span>
+                    {item.unread ? (
+                      <span
+                        className="pm-activity-dot"
+                        role="img"
+                        aria-label={labels.unread}
+                      />
+                    ) : null}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
