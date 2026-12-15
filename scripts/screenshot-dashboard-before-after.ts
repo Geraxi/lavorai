@@ -348,25 +348,43 @@ ${fixtureChrome}
     await page.close();
   }
 
-  {
-    const page = await openFixture("after", "dark", 1024, 900);
-    const titles = await page.locator("section.dash-activity .pm-row-text strong").evaluateAll((nodes) =>
-      nodes.map((el) => {
-        const cs = getComputedStyle(el);
+  async function assertRecentAppsNoOverlap(width: number) {
+    const page = await openFixture("after", "dark", width, width < 800 ? 844 : 900);
+    const rows = await page.locator("section.dash-activity .dash-app-row, section.dash-activity .pm-row").evaluateAll((nodes) =>
+      nodes.map((row) => {
+        const logo = row.querySelector(".dash-app-logo, .company-logo") as HTMLElement | null;
+        const status = row.querySelector(".dash-app-status, .pm-pill") as HTMLElement | null;
+        const title = row.querySelector(".pm-row-text strong") as HTMLElement | null;
+        if (!logo || !status || !title) return { ok: false, reason: "missing parts" };
+        const a = logo.getBoundingClientRect();
+        const b = status.getBoundingClientRect();
+        const overlap = !(a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5);
+        const tcs = getComputedStyle(title);
         return {
-          text: el.textContent,
-          lines: Math.round(el.getBoundingClientRect().height / (parseFloat(cs.lineHeight) || 16)),
-          whiteSpace: cs.whiteSpace,
-          overflowWrap: cs.overflowWrap,
+          ok: !overlap,
+          overlap,
+          gap: Math.round(b.left - a.right),
+          statusText: (status.textContent || "").trim(),
+          titleLines: Math.round(title.getBoundingClientRect().height / (parseFloat(tcs.lineHeight) || 16)),
+          overflowWrap: tcs.overflowWrap,
         };
       }),
     );
-    for (const title of titles) {
-      if (title.lines > 2) throw new Error(`Recent app title wraps too hard at 1024: ${JSON.stringify(title)}`);
-      if (title.overflowWrap === "anywhere") throw new Error(`Title still uses overflow-wrap:anywhere: ${JSON.stringify(title)}`);
+    for (const row of rows) {
+      if (!row.ok) throw new Error(`Recent apps logo/status overlap at ${width}: ${JSON.stringify(row)}`);
+      if (row.titleLines > 2) throw new Error(`Recent app title wraps too hard at ${width}: ${JSON.stringify(row)}`);
+      if (row.overflowWrap === "anywhere") throw new Error(`Title still uses overflow-wrap:anywhere at ${width}`);
     }
+    await page.locator("section.dash-activity").screenshot({
+      path: join(out, `dashboard_recent_apps_w${width}_closeup.png`),
+      animations: "disabled",
+    });
     await page.close();
   }
+
+  await assertRecentAppsNoOverlap(1024);
+  await assertRecentAppsNoOverlap(1280);
+  await assertRecentAppsNoOverlap(390);
 
   {
     const page = await openFixture("after", "dark", 390, 844);

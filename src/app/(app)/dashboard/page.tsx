@@ -247,14 +247,20 @@ export default async function DashboardPage() {
                     const company = app.job.company?.trim() || "—";
                     return (
                       <li key={app.id}>
-                        <Link href={`/applications/${app.id}`} className="pm-row">
-                          <CompanyLogo company={company} color={companyColor(company)} size={36} rounded={999} url={app.job.url} />
+                        <Link href={`/applications/${app.id}`} className="pm-row dash-app-row">
+                          <span className="dash-app-logo">
+                            <CompanyLogo company={company} color={companyColor(company)} size={36} rounded={999} url={app.job.url} />
+                          </span>
                           <span className="pm-row-text">
                             <strong>{app.job.title}</strong>
                             {app.job.company && <small>{app.job.company}</small>}
                           </span>
-                          {stage && <span title={STAGE_LABEL[stage][lang]}><Pill tone={STAGE_TONE[stage]}>{shortStage[stage][en ? 1 : 0]}</Pill></span>}
-                          <ChevronRight size={14} aria-hidden />
+                          {stage && (
+                            <span className="dash-app-status" title={STAGE_LABEL[stage][lang]}>
+                              <Pill tone={STAGE_TONE[stage]}>{shortStage[stage][en ? 1 : 0]}</Pill>
+                            </span>
+                          )}
+                          <ChevronRight className="dash-app-go" size={14} aria-hidden />
                         </Link>
                       </li>
                     );

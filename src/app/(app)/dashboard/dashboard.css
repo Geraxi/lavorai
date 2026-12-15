@@ -376,20 +376,43 @@
 .dash-grid .pm-card-head h2 svg { color: var(--pm-muted); flex-shrink: 0; }
 .dash-grid .pm-link { font-size: 12px; }
 .dash-grid .pm-pad { padding: 14px 15px; }
-/* Recent apps: title gets remaining width; pill stays compact; no word-by-word breaks */
+/* Recent apps: one row — logo | title | status | chevron. Never stack logo onto the pill. */
+.dash-activity .dash-app-row,
 .dash-activity .pm-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) max-content auto;
-  gap: 8px 12px;
+  gap: 8px 10px;
   padding: 10px 15px;
   align-items: center;
 }
-.dash-activity .pm-row > svg { flex: none; color: var(--pm-muted); }
+.dash-activity .dash-app-logo {
+  grid-column: 1;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
 .dash-activity .pm-row-text {
+  grid-column: 2;
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
   min-inline-size: 0;
+}
+.dash-activity .dash-app-status {
+  grid-column: 3;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+.dash-activity .dash-app-go,
+.dash-activity .pm-row > svg.dash-app-go,
+.dash-activity .pm-row > svg:last-child {
+  grid-column: 4;
+  flex: none;
+  color: var(--pm-muted);
 }
 .dash-activity .pm-row-text strong,
 .dash-activity .pm-row-text small {
@@ -407,7 +430,7 @@
 .dash-activity .pm-pill {
   white-space: nowrap;
   line-height: 1.2;
-  max-inline-size: 11.5rem;
+  max-inline-size: min(11.5rem, 42vw);
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -503,19 +526,8 @@
 .dash a:focus-visible { outline: 2px solid var(--pm-green); outline-offset: -2px; }
 
 @media (max-width: 1280px) {
-  /* Side column is tight beside the sidebar: put status under the title so titles stay readable. */
-  .dash-activity .pm-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "logo text go"
-      "logo pill go";
-  }
-  .dash-activity .pm-row > :first-child { grid-area: logo; align-self: start; }
-  .dash-activity .pm-row-text { grid-area: text; }
-  .dash-activity .pm-row > span:has(.pm-pill),
-  .dash-activity .pm-row > [title] { grid-area: pill; justify-self: start; }
-  .dash-activity .pm-row > svg:last-child { grid-area: go; align-self: center; }
-  .dash-activity .pm-pill { max-inline-size: none; }
+  /* Narrow side column: keep one row; shrink the status pill before wrapping. */
+  .dash-activity .pm-pill { max-inline-size: 9.5rem; }
 }
 
 @media (max-width: 1180px) {
@@ -525,15 +537,7 @@
 @media (max-width: 1100px) {
   /* Avoid a crushed two-column layout when the sidebar still eats width. */
   .dash-command, .dash-grid { grid-template-columns: minmax(0, 1fr); }
-  .dash-activity .pm-row {
-    grid-template-columns: auto minmax(0, 1fr) max-content auto;
-    grid-template-areas: none;
-  }
-  .dash-activity .pm-row > :first-child,
-  .dash-activity .pm-row-text,
-  .dash-activity .pm-row > span:has(.pm-pill),
-  .dash-activity .pm-row > [title],
-  .dash-activity .pm-row > svg:last-child { grid-area: auto; }
+  .dash-activity .pm-pill { max-inline-size: min(12rem, 40vw); }
 }
 
 @media (max-width: 1023px) {
@@ -562,18 +566,9 @@
   .dash-command-next, .dash-command-jobs { min-block-size: 52px; padding: 9px 12px; }
   .dash-command h2 { font-size: 14px; }
   .dash-grid .pm-card-head, .dash-grid .pm-pad { padding-inline: 12px; }
-  .dash-activity .pm-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "logo text go"
-      "logo pill go";
-    padding-inline: 12px;
-  }
-  .dash-activity .pm-row > :first-child { grid-area: logo; align-self: start; }
-  .dash-activity .pm-row-text { grid-area: text; }
-  .dash-activity .pm-row > span:has(.pm-pill),
-  .dash-activity .pm-row > [title] { grid-area: pill; justify-self: start; }
-  .dash-activity .pm-row > svg:last-child { grid-area: go; }
+  .dash-activity .dash-app-row,
+  .dash-activity .pm-row { padding-inline: 12px; gap: 8px; }
+  .dash-activity .pm-pill { max-inline-size: min(9.75rem, 38vw); }
   .dash-cv-summary-layout { grid-template-columns: 64px minmax(0, 1fr); gap: 10px; }
   .dash-cv-thumb { inline-size: 64px; block-size: 82px; }
 }
