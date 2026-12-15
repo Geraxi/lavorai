@@ -61,7 +61,8 @@ function Demo() {
           <AiPromptComposer value={reply} onChange={setReply} onSubmit={() => {}} placeholder="Write your reply…" ariaLabel="Reply" submitLabel="Send reply" modeLabel="Reply" />
         </section>
         <section data-shot="generation" className="pm-card" style={{ padding: 20 }}>
-          <GenerationPlaceholder phase="refining" prompt="Senior React Engineer · Example Studio" resolution="A4" labels={{ queued: 'Queued', generating: 'Generating', refining: 'Refining details' }} />
+          <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--pm-muted)' }}>Shown only while status is queued/optimizing</p>
+          <GenerationPlaceholder phase="generating" prompt="Senior React Engineer · Example Studio" resolution="A4" labels={{ queued: 'Queued', generating: 'Generating', refining: 'Refining details' }} />
         </section>
         <section data-shot="avatars" className="pm-card" style={{ padding: 20 }}>
           <h2 style={{ margin: '0 0 12px', fontSize: 14 }}>Board lane logos</h2>

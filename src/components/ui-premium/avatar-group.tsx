@@ -55,14 +55,14 @@ export function AvatarGroup({
                 rounded={999}
                 url={member.url}
               />
-              <span className="sr-only">{member.name}</span>
+              <span className="pm-sr-only">{member.name}</span>
             </button>
           </li>
         ))}
         {overflow > 0 ? (
           <li className="pm-avatar-group-more" style={{ zIndex: 0 }} title={overflowLabel?.(overflow)}>
             <span aria-hidden>+{overflow}</span>
-            <span className="sr-only">{overflowLabel?.(overflow) ?? `+${overflow}`}</span>
+            <span className="pm-sr-only">{overflowLabel?.(overflow) ?? `+${overflow}`}</span>
           </li>
         ) : null}
       </ul>

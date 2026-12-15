@@ -93,8 +93,23 @@ export function SharePopover({
       <AnimatePresence>
         {open ? (
           <motion.div
+            key="pm-share-scrim"
+            className="pm-share-scrim"
+            aria-hidden
+            initial={reduced ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={reduced ? undefined : { opacity: 0 }}
+            transition={{ duration: reduced ? 0 : 0.16 }}
+            onClick={() => setOpen(false)}
+          />
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {open ? (
+          <motion.div
             role="dialog"
-            aria-modal="false"
+            aria-modal="true"
             aria-labelledby={titleId}
             className="pm-share-popover"
             initial={reduced ? false : { opacity: 0, y: 8, scale: 0.98 }}

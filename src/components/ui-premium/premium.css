@@ -807,6 +807,19 @@ button.pm-btn-ghost, button.pm-btn-primary { font: inherit; font-size: 12.5px; f
   .pm-gen .pm-gen-spark, .pm-gen .pm-gen-dots { animation: none !important; }
 }
 
+/* Visually hidden but available to assistive tech (do not rely on Tailwind alone). */
+.pm-sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
 /* —— Avatar group —— */
 .pm-avatar-group { position: relative; display: inline-flex; align-items: center; }
 .pm-avatar-group-list {
@@ -830,8 +843,9 @@ button.pm-btn-ghost, button.pm-btn-primary { font: inherit; font-size: 12.5px; f
   font-size: 11px; font-weight: 650; box-shadow: 0 0 0 2px var(--pm-card);
 }
 .pm-avatar-group-tip {
-  position: absolute; inset-block-end: calc(100% + 8px); inset-inline-start: 50%;
-  transform: translateX(-50%); z-index: 5;
+  /* Below the stack so it does not collide with lane headings above. */
+  position: absolute; inset-block-start: calc(100% + 6px); inset-block-end: auto; inset-inline-start: 50%;
+  transform: translateX(-50%); z-index: 30;
   padding: 5px 9px; border-radius: 8px; border: 1px solid var(--pm-line-strong);
   background: var(--pm-card); color: var(--pm-fg); font-size: 12px; font-weight: 600;
   white-space: nowrap; box-shadow: 0 8px 20px rgba(0,0,0,0.28); pointer-events: none;
@@ -845,6 +859,7 @@ button.pm-btn-ghost, button.pm-btn-primary { font: inherit; font-size: 12.5px; f
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
 }
 .pm-share-trigger:focus-visible { outline: 2px solid var(--pm-green); outline-offset: 2px; }
+.pm-share-scrim { display: none; }
 .pm-share-popover {
   position: absolute; inset-block-end: calc(100% + 8px); inset-inline-end: 0; z-index: 40;
   width: min(320px, calc(100vw - 32px)); padding: 12px; border-radius: 14px;
@@ -893,6 +908,32 @@ button.pm-btn-ghost, button.pm-btn-primary { font: inherit; font-size: 12.5px; f
   outline: 2px solid var(--pm-green); outline-offset: 1px;
 }
 @media (max-width: 640px) {
-  .pm-share-popover { inset-inline: 0; width: auto; }
+  /* Fixed bottom sheet sized to the viewport, not the narrow Share trigger. */
+  .pm-share-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: rgba(0, 0, 0, 0.45);
+  }
+  .pm-share-popover {
+    position: fixed;
+    inset-inline: 12px;
+    inset-block-end: max(12px, env(safe-area-inset-bottom, 0px));
+    inset-block-start: auto;
+    width: auto;
+    max-width: none;
+    z-index: 80;
+  }
+  .pm-share-channels { gap: 6px; }
+  .pm-share-channel { min-inline-size: 0; padding: 8px 2px; }
+  .pm-share-channel > span:last-child {
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pm-share-link { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; }
+  .pm-share-copy { grid-column: 1 / -1; justify-content: center; }
   .pm-activity-tabs button { flex: 0 0 auto; }
 }

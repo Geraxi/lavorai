@@ -38,7 +38,6 @@ export function ReferralCard() {
       const body = await response.json();
       if (!response.ok || typeof body.link !== "string" || !body.stats) throw new Error("Referral unavailable");
       setData(body);
-      trackEvent(AnalyticsEvent.REFERRAL_INVITE_OPEN);
     } catch {
       setData(null);
     } finally {

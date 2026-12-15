@@ -69,16 +69,26 @@ export function GenerationPlaceholder({
   );
 }
 
-/** Map document readiness to a phase without faking intermediate progress. */
+/**
+ * Map application/material state to a waiting phase.
+ * Only returns a phase while materials are genuinely queued or in flight
+ * (`queued` / `optimizing`). Failed, cancelled, ready, and missing-letter
+ * idle states return null so callers keep their empty copy.
+ */
 export function documentGenerationPhase(input: {
   hasPdf?: boolean;
   hasDocx?: boolean;
   hasLetter?: boolean;
   status?: string | null;
 }): GenerationPhase | null {
-  if (input.hasPdf || input.hasDocx) return null;
-  if (input.status === "optimizing" || input.status === "preparing") return "generating";
-  if (input.hasLetter) return "refining";
-  if (input.status === "ready_to_apply" || input.status === "awaiting_consent") return "refining";
-  return "queued";
+  const status = input.status ?? "";
+  if (status === "queued") {
+    if (input.hasPdf || input.hasDocx) return input.hasLetter ? null : "refining";
+    return "queued";
+  }
+  if (status === "optimizing") {
+    if (input.hasPdf || input.hasDocx) return input.hasLetter ? null : "refining";
+    return "generating";
+  }
+  return null;
 }
