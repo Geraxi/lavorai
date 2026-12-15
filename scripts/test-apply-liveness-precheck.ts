@@ -38,7 +38,7 @@ async function main() {
   const res = await findClosedJobIds([{ id: "a", url: "a" }, { id: "b", url: "b" }, { id: "c", url: "c" }], capped, 8);
   assert.equal(res.size, 1, "only the checked job can be blocked");
 
-  // 3. Real classifier (mocked HTTP): Adzuna 410/404 are closed, a live page is live, 5xx is unknown.
+  // 3. Real classifier (mocked HTTP): Adzuna 410 is closed, a bare 404 is NOT removal evidence (live ads answer 404), a live page is live, 5xx is unknown.
   const output = ts.transpileModule(readFileSync("src/lib/job-liveness.ts", "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -49,7 +49,7 @@ async function main() {
     fetch: async (url: string) => ({ status, ok: status >= 200 && status < 300, url, headers: { get: () => "text/html" }, text: async () => "<h1>Offerta</h1>" }),
   });
   const adzuna = "https://www.adzuna.it/details/5829263173?utm_medium=api";
-  for (const [s, state] of [[410, "closed"], [404, "closed"], [200, "live"], [503, "unknown"]] as const) {
+  for (const [s, state] of [[410, "closed"], [404, "unknown"], [200, "live"], [503, "unknown"]] as const) {
     status = s;
     assert.equal((await mod.exports.checkJobUrlLiveness(adzuna)).state, state, "adzuna http " + s);
   }
