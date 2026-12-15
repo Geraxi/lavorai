@@ -379,26 +379,40 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 6px;
-  padding: 32px 24px 28px;
+  gap: 8px;
+  margin: 12px;
+  padding: 36px 24px 32px;
+  border: 1px dashed var(--pm-line-strong);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pm-inset) 70%, transparent);
 }
 
 .pm-empty-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  margin-bottom: 6px;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
   border-radius: 10px;
   border: 1px solid var(--pm-line);
-  background: var(--pm-inset);
+  background: var(--pm-card);
   color: var(--pm-muted);
+  box-shadow: var(--pm-highlight);
 }
 
-.pm-empty strong { font-size: 14px; font-weight: 500; color: var(--pm-fg); }
+.pm-empty strong { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--pm-fg); }
 
-.pm-empty p { margin: 0 0 10px; max-width: 320px; font-size: 12.5px; line-height: 1.5; color: var(--pm-muted); }
+.pm-empty p { margin: 0; max-width: 340px; font-size: 13px; line-height: 1.5; color: var(--pm-muted); }
+
+.pm-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
 
 @media (max-width: 640px) {
   .pm-kpi { min-height: 118px; padding: 16px; gap: 12px; }
@@ -655,7 +669,7 @@ button.pm-btn-ghost, button.pm-btn-primary { font: inherit; font-size: 12.5px; f
 .pm-activity { display: flex; flex-direction: column; min-inline-size: 0; }
 .pm-activity-head {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 14px 16px 10px; border-bottom: 1px solid var(--pm-line);
+  padding: 11px 14px 8px; border-bottom: 1px solid var(--pm-line);
 }
 .pm-activity-head h2 { margin: 0; font-size: 14px; font-weight: 650; color: var(--pm-fg); }
 .pm-activity-badge {
@@ -680,7 +694,7 @@ button.pm-btn-ghost, button.pm-btn-primary { font: inherit; font-size: 12.5px; f
 .pm-activity-list > li + li { border-top: 1px solid var(--pm-line); }
 .pm-activity-row {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start;
-  padding: 11px 14px; color: inherit; text-decoration: none;
+  padding: 8px 14px; color: inherit; text-decoration: none;
 }
 .pm-activity-row:hover { background: color-mix(in srgb, var(--pm-fg) 3.5%, transparent); }
 .pm-activity-row:focus-visible { outline: 2px solid var(--pm-green); outline-offset: -2px; }
@@ -936,4 +950,118 @@ button.pm-btn-ghost, button.pm-btn-primary { font: inherit; font-size: 12.5px; f
   .pm-share-link { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; }
   .pm-share-copy { grid-column: 1 / -1; justify-content: center; }
   .pm-activity-tabs button { flex: 0 0 auto; }
+}
+
+/* —— Progress stepper (21st stepper patterns, adapted) —— */
+.pm-stepper {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--pm-line);
+  border-radius: 12px;
+  background: var(--pm-card);
+  box-shadow: var(--pm-highlight);
+}
+.pm-stepper-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.pm-stepper-head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--pm-fg);
+}
+.pm-stepper-head p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--pm-muted);
+  font-variant-numeric: tabular-nums;
+}
+.pm-stepper-track {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 0;
+  min-inline-size: 0;
+}
+.pm-stepper-step {
+  position: relative;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.pm-stepper-line {
+  position: absolute;
+  inset-block-start: 13px;
+  inset-inline-end: calc(50% + 18px);
+  inline-size: calc(100% - 36px);
+  block-size: 1px;
+  background: var(--pm-line-strong);
+}
+.pm-stepper-step.is-done .pm-stepper-line,
+.pm-stepper-step.is-current .pm-stepper-line {
+  background: color-mix(in srgb, var(--pm-green) 55%, var(--pm-line-strong));
+}
+.pm-stepper-link {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 0 4px;
+  color: inherit;
+  text-decoration: none;
+}
+.pm-stepper-link:focus-visible {
+  outline: 2px solid var(--pm-green);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.pm-stepper-node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--pm-line-strong);
+  background: var(--pm-inset);
+  color: var(--pm-muted);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pm-stepper-step.is-done .pm-stepper-node {
+  border-color: transparent;
+  background: var(--pm-green);
+  color: #04120c;
+}
+.pm-stepper-step.is-current .pm-stepper-node {
+  border-color: var(--pm-green);
+  color: var(--pm-fg);
+  box-shadow: 0 0 0 3px var(--pm-green-weak);
+}
+.pm-stepper-label {
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.3;
+  color: var(--pm-muted);
+  overflow-wrap: anywhere;
+}
+.pm-stepper-step.is-done .pm-stepper-label,
+.pm-stepper-step.is-current .pm-stepper-label {
+  color: var(--pm-fg);
+}
+@media (max-width: 640px) {
+  .pm-stepper { padding: 14px 12px 16px; }
+  .pm-stepper-label { font-size: 11px; }
 }

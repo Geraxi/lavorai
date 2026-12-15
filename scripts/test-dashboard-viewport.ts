@@ -153,19 +153,22 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await page.locator(".dash-stat-total").count(),5);
     assert.deepEqual(await page.locator(".dash-stat-period").allTextContents(),["16 eventi · 30 gg","8 eventi · 30 gg","3 eventi · 30 gg"]);
     assert.equal(await page.locator('.pm-sidebar a[aria-current="page"]').getAttribute("href"),"/dashboard");
-    const surfaces=()=>page.locator(".dash-stat, .dash-panel, .dash-command-next, .dash-command-jobs").evaluateAll(nodes=>new Set(nodes.map(el=>{
+    const surfaces=()=>page.locator(".dash-stat, .dash-panel, .dash-hero-main, .dash-hero-jobs").evaluateAll(nodes=>new Set(nodes.map(el=>{
       const css=getComputedStyle(el);
       return [css.backgroundColor,css.backgroundImage,css.borderTopColor,css.borderTopLeftRadius].join("|");
     })).size);
     assert.equal(await surfaces(),1,"Cards share one workspace surface, border and radius in dark mode");
-    const opportunitiesTile=page.getByRole("link",{name:/^24 Offerte compatibili$/});
+    const opportunitiesTile=page.locator("a.dash-hero-jobs");
     assert.equal(await opportunitiesTile.getAttribute("href"),"/discover");
-    const placement=await page.locator(".dash-command-jobs, .dash-cv-panel").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().left));
-    assert.ok(Math.abs(placement[0]-placement[1])<1,"Opportunity tile aligns with CV column");
+    assert.match(await opportunitiesTile.innerText(),/24/);
+    assert.match(await opportunitiesTile.innerText(),/Offerte compatibili/i);
+    const placement=await page.locator(".dash-hero-jobs, .dash-cv-panel").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().right));
+    assert.ok(Math.abs(placement[0]-placement[1])<2,"Opportunity tile aligns with CV column edge");
     assert.equal(await page.locator(".dash-activity .pm-row").count(),3);
+    assert.ok(await page.locator(".dash-feed .pm-activity, .dash-feed .pm-empty").count(),"Activity feed surface is present");
     const viewportBottom=await page.locator(".dash-grid").evaluate(el=>el.getBoundingClientRect().bottom);
     if(process.env.DASHBOARD_FIXTURE_SCREENSHOT){await preview.blur();await page.screenshot({path:process.env.DASHBOARD_FIXTURE_SCREENSHOT,fullPage:true});}
-    if(viewportBottom>900) console.log(await page.locator(".dash-kpis, .dash-command, .dash-column, .dash-grid section").evaluateAll(nodes=>nodes.map(node=>({class:node.className,width:node.getBoundingClientRect().width,top:node.getBoundingClientRect().top,height:node.getBoundingClientRect().height}))));
+    if(viewportBottom>900) console.log(await page.locator(".dash-kpis, .dash-hero, .dash-column, .dash-grid section").evaluateAll(nodes=>nodes.map(node=>({class:node.className,width:node.getBoundingClientRect().width,top:node.getBoundingClientRect().top,height:node.getBoundingClientRect().height}))));
     assert.ok(viewportBottom<=900,`Main dashboard blocks exceed 1440×900 fixture: ${viewportBottom}`);
     const painted=()=>page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     await page.setViewportSize({width:1280,height:800});
@@ -202,7 +205,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390,"Mobile has no horizontal scrolling");
     assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth===el.clientWidth),"The actual app scroll container does not overflow sideways");
     assert.ok(await page.locator(".lavorai-mobile-bottom-nav").isVisible(),"Real mobile navigation is still rendered");
-    const mobilePlacement=await page.locator(".dash-command-next, .dash-command-jobs").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
+    const mobilePlacement=await page.locator(".dash-hero-main, .dash-hero-jobs").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
     assert.ok(mobilePlacement[1]>mobilePlacement[0],"Opportunity tile follows the next action on mobile");
     assert.equal(await page.getByRole("link",{name:"Gestisci CV",exact:true}).getAttribute("href"),"/cv");
     console.log("PASS dashboard browser fixture: no duplicate panels, three recent items, one-screen desktop and laptop, readable CV modal, focus return and no mobile overflow");
