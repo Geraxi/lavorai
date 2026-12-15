@@ -237,8 +237,9 @@ async function main() {
       kpis[kpi] = find(node.props.children).props.children;
       kpiLinks[kpi] = node.props.href;
     }
-    if (node.props?.className === "pm-row" && node.props.href.startsWith("/applications/")) {
-      const badge = node.props.children.find((child: any) => child?.props?.title);
+    const rowClass = typeof node.props?.className === "string" ? node.props.className.split(/\s+/) : [];
+    if (rowClass.includes("pm-row") && node.props.href?.startsWith("/applications/")) {
+      const badge = node.props.children.find((child: any) => child?.props?.title || child?.props?.className === "dash-app-status");
       recentLabels[node.props.href] = badge?.props.children.props.children;
     }
     if (node.type === "section" && node.props?.["aria-labelledby"]) sections.push(node.props["aria-labelledby"]);
@@ -248,7 +249,8 @@ async function main() {
   };
   walk(rendered);
   assert.deepEqual(Object.keys(kpis), ["confirmed", "sent_unverified", "replies", "interviews", "offers"]);
-  assert.deepEqual(sections, ["dash-hero-title", "dash-trend-title", "dash-activity-title", "dash-cv-title"]);
+  // Greeting uses a header (dash-hero-title); command + panels are the labelled sections.
+  assert.deepEqual(sections, ["dash-next-title", "dash-trend-title", "dash-activity-title", "dash-cv-title"]);
   assert.equal(hasDisclosure, false, "Dashboard panels are visible directly, with no dropdown");
   assert.deepEqual(recentLabels, {
     "/applications/confirmed-inbound": "Con prova ATS",
@@ -272,7 +274,10 @@ async function main() {
   assert.doesNotMatch(zeroPeak, /peak-kpi-stroke/);
   const renderedTile = (daily: number[] | null) => JSON.stringify(statTile.DashboardStatTile({ ...metric, daily }));
   const dayBuckets = Array<number>(30).fill(0);
-  assert.match(renderedTile(dayBuckets.map((n, i) => i === 4 ? 3 : n)), /dash-stat-spark[\s\S]*3 eventi.*30 gg/);
+  const tiledWithHistory = renderedTile(dayBuckets.map((n, i) => i === 4 ? 3 : n));
+  // Period copy comes before the spark in the tile DOM.
+  assert.match(tiledWithHistory, /3 eventi[\s\S]*30 gg/);
+  assert.match(tiledWithHistory, /dash-stat-spark/);
   assert.match(renderedTile(dayBuckets), /0 eventi.*30 gg/);
   assert.doesNotMatch(renderedTile(dayBuckets), /dash-stat-spark/);
   for (const unavailable of [null, [0, 7, 0], dayBuckets.map((n, i) => i ? n : NaN)]) {
