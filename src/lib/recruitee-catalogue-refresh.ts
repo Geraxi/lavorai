@@ -107,45 +107,37 @@ export async function selectRecruiteeRefreshTargets(
   }
  };
  const remaining=()=>Math.max(0,limit-out.length);
+ // Null checks first so a transient failure is not retried ahead of never-checked rows.
+ const neverChecked={catalogueCheckedAt:null};
+ const checkedOrder=[{catalogueCheckedAt:{sort:'asc' as const,nulls:'first' as const}},{id:'asc' as const}];
+ const dueBefore=new Date(+now-6*60*60_000);
 
- // 1a. Open + unclassified/unknown on Italian tenants (newest cached first).
- if(remaining()&&italianOr.length){
-  push(await db.job.findMany({
-   where:{AND:[sourceWhere,{closedAt:null},unclassified,{OR:italianOr}]},
-   orderBy:[{cachedAt:{sort:'desc',nulls:'last'}},{id:'asc'}] as never,
-   take:remaining(),
-   select:targetSelect,
-  }));
+ async function fill(where:object,orderBy:object[]){
+  if(!remaining())return;
+  push(await db.job.findMany({where,orderBy,take:remaining(),select:targetSelect}));
  }
- // 1b. Other open unclassified.
- if(remaining()){
-  push(await db.job.findMany({
-   where:{AND:[sourceWhere,{closedAt:null},unclassified,{NOT:{OR:italianOr}}]},
-   orderBy:[{cachedAt:{sort:'desc',nulls:'last'}},{id:'asc'}] as never,
-   take:remaining(),
-   select:targetSelect,
-  }));
+
+ // 1. Open unclassified: Italian never-checked, then other never-checked,
+ //    then previously checked (oldest attempt) so 404/429 rotation still advances.
+ if(italianOr.length){
+  await fill({AND:[sourceWhere,{closedAt:null},unclassified,neverChecked,{OR:italianOr}]},[{id:'asc'}]);
  }
- // 2. Open rows whose publication evidence is aging (re-verify before TTL).
- if(remaining()){
-  const staleBefore=new Date(+now-PUBLICATION_FRESH_MS/2);
-  push(await db.job.findMany({
-   where:{AND:[sourceWhere,{closedAt:null},{applicationFormCapability:{in:['standard','questions','unsupported']}},{OR:[{publicationVerifiedAt:null},{publicationVerifiedAt:{lt:staleBefore}}]}]},
-   orderBy:[{publicationVerifiedAt:{sort:'asc',nulls:'first'}},{id:'asc'}] as never,
-   take:remaining(),
-   select:targetSelect,
-  }));
+ await fill({AND:[sourceWhere,{closedAt:null},unclassified,neverChecked,{NOT:{OR:italianOr}}]},[{id:'asc'}]);
+ if(italianOr.length){
+  await fill({AND:[sourceWhere,{closedAt:null},unclassified,{OR:italianOr}]},checkedOrder);
  }
- // 3. Closed / remaining: only if catalogueCheckedAt is stale (>24h) or null.
- if(remaining()){
-  const closedBefore=new Date(+now-PUBLICATION_FRESH_MS);
-  push(await db.job.findMany({
-   where:{AND:[sourceWhere,{OR:[{catalogueCheckedAt:null},{catalogueCheckedAt:{lt:closedBefore}}]}]},
-   orderBy:[{catalogueCheckedAt:{sort:'asc',nulls:'first'}},{id:'asc'}] as never,
-   take:remaining(),
-   select:targetSelect,
-  }));
- }
+ await fill({AND:[sourceWhere,{closedAt:null},unclassified,{NOT:{OR:italianOr}}]},checkedOrder);
+
+ // 2. Open rows with aging publication evidence, never-checked or due (>6h).
+ const staleBefore=new Date(+now-PUBLICATION_FRESH_MS/2);
+ const aging={closedAt:null,applicationFormCapability:{in:['standard','questions','unsupported']},OR:[{publicationVerifiedAt:null},{publicationVerifiedAt:{lt:staleBefore}}]};
+ await fill({AND:[sourceWhere,aging,neverChecked]},[{publicationVerifiedAt:{sort:'asc',nulls:'first'}},{id:'asc'}]);
+ await fill({AND:[sourceWhere,aging,{catalogueCheckedAt:{lt:dueBefore}}]},[{publicationVerifiedAt:{sort:'asc',nulls:'first'}},{id:'asc'}]);
+
+ // 3. Closed / leftover reopen checks: never-checked, then stale (>24h).
+ const reopenBefore=new Date(+now-PUBLICATION_FRESH_MS);
+ await fill({AND:[sourceWhere,neverChecked]},[{id:'asc'}]);
+ await fill({AND:[sourceWhere,{catalogueCheckedAt:{lt:reopenBefore}}]},checkedOrder);
  return out;
 }
 
