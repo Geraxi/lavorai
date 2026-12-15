@@ -18,6 +18,7 @@ import { applyBatchLimiter } from "@/lib/rate-limit";
 import { recordConversionEvent } from "@/lib/conversion-events";
 import { AnalyticsEvent } from "@/lib/analytics";
 import { isAtsTestJobSource } from "@/lib/ats-test-capability";
+import { findClosedJobIds, JOB_CLOSED_NOT_QUEUED_MESSAGE } from "@/lib/apply-liveness-precheck";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -216,12 +217,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Dead postings (HTTP 404/410 etc.) are never turned into applications: an
+    // aggregator catalogue holds many stale rows, and queueing them only makes
+    // the user wait for a worker tick to receive a "failed" row.
+    const closedIds = await findClosedJobIds(capped);
+    let closed = 0;                // annunci già chiusi: nessuna candidatura creata
     let enqueued = 0;             // inviate direttamente
     let awaitingConsent = 0;      // messe in coda "attesa consenso"
     let belowThreshold = 0;       // auto: saltate perché sotto soglia
     const errors: Array<{ jobId: string; error: string }> = toApply.filter(job => !providerOfferAllowed(job.url) || !catalogueJobVisible(job)).map(job => ({jobId: job.id, error: "Questo portale richiede candidatura diretta sul sito dell’azienda."}));
 
     for (const job of capped) {
+      if (closedIds.has(job.id)) { closed++; errors.push({ jobId: job.id, error: JOB_CLOSED_NOT_QUEUED_MESSAGE }); continue; }
       if (!providerOfferAllowed(job.url) || !catalogueJobVisible(job)) { errors.push({jobId: job.id, error: "Questo portale richiede candidatura diretta sul sito dell’azienda."}); continue; }
       try {
         let score = 100;
@@ -296,6 +303,7 @@ export async function POST(request: NextRequest) {
       enqueued,
       awaitingConsent,
       skipped: jobs.length - capped.length,
+      closed,
       alreadyApplied: alreadySet.size,
       excludedByCompany,
       belowThreshold,
