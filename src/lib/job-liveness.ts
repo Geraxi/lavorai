@@ -32,6 +32,10 @@ export async function checkJobUrlLiveness(url: string): Promise<JobLivenessResul
   try {
     const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(8000), headers: BROWSER_HEADERS });
     const finalUrl = response.url || url;
+    if (isAdzunaHost(original.hostname)) {
+      const verdict = await adzunaVerdict(response, finalUrl);
+      return result(verdict.state, verdict.reason, finalUrl);
+    }
     if (response.status === 404 || response.status === 410) return result("closed", `http_${response.status}`, finalUrl);
     if (!response.ok) return result("unknown", `http_${response.status}`, finalUrl);
     const final = new URL(finalUrl);
@@ -52,6 +56,36 @@ export async function checkJobUrlLiveness(url: string): Promise<JobLivenessResul
     // removal evidence; unknown HTTP failures stay unknown and still proceed.
     return result("live", "no_closed_signal", finalUrl);
   } catch { return result("unknown", "network_or_timeout"); }
+}
+
+const isAdzunaHost = (host: string) => /(^|\.)adzuna\.[a-z.]+$/i.test(host);
+/** Text Adzuna renders for an expired ad (also served on HTTP 404/410 pages). */
+export const ADZUNA_UNAVAILABLE_RE = /questo lavoro non è più disponibile|pagina non disponibile|this (?:job|ad|vacancy) is no longer available/i;
+const ADZUNA_LIVE_RE = /invia la tua candidatura|apply for this job|candidati ora/i;
+
+/**
+ * Adzuna details pages cannot be judged on the HTTP status alone: expired ads
+ * answer 410 (or 404) with "Purtroppo, questo lavoro non è più disponibile",
+ * but live, freshly listed ads can ALSO answer 404 while rendering the full ad
+ * with its apply button (verified 15 Dec 2026: 4 of 12 sampled ads posted in the
+ * last 3 days). So: the expired-ad text, or an explicit 410, closes; a 404/200
+ * page that renders the ad is live; a 404 with neither signal stays unknown;
+ * 403/429/5xx stay unknown.
+ */
+async function adzunaVerdict(response: Response, finalUrl: string): Promise<ApiVerdict> {
+  const status = response.status;
+  let visible = "";
+  if (/text\/html|application\/xhtml\+xml/i.test(response.headers.get("content-type") ?? "") && (status === 404 || status === 410 || response.ok)) {
+    const html = (await response.text().catch(() => "")).slice(0, 300_000);
+    visible = html.replace(/<(script|style|nav|footer)\b[^>]*>[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  }
+  if (visible && ADZUNA_UNAVAILABLE_RE.test(visible)) return { state: "closed", reason: "adzuna_ad_unavailable" };
+  if (status === 410) return { state: "closed", reason: "http_410" };
+  if (status === 404) return ADZUNA_LIVE_RE.test(visible) ? { state: "live", reason: "adzuna_404_ad_rendered" } : { state: "unknown", reason: "http_404_unconfirmed" };
+  if (!response.ok) return { state: "unknown", reason: "http_" + status };
+  if (!isAdzunaHost(new URL(finalUrl).hostname)) return { state: "unknown", reason: "changed_posting_host" };
+  if (!visible) return { state: "unknown", reason: "unexpected_content_type" };
+  return { state: "live", reason: "no_closed_signal" };
 }
 
 /** Compatibility for read-only callers. Never use false to mark a job closed;

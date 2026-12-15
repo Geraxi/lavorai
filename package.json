@@ -63,7 +63,7 @@
     "test:feedback-runtime": "node --import tsx scripts/test-feedback-reports.ts --runtime",
     "test:cv-fact-guard": "node --import tsx scripts/test-cv-fact-guard.ts",
     "test:cv-extraction-log": "node --import tsx scripts/test-cv-extraction-log.ts",
-    "test:liveness-gate": "node --import tsx scripts/test-auto-apply-liveness-gate.ts && node --import tsx scripts/test-apply-liveness-precheck.ts",
+    "test:liveness-gate": "node --import tsx scripts/test-auto-apply-liveness-gate.ts && node --import tsx scripts/test-apply-liveness-precheck.ts && node --import tsx scripts/test-adzuna-liveness-sweep.ts",
     "test:google-ads": "node --import tsx scripts/test-google-ads.ts && node --import tsx scripts/test-google-ads-signup-route.ts",
     "test:google-ads-browser": "node scripts/test-google-ads-browser.mjs",
     "test:paid-priority": "node --import tsx scripts/test-paid-priority.ts",

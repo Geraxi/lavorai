@@ -323,6 +323,7 @@ async function testExplicitCreation() {
         user: { findUnique: async () => ({ avoidCompanies: null }) },
       };
       const route = load(`src/app/api/applications/${routeName}/route.ts`, {
+        "@/lib/apply-liveness-precheck": { findClosedJobIds: async () => new Set<string>(), JOB_CLOSED_NOT_QUEUED_MESSAGE: "closed" },
         "@/lib/db": { prisma }, "@/lib/admin-user-actions": { monthlyQuotaSince: () => start },
         "@/lib/billing": { hasPaidOrTrialApplicationAccess: () => !free, usesFreeWeeklyQuota: () => free, freeWeeklyApplyQuota: () => 5, requiresPaymentMethodBeforeApp: () => free, effectiveTier: () => free ? "free" : "pro", getLimits: () => ({ monthlyApplications: free ? 0 : 100 }), dailyApplicationLimit: () => free ? 0 : 10 },
         "@/lib/rate-limit": { applyLimiter: { limit: async () => ({ success: true }) }, applyBatchLimiter: { limit: async () => ({ success: true }) } },
