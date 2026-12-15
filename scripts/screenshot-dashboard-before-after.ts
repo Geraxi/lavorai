@@ -230,14 +230,18 @@ ${fixtureChrome}
     return page;
   }
 
-  async function capture(mode, theme, width, height, name, options = {}) {
+  async function capture(mode, theme, width, height, name, options: { incompleteSetup?: boolean; fullPage?: boolean } = {}) {
     const page = await openFixture(mode, theme, width, height, options);
-    await page.screenshot({ path: join(out, `${name}.png`), fullPage: true, animations: "disabled" });
+    await page.screenshot({
+      path: join(out, `${name}.png`),
+      fullPage: options.fullPage !== false,
+      animations: "disabled",
+    });
     await page.close();
   }
 
-  async function captureClip(selector, name, theme = "dark") {
-    const page = await openFixture("after", theme, 1440, 1100);
+  async function captureClip(selector, name, { theme = "dark", width = 1440, height = 1100 } = {}) {
+    const page = await openFixture("after", theme, width, height);
     const panel = page.locator(selector).first();
     await panel.scrollIntoViewIfNeeded();
     await page.waitForTimeout(60);
@@ -249,8 +253,8 @@ ${fixtureChrome}
       clip: {
         x: Math.max(0, box.x - 12),
         y: Math.max(0, box.y - 12),
-        width: Math.min(box.width + 24, 1440 - Math.max(0, box.x - 12)),
-        height: Math.min(box.height + 24, 1600),
+        width: Math.min(box.width + 24, width - Math.max(0, box.x - 12)),
+        height: Math.min(box.height + 24, height * 2),
       },
     });
     await page.close();
@@ -266,24 +270,36 @@ ${fixtureChrome}
   await capture("after", "light", 390, 844, "dashboard_redesign_after_light_mobile");
   await capture("after", "dark", 1440, 900, "dashboard_incomplete_setup_stepper", { incompleteSetup: true });
 
+  for (const width of [1440, 1280, 1024, 768, 430, 390]) {
+    const height = width < 800 ? 844 : 900;
+    for (const theme of ["dark", "light"] as const) {
+      await capture("after", theme, width, height, `dashboard_fit_w${width}_${theme}`);
+      // Viewport (not full-page) so the fixed mobile bottom nav is judged in place.
+      if (width <= 430) {
+        await capture("after", theme, width, height, `dashboard_fit_viewport_w${width}_${theme}`, { fullPage: false });
+      }
+    }
+  }
+  await capture("after", "dark", 390, 844, "dashboard_fit_incomplete_w390_dark", { incompleteSetup: true });
+  await capture("after", "light", 1024, 900, "dashboard_fit_incomplete_w1024_light", { incompleteSetup: true });
+
   await captureClip(".dash-feed .pm-activity, .dash-feed", "dashboard_activity_closeup");
+  await captureClip(".dash-feed .pm-activity-body, .dash-feed", "dashboard_activity_bottom_closeup", { width: 1440 });
   await captureClip("section.dash-activity", "dashboard_recent_apps_logos_closeup");
+  await captureClip("section.dash-activity", "dashboard_recent_apps_w1024_closeup", { width: 1024, height: 900 });
+  await captureClip(".dash-kpis", "dashboard_kpi_pair_w390_closeup", { width: 390, height: 844 });
   await captureClip("section.dash-cv-panel", "dashboard_cv_card_closeup");
   await captureClip(".pm-sidebar-brand, .lavorai-logo", "dashboard_sidebar_logo_closeup");
 
-  // Assert real styled render: brand link has no underline; initials are centered.
+  // Assert styled fit: brand, initials, activity rows intact, KPI values aligned, titles not word-broken.
   {
     const page = await openFixture("after", "dark", 1440, 1100);
     const brand = await page.locator(".pm-sidebar-brand a, .lavorai-logo").first().evaluate((el) => {
       const cs = getComputedStyle(el);
-      const inner = el.querySelector(".lavorai-logo-inner, span");
-      const ics = inner ? getComputedStyle(inner) : null;
       return {
         textDecoration: cs.textDecorationLine || cs.textDecoration,
         display: cs.display,
         alignItems: cs.alignItems,
-        innerDisplay: ics?.display ?? null,
-        innerAlign: ics?.alignItems ?? null,
       };
     });
     if (brand.textDecoration.includes("underline")) {
@@ -295,16 +311,11 @@ ${fixtureChrome}
     const logos = await page.locator("section.dash-activity .company-logo").evaluateAll((nodes) =>
       nodes.map((el) => {
         const cs = getComputedStyle(el);
-        const initials = el.querySelector(".company-logo__initials");
-        const ics = initials ? getComputedStyle(initials) : null;
         const img = el.querySelector("img.company-logo__img") as HTMLImageElement | null;
         return {
           display: cs.display,
           alignItems: cs.alignItems,
           justifyContent: cs.justifyContent,
-          initialsDisplay: ics?.display ?? null,
-          initialsAlign: ics?.alignItems ?? null,
-          initialsJustify: ics?.justifyContent ?? null,
           imgOpacity: img ? getComputedStyle(img).opacity : null,
           imgLoaded: img?.getAttribute("data-loaded"),
         };
@@ -319,6 +330,72 @@ ${fixtureChrome}
         throw new Error(`Failed company icon must stay hidden over initials: ${JSON.stringify(logo)}`);
       }
     }
+    const activityFit = await page.locator(".dash-feed .pm-activity-list > li").evaluateAll((nodes) => {
+      const body = document.querySelector(".dash-feed .pm-activity-body") as HTMLElement | null;
+      if (!body) return { ok: false, reason: "missing body" };
+      const br = body.getBoundingClientRect();
+      return nodes.map((li) => {
+        const r = li.getBoundingClientRect();
+        return {
+          text: (li.textContent || "").trim().slice(0, 40),
+          fullyVisible: r.top >= br.top - 1 && r.bottom <= br.bottom + 1,
+          clippedPx: Math.max(0, r.bottom - br.bottom),
+        };
+      });
+    });
+    const clipped = (activityFit as any[]).filter((row) => row.clippedPx > 1);
+    if (clipped.length) throw new Error(`Activity rows clipped mid-row: ${JSON.stringify(clipped)}`);
+    await page.close();
+  }
+
+  {
+    const page = await openFixture("after", "dark", 1024, 900);
+    const titles = await page.locator("section.dash-activity .pm-row-text strong").evaluateAll((nodes) =>
+      nodes.map((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          text: el.textContent,
+          lines: Math.round(el.getBoundingClientRect().height / (parseFloat(cs.lineHeight) || 16)),
+          whiteSpace: cs.whiteSpace,
+          overflowWrap: cs.overflowWrap,
+        };
+      }),
+    );
+    for (const title of titles) {
+      if (title.lines > 2) throw new Error(`Recent app title wraps too hard at 1024: ${JSON.stringify(title)}`);
+      if (title.overflowWrap === "anywhere") throw new Error(`Title still uses overflow-wrap:anywhere: ${JSON.stringify(title)}`);
+    }
+    await page.close();
+  }
+
+  {
+    const page = await openFixture("after", "dark", 390, 844);
+    const kpiPair = await page.locator(".dash-stat-value").evaluateAll((nodes) => {
+      const tops = nodes.slice(0, 2).map((el) => Math.round(el.getBoundingClientRect().top));
+      return { tops, delta: Math.abs(tops[0] - tops[1]) };
+    });
+    if (kpiPair.delta > 2) throw new Error(`KPI value tops misaligned on phone: ${JSON.stringify(kpiPair)}`);
+    // Fixture uses document scroll (main overflow visible). Scroll the window, then the last card must clear the fixed nav.
+    const clearance = await page.evaluate(() => {
+      const last = document.querySelector(".dash-cv-panel") as HTMLElement | null;
+      const nav = document.querySelector(".lavorai-mobile-bottom-nav") as HTMLElement | null;
+      const dash = document.querySelector(".dash") as HTMLElement | null;
+      if (!last || !nav || !dash) return { ok: false, reason: "missing" };
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const lr = last.getBoundingClientRect();
+      const nr = nav.getBoundingClientRect();
+      const padBottom = parseFloat(getComputedStyle(dash).paddingBottom) || 0;
+      return {
+        ok: lr.bottom <= nr.top + 10,
+        lastBottom: lr.bottom,
+        navTop: nr.top,
+        padBottom,
+        scrollHeight: document.documentElement.scrollHeight,
+        innerHeight: window.innerHeight,
+      };
+    });
+    if (!clearance.ok) throw new Error(`Last dashboard card cannot scroll clear of bottom nav: ${JSON.stringify(clearance)}`);
+    await page.screenshot({ path: join(out, "dashboard_fit_viewport_w390_bottom_dark.png"), fullPage: false, animations: "disabled" });
     await page.close();
   }
 

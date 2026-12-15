@@ -115,7 +115,8 @@
   min-block-size: 112px;
   min-inline-size: 0;
   display: grid;
-  grid-template-rows: auto auto auto auto 1fr;
+  /* icon → label (2-line slot) → value → hint → history: keeps paired KPI numbers aligned */
+  grid-template-rows: auto minmax(2.5em, auto) auto auto 1fr;
   align-content: start;
   justify-items: start;
   gap: 3px;
@@ -179,8 +180,26 @@
   inset-inline-end: 11px;
   color: var(--pm-muted);
 }
-.dash-stat-label { color: var(--pm-fg-2); font-size: 12px; font-weight: 630; line-height: 1.25; padding-inline-end: 52px; }
-.dash-stat-value { font-size: clamp(22px, 2.2vw, 30px); letter-spacing: -.045em; font-variant-numeric: tabular-nums; line-height: 1; }
+.dash-stat-label {
+  color: var(--pm-fg-2);
+  font-size: 12px;
+  font-weight: 630;
+  line-height: 1.25;
+  min-block-size: 2.5em; /* reserve two lines so values share a baseline across a KPI pair */
+  padding-inline-end: 52px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-wrap: pretty;
+}
+.dash-stat-value {
+  font-size: clamp(22px, 2.2vw, 30px);
+  letter-spacing: -.045em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  align-self: start;
+}
 .dash-stat-hint { color: var(--pm-muted); font-size: 11px; line-height: 1.26; }
 .dash-stat-history {
   display: flex;
@@ -321,6 +340,7 @@
     linear-gradient(180deg, color-mix(in srgb, var(--pm-green) 5%, transparent), transparent 42%),
     var(--dash-surface);
   border-color: color-mix(in srgb, var(--pm-green) 16%, var(--dash-border));
+  padding-block-end: 2px; /* keep last activity row clear of rounded overflow clip */
 }
 .dash-trend.dash-panel {
   background:
@@ -338,7 +358,17 @@
 .dash-side { align-content: start; }
 .dash-feed .pm-activity-head,
 .dash-grid .pm-card-head { flex-wrap: wrap; padding: 11px 15px; gap: 6px 13px; }
-.dash-feed .pm-activity-list { max-block-size: 280px; overflow: auto; }
+/* Show whole activity rows — never clip mid-letter. Page scroll handles long feeds. */
+.dash-feed .pm-activity-body {
+  max-block-size: none;
+  overflow: visible;
+  padding-block-end: 4px;
+}
+.dash-feed .pm-activity-list {
+  max-block-size: none;
+  overflow: visible;
+  padding-block-end: 12px;
+}
 .dash-feed .pm-activity-tabs { padding-block-start: 6px; }
 .dash-feed .pm-activity-row { align-items: start; padding-block: 10px; }
 .dash-trend .pm-pad { padding-block: 10px; }
@@ -346,13 +376,41 @@
 .dash-grid .pm-card-head h2 svg { color: var(--pm-muted); flex-shrink: 0; }
 .dash-grid .pm-link { font-size: 12px; }
 .dash-grid .pm-pad { padding: 14px 15px; }
-.dash-activity .pm-row { gap: 12px; padding: 10px 15px; align-items: center; }
+/* Recent apps: title gets remaining width; pill stays compact; no word-by-word breaks */
+.dash-activity .pm-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) max-content auto;
+  gap: 8px 12px;
+  padding: 10px 15px;
+  align-items: center;
+}
 .dash-activity .pm-row > svg { flex: none; color: var(--pm-muted); }
-.dash-activity .pm-row-text { flex-direction: column; align-items: flex-start; gap: 2px; min-inline-size: 0; }
-.dash-activity .pm-row-text strong, .dash-activity .pm-row-text small { font-size: 12px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+.dash-activity .pm-row-text {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.dash-activity .pm-row-text strong,
+.dash-activity .pm-row-text small {
+  font-size: 12px;
+  line-height: 1.3;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
 .dash-activity .pm-row-text strong { font-weight: 650; color: var(--pm-fg); }
 .dash-activity .pm-row-text small { color: var(--pm-fg-2); }
-.dash-activity .pm-pill { white-space: normal; line-height: 1.2; }
+.dash-activity .pm-pill {
+  white-space: nowrap;
+  line-height: 1.2;
+  max-inline-size: 11.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .dash-feed .pm-empty,
 .dash-trend .pm-empty,
 .dash-activity .pm-empty,
@@ -444,8 +502,38 @@
 
 .dash a:focus-visible { outline: 2px solid var(--pm-green); outline-offset: -2px; }
 
+@media (max-width: 1280px) {
+  /* Side column is tight beside the sidebar: put status under the title so titles stay readable. */
+  .dash-activity .pm-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "logo text go"
+      "logo pill go";
+  }
+  .dash-activity .pm-row > :first-child { grid-area: logo; align-self: start; }
+  .dash-activity .pm-row-text { grid-area: text; }
+  .dash-activity .pm-row > span:has(.pm-pill),
+  .dash-activity .pm-row > [title] { grid-area: pill; justify-self: start; }
+  .dash-activity .pm-row > svg:last-child { grid-area: go; align-self: center; }
+  .dash-activity .pm-pill { max-inline-size: none; }
+}
+
 @media (max-width: 1180px) {
   .dash-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 1100px) {
+  /* Avoid a crushed two-column layout when the sidebar still eats width. */
+  .dash-command, .dash-grid { grid-template-columns: minmax(0, 1fr); }
+  .dash-activity .pm-row {
+    grid-template-columns: auto minmax(0, 1fr) max-content auto;
+    grid-template-areas: none;
+  }
+  .dash-activity .pm-row > :first-child,
+  .dash-activity .pm-row-text,
+  .dash-activity .pm-row > span:has(.pm-pill),
+  .dash-activity .pm-row > [title],
+  .dash-activity .pm-row > svg:last-child { grid-area: auto; }
 }
 
 @media (max-width: 1023px) {
@@ -468,12 +556,24 @@
   .dash-greeting h1 { font-size: 17px; }
   .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .dash-kpis .dash-stat:last-child { grid-column: 1 / -1; min-block-size: 100px; }
-  .dash-stat { min-block-size: 108px; padding: 10px 10px 8px; }
+  .dash-stat { min-block-size: 114px; padding: 10px 10px 8px; }
+  .dash-stat-label { min-block-size: 2.5em; padding-inline-end: 44px; }
   .dash-stat-spark { flex-basis: 40px; min-inline-size: 28px; }
   .dash-command-next, .dash-command-jobs { min-block-size: 52px; padding: 9px 12px; }
   .dash-command h2 { font-size: 14px; }
   .dash-grid .pm-card-head, .dash-grid .pm-pad { padding-inline: 12px; }
-  .dash-activity .pm-row { padding-inline: 12px; }
+  .dash-activity .pm-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "logo text go"
+      "logo pill go";
+    padding-inline: 12px;
+  }
+  .dash-activity .pm-row > :first-child { grid-area: logo; align-self: start; }
+  .dash-activity .pm-row-text { grid-area: text; }
+  .dash-activity .pm-row > span:has(.pm-pill),
+  .dash-activity .pm-row > [title] { grid-area: pill; justify-self: start; }
+  .dash-activity .pm-row > svg:last-child { grid-area: go; }
   .dash-cv-summary-layout { grid-template-columns: 64px minmax(0, 1fr); gap: 10px; }
   .dash-cv-thumb { inline-size: 64px; block-size: 82px; }
 }

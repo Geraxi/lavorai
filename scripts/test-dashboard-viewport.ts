@@ -207,6 +207,21 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.ok(mobileLayout.commandH<=140,`Command rows should stay compact on mobile: ${mobileLayout.commandH}`);
     assert.ok(mobileLayout.kpiRows>=2,"Mobile KPIs wrap to multiple rows");
     assert.ok(mobileLayout.offersBottom<=mobileLayout.navTop-4,`Offerte tile must clear bottom nav: offers ${mobileLayout.offersBottom} vs nav ${mobileLayout.navTop}`);
+    const kpiValueTops=await page.locator(".dash-stat-value").evaluateAll(nodes=>nodes.slice(0,2).map(el=>Math.round(el.getBoundingClientRect().top)));
+    assert.ok(Math.abs(kpiValueTops[0]-kpiValueTops[1])<=2,`Paired KPI values should share a baseline: ${kpiValueTops}`);
+    const activityClip=await page.locator(".dash-feed .pm-activity-list > li").evaluateAll(nodes=>{
+      const body=document.querySelector(".dash-feed .pm-activity-body") as HTMLElement|null;
+      const panel=document.querySelector(".dash-feed") as HTMLElement|null;
+      const box=(body??panel)?.getBoundingClientRect();
+      if(!box)return ["missing-container"];
+      return nodes.flatMap(li=>{
+        const r=li.getBoundingClientRect();
+        const intersects=r.bottom>box.top+1&&r.top<box.bottom-1;
+        const fullyInside=r.top>=box.top-1&&r.bottom<=box.bottom+1;
+        return intersects&&!fullyInside?[`${(li.textContent||"").trim().slice(0,24)}:${Math.round(r.bottom-box.bottom)}`]:[];
+      });
+    });
+    assert.equal(activityClip.length,0,`Activity list must not clip mid-row: ${activityClip}`);
     await weekly.tap();
     assert.equal(await weekly.getAttribute("aria-pressed"),"true");
     await preview.getByText("Sofia Marini",{exact:true}).tap();
