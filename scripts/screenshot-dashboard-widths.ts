@@ -12,6 +12,7 @@ import ts from "typescript";
 import { chromium } from "playwright";
 import { EMPTY_PROFILE } from "../src/lib/cv-profile-types";
 import { STAGE_ORDER } from "../src/components/ui-premium/tone";
+import { buildDashboardFixtureCss } from "./lib/compile-fixture-css";
 
 const out = resolve(process.env.WORKSPACE_SCREENSHOT_DIR || "/opt/cursor/artifacts");
 mkdirSync(out, { recursive: true });
@@ -147,8 +148,8 @@ async function renderDashboard(mode) {
     h(AppShell, { sidebarProps: { userName: "Sofia Marini", userPlan: "Pro", applicationsCount: 42 } }, await dashboard()),
   );
   const cssFiles = mode === "before"
-    ? ["src/app/globals.css", "src/components/design/user-workspace.css", "src/components/design/product-workspace.css", join(fixtureDir, "main-premium.css"), join(fixtureDir, "main-shell.css"), "src/components/ui-premium/legacy.css", join(fixtureDir, "main-dashboard.css")]
-    : ["src/app/globals.css", "src/components/design/user-workspace.css", "src/components/design/product-workspace.css", "src/components/ui-premium/premium.css", "src/components/ui-premium/shell.css", "src/components/ui-premium/legacy.css", "src/app/(app)/dashboard/dashboard.css"];
+    ? ["src/app/globals.css", "src/components/design/user-workspace.css", "src/components/design/product-workspace.css", "src/components/design/company-logo.css", join(fixtureDir, "main-premium.css"), join(fixtureDir, "main-shell.css"), "src/components/ui-premium/legacy.css", join(fixtureDir, "main-dashboard.css")]
+    : ["src/app/globals.css", "src/components/design/user-workspace.css", "src/components/design/product-workspace.css", "src/components/design/company-logo.css", "src/components/ui-premium/premium.css", "src/components/ui-premium/shell.css", "src/components/ui-premium/legacy.css", "src/app/(app)/dashboard/dashboard.css"];
   const client = await build({
     stdin: {
       contents: `import React from "react";import {hydrateRoot} from "react-dom/client";
@@ -159,7 +160,7 @@ if(trend) hydrateRoot(trend,<DashboardActivityChart weeks={${JSON.stringify(week
     },
     bundle: true, jsx: "automatic", write: false, define: { "process.env.NODE_ENV": '"production"' },
   });
-  return { rendered, css: cssFiles.map((path) => readFileSync(path, "utf8")).join("\n"), clientJs: client.outputFiles[0].text };
+  return { rendered, css: buildDashboardFixtureCss(cssFiles, fixtureDir), clientJs: client.outputFiles[0].text };
 }
 
 async function main() {

@@ -13,6 +13,7 @@ import ts from "typescript";
 import { chromium } from "playwright";
 import { EMPTY_PROFILE } from "../src/lib/cv-profile-types";
 import { STAGE_ORDER } from "../src/components/ui-premium/tone";
+import { buildDashboardFixtureCss } from "./lib/compile-fixture-css";
 
 const out = resolve(process.env.WORKSPACE_SCREENSHOT_DIR || "/opt/cursor/artifacts");
 mkdirSync(out, { recursive: true });
@@ -165,6 +166,7 @@ async function renderDashboard(mode, options = {}) {
         "src/app/globals.css",
         "src/components/design/user-workspace.css",
         "src/components/design/product-workspace.css",
+        "src/components/design/company-logo.css",
         join(fixtureDir, "main-premium.css"),
         join(fixtureDir, "main-shell.css"),
         "src/components/ui-premium/legacy.css",
@@ -174,6 +176,7 @@ async function renderDashboard(mode, options = {}) {
         "src/app/globals.css",
         "src/components/design/user-workspace.css",
         "src/components/design/product-workspace.css",
+        "src/components/design/company-logo.css",
         "src/components/ui-premium/premium.css",
         "src/components/ui-premium/shell.css",
         "src/components/ui-premium/legacy.css",
@@ -191,7 +194,7 @@ if(trend) hydrateRoot(trend,<DashboardActivityChart weeks={${JSON.stringify(week
     bundle: true, jsx: "automatic", write: false, define: { "process.env.NODE_ENV": '"production"' },
   });
 
-  return { rendered, css: cssFiles.map((path) => readFileSync(path, "utf8")).join("\n"), clientJs: client.outputFiles[0].text };
+  return { rendered, css: buildDashboardFixtureCss(cssFiles, fixtureDir), clientJs: client.outputFiles[0].text };
 }
 
 async function main() {
@@ -266,6 +269,58 @@ ${fixtureChrome}
   await captureClip(".dash-feed .pm-activity, .dash-feed", "dashboard_activity_closeup");
   await captureClip("section.dash-activity", "dashboard_recent_apps_logos_closeup");
   await captureClip("section.dash-cv-panel", "dashboard_cv_card_closeup");
+  await captureClip(".pm-sidebar-brand, .lavorai-logo", "dashboard_sidebar_logo_closeup");
+
+  // Assert real styled render: brand link has no underline; initials are centered.
+  {
+    const page = await openFixture("after", "dark", 1440, 1100);
+    const brand = await page.locator(".pm-sidebar-brand a, .lavorai-logo").first().evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const inner = el.querySelector(".lavorai-logo-inner, span");
+      const ics = inner ? getComputedStyle(inner) : null;
+      return {
+        textDecoration: cs.textDecorationLine || cs.textDecoration,
+        display: cs.display,
+        alignItems: cs.alignItems,
+        innerDisplay: ics?.display ?? null,
+        innerAlign: ics?.alignItems ?? null,
+      };
+    });
+    if (brand.textDecoration.includes("underline")) {
+      throw new Error(`Sidebar logo still underlined in styled fixture: ${JSON.stringify(brand)}`);
+    }
+    if (!brand.display.includes("flex") || brand.alignItems !== "center") {
+      throw new Error(`Sidebar logo not flex-centered: ${JSON.stringify(brand)}`);
+    }
+    const logos = await page.locator("section.dash-activity .company-logo").evaluateAll((nodes) =>
+      nodes.map((el) => {
+        const cs = getComputedStyle(el);
+        const initials = el.querySelector(".company-logo__initials");
+        const ics = initials ? getComputedStyle(initials) : null;
+        const img = el.querySelector("img.company-logo__img") as HTMLImageElement | null;
+        return {
+          display: cs.display,
+          alignItems: cs.alignItems,
+          justifyContent: cs.justifyContent,
+          initialsDisplay: ics?.display ?? null,
+          initialsAlign: ics?.alignItems ?? null,
+          initialsJustify: ics?.justifyContent ?? null,
+          imgOpacity: img ? getComputedStyle(img).opacity : null,
+          imgLoaded: img?.getAttribute("data-loaded"),
+        };
+      }),
+    );
+    if (logos.length < 1) throw new Error("Expected company logos in Ultime candidature");
+    for (const logo of logos) {
+      if (!logo.display.includes("flex") || logo.alignItems !== "center" || logo.justifyContent !== "center") {
+        throw new Error(`Company logo not centered: ${JSON.stringify(logo)}`);
+      }
+      if (logo.imgOpacity !== "0" && logo.imgLoaded !== "true") {
+        throw new Error(`Failed company icon must stay hidden over initials: ${JSON.stringify(logo)}`);
+      }
+    }
+    await page.close();
+  }
 
   await browser.close();
   console.log("PASS before/after full-page screenshots written to", out);

@@ -43,29 +43,32 @@ export function CompanyLogoImage({
 
   return (
     <div
-      className="relative flex flex-none items-center justify-center font-semibold text-white overflow-hidden"
+      className="company-logo"
       style={{
         background: color,
         width: size,
         height: size,
         fontSize: Math.max(10, size * 0.42),
-        letterSpacing: "-0.02em",
         borderRadius: rounded,
         boxShadow: loaded ? "0 1px 2px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.06)" : undefined,
       }}
       title={domain}
     >
-      <span aria-hidden={loaded || undefined}>{initials}</span>
+      <span className="company-logo__initials" aria-hidden={loaded || undefined}>
+        {initials}
+      </span>
       {domain ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           key={domain}
+          className="company-logo__img"
           src={iconUrl(domain)}
           alt=""
           width={size}
           height={size}
           loading="lazy"
           referrerPolicy="no-referrer"
+          data-loaded={loaded ? "true" : undefined}
           onLoad={() => setLoaded(true)}
           onError={() => {
             failed.add(domain);
@@ -73,15 +76,7 @@ export function CompanyLogoImage({
             setI((x) => x + 1);
           }}
           style={{
-            position: "absolute",
-            inset: 0,
-            width: "100%",
-            height: "100%",
-            objectFit: "contain",
             padding: Math.max(2, size * 0.1),
-            background: "#FFFFFF",
-            opacity: loaded ? 1 : 0,
-            pointerEvents: "none",
           }}
         />
       ) : null}

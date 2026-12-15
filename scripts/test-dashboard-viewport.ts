@@ -11,6 +11,7 @@ import { chromium } from "playwright";
 
 import { EMPTY_PROFILE } from "../src/lib/cv-profile-types";
 import { STAGE_ORDER } from "../src/components/ui-premium/tone";
+import { buildDashboardFixtureCss } from "./lib/compile-fixture-css";
 
 const now=new Date();
 const iso=(delta:number)=>new Date(+now+delta*86400_000).toISOString().slice(0,10);
@@ -87,9 +88,8 @@ function moduleAt(input:string):any {
   }},{filename:full});
   return exportsObj;
 }
-const cssFiles=["src/app/globals.css","src/components/design/user-workspace.css","src/components/design/product-workspace.css","src/components/ui-premium/premium.css","src/components/ui-premium/shell.css","src/components/ui-premium/legacy.css","src/app/(app)/dashboard/dashboard.css"];
+const cssFiles=["src/app/globals.css","src/components/design/user-workspace.css","src/components/design/product-workspace.css","src/components/design/company-logo.css","src/components/ui-premium/premium.css","src/components/ui-premium/shell.css","src/components/ui-premium/legacy.css","src/app/(app)/dashboard/dashboard.css"];
 const fixtureCss=`
-*{box-sizing:border-box} a{color:inherit;text-decoration:inherit} body{margin:0;font:14px/1.4 system-ui,sans-serif}
 [data-fixture-label] { position: fixed; inset: auto auto 6px 12px; z-index: 90; padding: 2px 6px; border-radius: 4px; background: var(--bg); color: var(--fg-muted); font: 9px system-ui; pointer-events: none; }
 `;
 async function main(){
@@ -97,6 +97,7 @@ async function main(){
   const {default:dashboard}=moduleAt(resolve("src/app/(app)/dashboard/page.tsx"));
   const {AppShell}=moduleAt(resolve("src/components/design/app-shell.tsx"));
   const rendered=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await dashboard()));
+  const compiledCss=buildDashboardFixtureCss(cssFiles);
   const client=await build({stdin:{contents:`import React from "react";import {createRoot,hydrateRoot} from "react-dom/client";
 import {DashboardActivityChart} from "./src/components/dashboard-activity-chart";
 hydrateRoot(document.querySelector(".dash-trend .pm-pad"),<DashboardActivityChart weeks={${JSON.stringify(weeks)}} locale="it" />);
@@ -109,7 +110,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
   try {
     const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,hasTouch:true,reducedMotion:"reduce"});
     await page.route("**/*",route=>route.abort());
-    await page.setContent(`<!doctype html><meta charset="utf-8"><style>${cssFiles.map(path=>readFileSync(path,"utf8")).join("\n")}${fixtureCss}</style>
+    await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}</style>
 <body>${rendered}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
     await page.addScriptTag({content:client.outputFiles![0].text});
     await page.getByRole("button",{name:"Anteprima CV"}).waitFor();
