@@ -254,7 +254,10 @@ async function testPortalChannels() {
   const recruitee = await evaluateProvenChannelEligibility({ url: "https://adesso.recruitee.com/o/senior-java", company: "adesso", applicationFormCapability: "standard" }, user, { env, ...noNetwork });
   assert.deepEqual(recruitee, { ok: true, channel: "recruitee", reason: "recruitee_portal" });
   const recruiteeQuestions = await evaluateProvenChannelEligibility({ url: "https://x.recruitee.com/o/a", applicationFormCapability: "questions" }, user, { env, ...noNetwork });
-  assert.equal(recruiteeQuestions.ok, true);
+  assert.equal(recruiteeQuestions.ok, false);
+  assert.equal(recruiteeQuestions.reason, "recruitee_form_not_standard");
+  const recruiteeUnknown = await evaluateProvenChannelEligibility({ url: "https://x.recruitee.com/o/a", applicationFormCapability: null }, user, { env, ...noNetwork });
+  assert.equal(recruiteeUnknown.reason, "recruitee_form_not_standard");
   for (const capability of ["unsupported", "closed"]) {
     const blocked = await evaluateProvenChannelEligibility({ url: "https://x.recruitee.com/o/a", applicationFormCapability: capability }, user, { env, ...noNetwork });
     assert.equal(blocked.ok, false, capability);

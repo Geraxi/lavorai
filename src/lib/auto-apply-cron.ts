@@ -29,7 +29,7 @@ import { recordConversionEvent } from "@/lib/conversion-events";
 import { AnalyticsEvent } from "@/lib/analytics";
 import { resolveBoardListingsForRoles } from "@/lib/board-apply-resolver";
 import { sortByPaidPriority } from "@/lib/paid-priority";
-import { compareJobsForAutoApply, isSkippedPortalUrl, SKIPPED_ATS_MANUAL_MESSAGE } from "@/lib/ats-skip-hosts";
+import { compareJobsForAutoApply, isSkippedPortalUrl, portalFamily, SKIPPED_ATS_MANUAL_MESSAGE } from "@/lib/ats-skip-hosts";
 import { lookupPublishedSkipListInbox } from "@/lib/skip-list-email-lookup";
 import { skipListEmailSendDecision } from "@/lib/recruiter-email-fallback";
 import { companyCapUsageWhere, countDailyCapUsage, countsTowardQuota, monthlyQuotaUsageWhere, weeklyQuotaUsageWhere } from "@/lib/daily-application-cap";
@@ -250,6 +250,23 @@ function newHandoffLivenessGate(): LivenessGate {
 /** Skip-list job with no published inbox: can only become a manual suggestion. */
 function isHandoffCandidate(job: { url: string; recruiterEmail?: string | null }): boolean {
   return isSkippedPortalUrl(job.url) && !job.recruiterEmail?.trim();
+}
+
+/**
+ * Ashby public boards never auto-send (CAPTCHA). Do not prepare new application
+ * rows for them in auto-apply; existing rows are left untouched. Manual apply
+ * and prepare-materials remain available outside this cron.
+ */
+function isAshbyExcludedFromAutoApply(job: { url: string }): boolean {
+  return portalFamily(job.url) === "ashby";
+}
+
+/** Recruitee questionnaires stall as needs_answers; only standard forms may auto-prepare. */
+function isRecruiteeNonStandardForAutoApply(job: {
+  url: string;
+  applicationFormCapability?: string | null;
+}): boolean {
+  return portalFamily(job.url) === "recruitee" && job.applicationFormCapability !== "standard";
 }
 
 export async function runAutoApplyCron(): Promise<RunStats> {
@@ -697,7 +714,7 @@ async function processUser(
         in: [
           "greenhouse",
           "lever",
-          "ashby",
+          // Ashby excluded: CAPTCHA blocks all auto-sends; do not prepare new rows.
           "workable",
           "smartrecruiters",
           "linkedin",
@@ -719,6 +736,7 @@ async function processUser(
       // (es. stripe.com/jobs) falliscono sempre → skip.
       // Custom Greenhouse career pages with gh_jid parameter are also eligible
       // (the adapter will canonicalize them to boards.greenhouse.io).
+      // Ashby hosts are intentionally omitted (and filtered again in the loops).
       OR: [
         { url: { contains: "boards.greenhouse.io" } },
         { url: { contains: "job-boards.greenhouse.io" } },
@@ -726,8 +744,6 @@ async function processUser(
         { url: { contains: "jobs.lever.co" } },
         { url: { contains: "workable.com/j/" } },
         { url: { contains: "apply.workable.com" } },
-        { url: { contains: "jobs.ashbyhq.com" } },
-        { url: { contains: "ashbyhq.com" } },
         { url: { contains: "jobs.smartrecruiters.com" } },
         { url: { contains: "careers.smartrecruiters.com" } },
         { url: { contains: ".recruitee.com" } },
@@ -754,17 +770,14 @@ async function processUser(
           })),
         },
       ],
-      // Skip any job for which the user already has ANY application row.
-      // The worker (reserveApplicationWork) refuses to process a second row
-      // for the same user+job (sibling check + immutable submission ledger),
-      // and automatic retries are suspended (historicalRetriesBlocked). Creating
-      // such a duplicate here only burns a daily/monthly quota slot and leaves
-      // a claimed, never-sent "queued" row. Previously only success/queued/
-      // optimizing/applying/awaiting_consent or rows < 12h old were excluded,
-      // so failed / needs_answers / ready_to_apply rows re-entered the pool
-      // after 12h and produced exactly these dead duplicates.
+      // Skip jobs the user already has any application for, and Ashby URLs
+      // (CAPTCHA; board-resolved rows may still carry ashbyhq.com).
+      // Duplicate creates only burn quota and leave never-sent queued rows.
       NOT: {
-        applications: { some: { userId: user.id } },
+        OR: [
+          { applications: { some: { userId: user.id } } },
+          { url: { contains: "ashbyhq.com" } },
+        ],
       },
   };
   if (currentPaidPlan && !paidRecall) stats.paidCandidateScansIncomplete++;
@@ -968,6 +981,11 @@ async function processUser(
     isHandoffCandidate(job) ? handoffLivenessGate : livenessGate;
   for (const job of jobs) {
     if (!providerOfferAllowed(job.url) || !catalogueJobVisible(job)) continue;
+    if (isAshbyExcludedFromAutoApply(job)) continue;
+    if (isRecruiteeNonStandardForAutoApply(job)) {
+      stats.skippedUnprovenChannel++;
+      continue;
+    }
     if (enqueued >= remainingToday) break;
     const cKey = (job.company ?? "").toLowerCase();
     if (cKey && usedThisRun.has(cKey)) continue; // pass 1: skip duplicates
@@ -1105,6 +1123,8 @@ async function processUser(
   if (enqueued < remainingToday) {
     for (const job of jobs) {
     if (!providerOfferAllowed(job.url) || !catalogueJobVisible(job)) continue;
+      if (isAshbyExcludedFromAutoApply(job)) continue;
+      if (isRecruiteeNonStandardForAutoApply(job)) continue;
       if (enqueued >= remainingToday) break;
       if (autoApplyPreferenceMismatch(job, prefs, locationPrefs)) continue;
       // Salta job già processati nel pass 1 (rate-limited per company)

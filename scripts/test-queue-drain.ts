@@ -522,6 +522,11 @@ async function testSkipListEmailPreferred() {
     assert.ok(skipHosts.compareJobsForAutoApply(recruitee, { url: other, recruiterEmail: null }) < 0, other);
   }
   assert.ok(skipHosts.compareJobsForAutoApply(recruitee, { url: "https://boards.greenhouse.io/a/jobs/1", recruiterEmail: "jobs@a.com" }) > 0);
+  // Simple-form Recruitee outranks questionnaire Recruitee for scarce auto-apply slots.
+  const standard = { url: "https://affideaitaly.recruitee.com/o/nurse", recruiterEmail: null, applicationFormCapability: "standard" };
+  const questions = { url: "https://affideaitaly.recruitee.com/o/admin", recruiterEmail: null, applicationFormCapability: "questions" };
+  assert.ok(skipHosts.compareJobsForAutoApply(standard, questions) < 0);
+  assert.ok(skipHosts.jobDeliveryPriority(standard) > skipHosts.jobDeliveryPriority(questions));
 }
 
 (async () => {

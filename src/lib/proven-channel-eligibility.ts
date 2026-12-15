@@ -88,9 +88,13 @@ async function evaluatePortalChannel(
   opts: ProvenChannelEvalOpts,
 ): Promise<ProvenChannelVerdict> {
   if (channel === "recruitee") {
-    // The catalogue classifier already rejects closed/unsupported (upload-only) forms.
+    // Only standard forms: questionnaires pause as needs_answers and rarely
+    // resume (consent + proof + user answers). Prefer classified simple forms.
     if (job.applicationFormCapability === "closed") return { ok: false, channel, reason: "recruitee_closed" };
     if (job.applicationFormCapability === "unsupported") return { ok: false, channel, reason: "recruitee_form_unsupported" };
+    if (job.applicationFormCapability !== "standard") {
+      return { ok: false, channel, reason: "recruitee_form_not_standard" };
+    }
     return { ok: true, channel, reason: "recruitee_portal" };
   }
   if (opts.formBudget && opts.formBudget.remaining <= 0) return { ok: false, channel, reason: `${channel}_form_budget` };
