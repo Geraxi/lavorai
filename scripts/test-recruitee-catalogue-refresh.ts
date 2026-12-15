@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {classifyRecruiteeForm,canonicalRecruiteeOffer} from '../src/lib/recruitee-form-capability';
-import {DEFAULT_RECRUITEE_CATALOGUE_REFRESH_TENANTS,inspectRecruiteeOffer,refreshTenants} from '../src/lib/recruitee-catalogue-refresh';
+import {classifyRecruiteeForm,canonicalRecruiteeOffer,shouldResetRecruiteeCatalogueEvidence} from '../src/lib/recruitee-form-capability';
+import {DEFAULT_RECRUITEE_CATALOGUE_REFRESH_TENANTS,ITALIAN_RECRUITEE_CATALOGUE_TENANTS,inspectRecruiteeOffer,refreshTenants} from '../src/lib/recruitee-catalogue-refresh';
 import {recruiteeAdapter} from '../src/lib/portal-adapters/recruitee';
 const standard={id:1,status:'published',options_cv:'required',open_questions:[]};
 assert.equal(classifyRecruiteeForm(standard),'standard');
@@ -18,11 +18,20 @@ assert.ok(defaults.includes('affideaitaly'));
 assert.ok(defaults.includes('boggimilano1'));
 assert.ok(defaults.includes('foodlabs1'));
 assert.deepEqual(defaults, [...new Set([...DEFAULT_RECRUITEE_CATALOGUE_REFRESH_TENANTS])]);
+assert.ok(ITALIAN_RECRUITEE_CATALOGUE_TENANTS.includes('affideaitaly'));
 // Env merges with defaults; invalid tokens still fail closed.
 const merged=refreshTenants('foodlabs1,customtenant1');
 assert.ok(merged.includes('affideaitaly'));
 assert.ok(merged.includes('customtenant1'));
 assert.throws(()=>refreshTenants('owned,evil.test'));
+// Board sync must keep live classifications; only reset closed/unknown/URL changes.
+const kept={url:'https://affideaitaly.recruitee.com/o/nurse',applicationFormCapability:'standard',closedAt:null};
+assert.equal(shouldResetRecruiteeCatalogueEvidence(kept,'https://affideaitaly.recruitee.com/o/nurse'),false);
+assert.equal(shouldResetRecruiteeCatalogueEvidence({...kept,applicationFormCapability:'questions'},'https://affideaitaly.recruitee.com/o/nurse'),false);
+assert.equal(shouldResetRecruiteeCatalogueEvidence({...kept,applicationFormCapability:'closed'},'https://affideaitaly.recruitee.com/o/nurse'),true);
+assert.equal(shouldResetRecruiteeCatalogueEvidence({...kept,closedAt:new Date()},'https://affideaitaly.recruitee.com/o/nurse'),true);
+assert.equal(shouldResetRecruiteeCatalogueEvidence(kept,'https://affideaitaly.recruitee.com/o/other'),true);
+assert.equal(shouldResetRecruiteeCatalogueEvidence(null,'https://affideaitaly.recruitee.com/o/nurse'),false);
 async function main(){
  let calls=0;
  const fake=(status:number,body:unknown)=>async(_url:unknown,init:RequestInit|undefined)=>{assert.equal(init?.method,'GET');assert.equal(init?.redirect,'error');calls++;return new Response(JSON.stringify(body),{status})};
@@ -34,7 +43,8 @@ async function main(){
  let posts=0;globalThis.fetch=async(_url,init)=>{if(init?.method==='POST')posts++;return new Response(JSON.stringify({offer:{...standard,open_questions:[{required:true,kind:'text',body:'Changed after refresh'}]}}))};
  try{const result=await recruiteeAdapter.apply(null as never,{jobUrl:'https://owned.recruitee.com/o/a',profile:{}} as never);assert.equal(result.refusedBeforeSubmit,true);assert.equal(posts,0);}finally{globalThis.fetch=old;delete process.env.APPLICATION_PROVIDER_POLICY;delete process.env.APPLICATION_PROVIDER_NOT_BEFORE;}
  const route=readFileSync('src/app/api/cron/recruitee-catalogue/route.ts','utf8');assert.match(route,/CRON_SECRET/);assert.match(route,/REFRESH_ENABLED!=='true'/);
+ const syncRoute=readFileSync('src/app/api/cron/sync-jobs/route.ts','utf8');assert.match(syncRoute,/maybeRefreshRecruiteeCatalogue/);
  const mcp=readFileSync('src/app/api/mcp/route.ts','utf8');assert.match(mcp,/where: \{ id, AND: \[catalogueWhere\(\)\] \}/);
- assert.equal(calls,7);console.log('PASS standard-only form capability, GET-only bounded inspection, transient vs authoritative closure, live requirements change refuses before any POST, auth/default-off schedule and direct MCP gate');
+ assert.equal(calls,7);console.log('PASS standard-only form capability, GET-only bounded inspection, sync keeps evidence, live requirements change refuses before any POST, auth/default-off schedule and direct MCP gate');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

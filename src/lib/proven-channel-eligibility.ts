@@ -22,11 +22,19 @@ import {
 } from "@/lib/greenhouse-job-form";
 import { employerDomainAllowsRecipient } from "@/lib/recruiter-email";
 import { probePortalForm, type FormProbeResult } from "@/lib/portal-adapters/form-probe";
+import {
+  inspectRecruiteeOffer,
+  type FormCapability,
+  type RecruiteeOfferObservation,
+} from "@/lib/recruitee-form-capability";
 
 export const GREENHOUSE_FORM_FETCH_BUDGET = 12;
 
 export type ProvenJob = {
   url: string;
+  /** Optional Job.id so a lazy probe can persist classification. */
+  id?: string;
+  externalId?: string;
   sourceSlug?: string | null;
   company?: string | null;
   recruiterEmail?: string | null;
@@ -50,9 +58,31 @@ export type ProvenChannelEvalOpts = {
   loadForm?: (input: { url: string; sourceSlug?: string | null }) => Promise<GreenhouseFormSnapshot | null>;
   /** Public apply-form pre-check for Lever/Personio/Workable (HTTP only, never submits). */
   probeForm?: (adapterId: string, url: string) => Promise<FormProbeResult>;
+  /** GET-only Recruitee offer inspect (injectable for tests). */
+  inspectRecruitee?: (url: string) => Promise<RecruiteeOfferObservation>;
+  /** Optional persistence after a lazy Recruitee probe (never submits). */
+  persistRecruiteeObservation?: (
+    job: ProvenJob,
+    observation: RecruiteeOfferObservation,
+  ) => Promise<void>;
   formBudget?: { remaining: number };
   env?: Record<string, string | undefined>;
 };
+
+function recruiteeVerdictFromCapability(
+  channel: PortalChannel,
+  capability: FormCapability | null | undefined,
+  probed: boolean,
+): ProvenChannelVerdict {
+  if (capability === "closed") return { ok: false, channel, reason: "recruitee_closed" };
+  if (capability === "unsupported") return { ok: false, channel, reason: "recruitee_form_unsupported" };
+  if (capability === "standard") {
+    return { ok: true, channel, reason: probed ? "recruitee_portal_probe" : "recruitee_portal" };
+  }
+  if (capability === "questions") return { ok: false, channel, reason: "recruitee_form_not_standard" };
+  if (capability == null) return { ok: false, channel, reason: "recruitee_form_precheck_unknown" };
+  return { ok: false, channel, reason: "recruitee_form_not_standard" };
+}
 
 export const PORTAL_CHANNELS = ["recruitee", "lever", "workable", "personio"] as const;
 export type PortalChannel = (typeof PORTAL_CHANNELS)[number];
@@ -88,14 +118,24 @@ async function evaluatePortalChannel(
   opts: ProvenChannelEvalOpts,
 ): Promise<ProvenChannelVerdict> {
   if (channel === "recruitee") {
-    // Only standard forms: questionnaires pause as needs_answers and rarely
-    // resume (consent + proof + user answers). Prefer classified simple forms.
-    if (job.applicationFormCapability === "closed") return { ok: false, channel, reason: "recruitee_closed" };
-    if (job.applicationFormCapability === "unsupported") return { ok: false, channel, reason: "recruitee_form_unsupported" };
-    if (job.applicationFormCapability !== "standard") {
-      return { ok: false, channel, reason: "recruitee_form_not_standard" };
+    // Only standard forms. When catalogue evidence is missing/unknown, do a
+    // GET-only offer inspect (same as catalogue refresh) so admission does not
+    // depend solely on the dedicated catalogue cron writing capability.
+    const stored = job.applicationFormCapability;
+    if (stored === "standard" || stored === "questions" || stored === "unsupported" || stored === "closed") {
+      return recruiteeVerdictFromCapability(channel, stored as FormCapability, false);
     }
-    return { ok: true, channel, reason: "recruitee_portal" };
+    if (opts.formBudget && opts.formBudget.remaining <= 0) {
+      return { ok: false, channel, reason: "recruitee_form_budget" };
+    }
+    if (opts.formBudget) opts.formBudget.remaining -= 1;
+    const observation = await (opts.inspectRecruitee ?? ((url: string) => inspectRecruiteeOffer(url)))(job.url)
+      .catch((): RecruiteeOfferObservation => ({ at: new Date(), capability: null }));
+    if (opts.persistRecruiteeObservation && job.id && job.externalId) {
+      await opts.persistRecruiteeObservation(job, observation).catch(() => undefined);
+    }
+    job.applicationFormCapability = observation.capability;
+    return recruiteeVerdictFromCapability(channel, observation.capability, true);
   }
   if (opts.formBudget && opts.formBudget.remaining <= 0) return { ok: false, channel, reason: `${channel}_form_budget` };
   if (opts.formBudget) opts.formBudget.remaining -= 1;

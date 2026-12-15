@@ -127,6 +127,13 @@ async function runCron(opts: Scenario = {}) {
       buildProvenChannelFactContext: () => ({}),
       evaluateProvenChannelEligibility: async () => { throw new Error("non-pilot must not evaluate proven channels"); },
     },
+    "@/lib/recruitee-form-capability": {
+      inspectRecruiteeOffer: async () => { throw new Error("unexpected recruitee inspect"); },
+    },
+    "@/lib/recruitee-catalogue-refresh": {
+      maybeRefreshRecruiteeCatalogue: async () => null,
+      persistRecruiteeObservation: async () => { throw new Error("unexpected recruitee persist"); },
+    },
   });
   const stats = await api.runAutoApplyForUser(user.id);
   return { created, queued, stats, livenessChecked, skip };

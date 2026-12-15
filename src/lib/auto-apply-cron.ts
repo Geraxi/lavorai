@@ -41,6 +41,11 @@ import {
   evaluateProvenChannelEligibility,
   type ProvenChannelUserContext,
 } from "@/lib/proven-channel-eligibility";
+import { inspectRecruiteeOffer } from "@/lib/recruitee-form-capability";
+import {
+  maybeRefreshRecruiteeCatalogue,
+  persistRecruiteeObservation,
+} from "@/lib/recruitee-catalogue-refresh";
 
 /**
  * Auto-apply cron: per ogni utente con autoApplyMode="auto", scova job
@@ -261,12 +266,58 @@ function isAshbyExcludedFromAutoApply(job: { url: string }): boolean {
   return portalFamily(job.url) === "ashby";
 }
 
-/** Recruitee questionnaires stall as needs_answers; only standard forms may auto-prepare. */
-function isRecruiteeNonStandardForAutoApply(job: {
+/** Known-bad Recruitee forms must never auto-prepare. Null/unknown are probed. */
+function isRecruiteeKnownNonSendable(job: {
   url: string;
   applicationFormCapability?: string | null;
 }): boolean {
-  return portalFamily(job.url) === "recruitee" && job.applicationFormCapability !== "standard";
+  if (portalFamily(job.url) !== "recruitee") return false;
+  const capability = job.applicationFormCapability;
+  return capability === "questions" || capability === "unsupported" || capability === "closed";
+}
+
+type RecruiteeProbeJob = {
+  id: string;
+  externalId: string;
+  url: string;
+  source?: string;
+  applicationFormCapability?: string | null;
+};
+
+/**
+ * GET-only classify when catalogue evidence is missing. Persists the observation
+ * so later runs (and restricted catalogue mode) see standard forms. Never admits
+ * questions/closed/unsupported.
+ */
+async function ensureRecruiteeSendableForAutoApply(
+  job: RecruiteeProbeJob,
+  formBudget: { remaining: number },
+  stats: RunStats,
+): Promise<boolean> {
+  if (portalFamily(job.url) !== "recruitee") return true;
+  if (job.applicationFormCapability === "standard") return true;
+  if (isRecruiteeKnownNonSendable(job)) {
+    stats.skippedUnprovenChannel++;
+    return false;
+  }
+  if (formBudget.remaining <= 0) {
+    stats.skippedUnprovenChannel++;
+    return false;
+  }
+  formBudget.remaining -= 1;
+  const observation = await inspectRecruiteeOffer(job.url).catch(() => ({
+    at: new Date(),
+    capability: null as null,
+  }));
+  await persistRecruiteeObservation(
+    prisma,
+    { id: job.id, externalId: job.externalId, url: job.url, source: job.source ?? "recruitee" },
+    observation,
+  ).catch(() => undefined);
+  job.applicationFormCapability = observation.capability;
+  if (observation.capability === "standard") return true;
+  stats.skippedUnprovenChannel++;
+  return false;
 }
 
 export async function runAutoApplyCron(): Promise<RunStats> {
@@ -280,13 +331,25 @@ export async function runAutoApplyCron(): Promise<RunStats> {
       heal.garbageSessionsArchived +
         heal.stuckAppsRequeued +
         heal.matchMinAutoLowered.length +
-        heal.creditExhaustedUsers.length >
+        heal.creditExhaustedUsers.length +
+        heal.needsAnswersProofMissingHandedOff >
       0
     ) {
       console.log("[auto-apply-cron] self-heal report", heal);
     }
   } catch (err) {
     console.error("[auto-apply-cron] self-heal crashed (non-fatal)", err);
+  }
+
+  // Bounded catalogue refresh so open Recruitee forms get classified even when
+  // the dedicated /api/cron/recruitee-catalogue path is never hit (Hobby plan).
+  try {
+    const catalogue = await maybeRefreshRecruiteeCatalogue(prisma, { budgetMs: 45_000, limit: 40 });
+    if (catalogue && !("skipped" in catalogue && catalogue.skipped)) {
+      console.log("[auto-apply-cron] recruitee catalogue refresh", catalogue);
+    }
+  } catch (err) {
+    console.error("[auto-apply-cron] recruitee catalogue refresh failed (non-fatal)", err);
   }
 
   const stats = emptyRunStats();
@@ -527,6 +590,7 @@ async function processUser(
   const provenByJob = new Map<string, boolean>();
   const admitProven = async (job: {
     id: string;
+    externalId?: string;
     url: string;
     sourceSlug?: string | null;
     company?: string | null;
@@ -537,17 +601,31 @@ async function processUser(
     if (!restrictProven || !provenCtx) return true;
     const previous = provenByJob.get(job.id);
     if (previous !== undefined) return previous;
+    const provenJob = {
+      id: job.id,
+      externalId: job.externalId,
+      url: job.url,
+      sourceSlug: job.sourceSlug,
+      company: job.company,
+      recruiterEmail: job.recruiterEmail,
+      applicationFormCapability: job.applicationFormCapability ?? null,
+    };
     const verdict = await evaluateProvenChannelEligibility(
-      {
-        url: job.url,
-        sourceSlug: job.sourceSlug,
-        company: job.company,
-        recruiterEmail: job.recruiterEmail,
-        applicationFormCapability: job.applicationFormCapability ?? null,
-      },
+      provenJob,
       { ...provenCtx, factContext: { ...provenCtx.factContext, company: job.company, jobLocation: job.location ?? null } },
-      { formBudget },
+      {
+        formBudget,
+        persistRecruiteeObservation: async (target, observation) => {
+          if (!target.id || !target.externalId) return;
+          await persistRecruiteeObservation(
+            prisma,
+            { id: target.id, externalId: target.externalId, url: target.url, source: "recruitee" },
+            observation,
+          );
+        },
+      },
     );
+    job.applicationFormCapability = provenJob.applicationFormCapability;
     provenByJob.set(job.id, verdict.ok);
     const counter = `${verdict.ok ? "admitted" : "rejected"}:${verdict.channel ?? "none"}${verdict.ok ? "" : `:${verdict.reason}`}`;
     stats.provenChannelAdmissions[counter] = (stats.provenChannelAdmissions[counter] ?? 0) + 1;
@@ -982,10 +1060,7 @@ async function processUser(
   for (const job of jobs) {
     if (!providerOfferAllowed(job.url) || !catalogueJobVisible(job)) continue;
     if (isAshbyExcludedFromAutoApply(job)) continue;
-    if (isRecruiteeNonStandardForAutoApply(job)) {
-      stats.skippedUnprovenChannel++;
-      continue;
-    }
+    if (!(await ensureRecruiteeSendableForAutoApply(job, formBudget, stats))) continue;
     if (enqueued >= remainingToday) break;
     const cKey = (job.company ?? "").toLowerCase();
     if (cKey && usedThisRun.has(cKey)) continue; // pass 1: skip duplicates
@@ -1124,7 +1199,7 @@ async function processUser(
     for (const job of jobs) {
     if (!providerOfferAllowed(job.url) || !catalogueJobVisible(job)) continue;
       if (isAshbyExcludedFromAutoApply(job)) continue;
-      if (isRecruiteeNonStandardForAutoApply(job)) continue;
+      if (!(await ensureRecruiteeSendableForAutoApply(job, formBudget, stats))) continue;
       if (enqueued >= remainingToday) break;
       if (autoApplyPreferenceMismatch(job, prefs, locationPrefs)) continue;
       // Salta job già processati nel pass 1 (rate-limited per company)

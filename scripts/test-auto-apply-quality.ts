@@ -155,6 +155,13 @@ async function testCronBothPasses(paidRecall = false, missingScoreCase = false) 
           : { ok: true, channel: "greenhouse", reason: "ready" };
       },
     },
+    "@/lib/recruitee-form-capability": {
+      inspectRecruiteeOffer: async () => { throw new Error("unexpected recruitee inspect"); },
+    },
+    "@/lib/recruitee-catalogue-refresh": {
+      maybeRefreshRecruiteeCatalogue: async () => null,
+      persistRecruiteeObservation: async () => { throw new Error("unexpected recruitee persist"); },
+    },
   });
   const gaps = { gap1To5: 0, gap6To15: 0, gapOver15: 0, zeroScore: 0 };
   for (const [score, threshold] of [[50, 50], [60, 50], [0, 0], [NaN, 50], [49, 50], [45, 50],
