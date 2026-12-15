@@ -154,6 +154,14 @@ function componentDependencies(react: unknown, router: unknown, fetch: unknown) 
       "@/components/design/icon": { Icon: () => null },
       "@/components/design/company-logo": { CompanyLogo: () => null, companyColor: () => "#000" },
       "@/components/gmail-connect-modal": { GmailConnectModal: () => null },
+      "@/components/ui-premium/ai-prompt-composer": {
+        AiPromptComposer: ({ value, onChange, onSubmit, placeholder, ariaLabel, submitLabel, disabled, submitDisabled, readOnly, maxLength, footerActions }: any) =>
+          React.createElement("div", { className: "pm-composer" },
+            React.createElement("textarea", { value, onChange: (e: any) => onChange?.(e.target.value), placeholder, "aria-label": ariaLabel, disabled, readOnly, maxLength }),
+            React.createElement("button", { type: "button", disabled: disabled || submitDisabled, onClick: onSubmit }, submitLabel),
+            footerActions,
+          ),
+      },
       "@/lib/inbox-message": presentation,
     },
     globals: { fetch, URLSearchParams },
