@@ -46,10 +46,29 @@ export async function persistRecruiteeObservation(db:PrismaClient,target:Target,
   return result.count?capability??'transient':'stale_observation';
  },{timeout:5000});
 }
+/**
+ * Code default allowlist for catalogue refresh + discovery. Includes the
+ * historical standard-form tenants (docs/recruitee-catalogue-release.md) and
+ * Italian Recruitee boards from RECRUITEE_COMPANIES so Affidea and peers are
+ * classified even when RECRUITEE_CATALOGUE_REFRESH_TENANTS is a short env list.
+ * Env values are merged in; invalid tokens still fail closed.
+ */
+export const DEFAULT_RECRUITEE_CATALOGUE_REFRESH_TENANTS = [
+  // Historical standard-form tenants (2026-10-28 audit)
+  "foodlabs1", "ccmeurope", "jobsdeerns", "wacomeurope", "boggimilano1",
+  "optics11", "jobsmistertemp", "machinelearningreply", "natuvion", "pysae",
+  "focusentertainment",
+  // Italian Recruitee seeds (RECRUITEE_COMPANIES country=IT)
+  "affideaitaly", "kodland", "italconsult", "exelab", "miaplatform",
+  "mobilae1", "oneworks", "switchojob",
+] as const;
+
 export function refreshTenants(raw:string|undefined):string[] {
- const values=(raw??'').split(',').map(x=>x.trim()).filter(Boolean);
- if(!values.length||values.length>64||values.some(x=>!/^[a-z0-9-]+$/.test(x)))throw Error('Explicit approved tenant list required (1–64)');
- return [...new Set(values)];
+ const fromEnv=(raw??'').split(',').map(x=>x.trim()).filter(Boolean);
+ if(fromEnv.some(x=>!/^[a-z0-9-]+$/.test(x)))throw Error('Explicit approved tenant list required (1–64)');
+ const merged=[...new Set([...DEFAULT_RECRUITEE_CATALOGUE_REFRESH_TENANTS, ...fromEnv])];
+ if(!merged.length||merged.length>64)throw Error('Explicit approved tenant list required (1–64)');
+ return merged;
 }
 export async function refreshRecruiteeCatalogue(db:PrismaClient, options:{tenants:string[];limit?:number;budgetMs?:number;fetcher?:typeof fetch;discover?:boolean}) {
  const tenants=refreshTenants(options.tenants.join(','));

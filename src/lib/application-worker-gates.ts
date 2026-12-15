@@ -679,7 +679,13 @@ export async function attestAnswerPause(id: string, token: Date, channel: string
   })) === true;
 }
 
-/** CAS: unsent paused/queued/claimed rows with no usable proof become a visible handoff. */
+/**
+ * CAS: unsent paused/queued/claimed rows with no usable proof become a visible
+ * handoff. Do not require canaryLog=null: Recruitee (and other adapters) write a
+ * needsUserInput diagnostic into canaryLog when pausing, and that is not
+ * transmission evidence (see answerContinuationIneligibility). Requiring null
+ * left those rows stuck in needs_answers forever.
+ */
 async function handOffContinuationProofMissing(
   tx: Prisma.TransactionClient,
   row: Pick<WorkerGateRow, "id">,
@@ -692,7 +698,6 @@ async function handOffContinuationProofMissing(
       submittedVia: null,
       completedAt: null,
       submitStartedAt: null,
-      canaryLog: null,
       answersUsedJson: null,
       OR: [
         { submitConfirmation: null },
@@ -709,6 +714,46 @@ async function handOffContinuationProofMissing(
       leaseExpiresAt: null,
     },
   });
+}
+
+/**
+ * Proactive sweep: Recruitee (and other) needs_answers rows with no continuation
+ * proof cannot resume via Domande. Convert them to a visible manual handoff.
+ * Never submits, requeues, emails, or changes consent. Bounded take per call.
+ */
+export async function handOffNeedsAnswersMissingProof(
+  db: DB = prisma,
+  opts: { take?: number } = {},
+): Promise<number> {
+  const take = Math.min(Math.max(opts.take ?? 50, 1), 200);
+  const rows = await db.application.findMany({
+    where: {
+      status: "needs_answers",
+      answerContinuationJson: null,
+      submittedAt: null,
+      submittedVia: null,
+      completedAt: null,
+      submitStartedAt: null,
+      answersUsedJson: null,
+      OR: [
+        { submitConfirmation: null },
+        { submitConfirmation: { in: [NOT_SUBMITTED, "NEEDS_ANSWERS"] } },
+      ],
+    },
+    select: { id: true },
+    take,
+    orderBy: { createdAt: "asc" },
+  });
+  let handed = 0;
+  for (const row of rows) {
+    const result = await withLockedApplication(row.id, db, async (tx, locked) => {
+      if (!locked || locked.status !== "needs_answers" || locked.answerContinuationJson) return false;
+      await handOffContinuationProofMissing(tx, locked);
+      return true;
+    });
+    if (result === true) handed++;
+  }
+  return handed;
 }
 
 /** Authenticated, candidate-confirmed continuation of the same reserved attempt.

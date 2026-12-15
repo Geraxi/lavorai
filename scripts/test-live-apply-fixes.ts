@@ -132,55 +132,48 @@ async function runCron(opts: Scenario = {}) {
   return { created, queued, stats, livenessChecked, skip };
 }
 
-async function testAshbyHandoffsDoNotConsumeDailySlots() {
-  const { created, queued, stats, skip } = await runCron();
+async function testAshbyExcludedFromAutoApplyPreparation() {
+  const { created, queued, stats, livenessChecked } = await runCron();
   const ashby = created.filter((a) => String(a.jobId).startsWith("ashby-"));
   const sendable = created.filter((a) => a.status === "queued");
-  assert.equal(ashby.length, 2, "Ashby skip-list rows are created as handoffs when no inbox exists");
-  assert.ok(
-    ashby.every((a) => a.status === "ready_to_apply" && a.errorMessage === skip.SKIPPED_ATS_MANUAL_MESSAGE),
-    "Skip-list miss hands off without enqueue",
-  );
-  assert.equal(sendable.length, 5, "Daily cap is filled by sendable jobs, not skip-list misses");
+  assert.equal(ashby.length, 0, "Ashby CAPTCHA boards are not prepared by auto-apply");
+  assert.equal(livenessChecked.filter((u) => u.includes("ashbyhq")).length, 0, "no Ashby liveness work");
+  assert.equal(stats.skippedManualAts, 0);
+  assert.equal(sendable.length, 5, "Daily cap is filled by sendable Greenhouse jobs");
   assert.equal(queued.length, 5);
   assert.equal(stats.applicationsEnqueued, 5);
-  assert.equal(stats.skippedManualAts, 2);
   assert.deepEqual(sendable.map((a) => a.jobId), ["gh-1", "gh-2", "gh-3", "gh-4", "gh-5"]);
-  console.log("live-apply-fixes: skip-list miss hands off without consuming a daily slot");
+  console.log("live-apply-fixes: Ashby excluded from auto-apply preparation; sendable slots unchanged");
 }
 
-/** 17 Nov 2026: one user got 18 Ashby suggestions in a single run; each cost a
- * shared liveness check and an inbox lookup inside the 300 s cron. */
-async function testHandoffsCappedAndOnTheirOwnLivenessBudget() {
+/** Ashby must not consume liveness or create rows even when many are in the pool. */
+async function testAshbyPoolDoesNotCreateRowsOrLiveness() {
   const ashby = Array.from({ length: 12 }, (_, i) => ({ id: `ashby-${i}`, company: `Ashby${i}`, url: `https://jobs.ashbyhq.com/a${i}/uuid-${i}` }));
   const gh = Array.from({ length: 5 }, (_, i) => ({ id: `gh-${i}`, company: `Green${i}` }));
   const { created, stats, livenessChecked } = await runCron({ jobs: [...ashby, ...gh] });
-  const handoffs = created.filter((a) => String(a.jobId).startsWith("ashby-"));
-  assert.equal(handoffs.length, 5, "at most MAX_HANDOFFS_PER_USER_RUN suggestions per user per run");
-  assert.ok(handoffs.every((a) => a.status === "ready_to_apply"), "Ashby stays a manual suggestion (skip-list unchanged)");
-  assert.equal(created.filter((a) => a.status === "queued").length, 5, "sendable slots unaffected");
-  assert.equal(stats.skippedHandoffCap, 7);
-  assert.equal(stats.blockedByReason.manual_ats_run_cap, 7);
-  assert.equal(livenessChecked.filter((u) => u.includes("ashbyhq")).length, 5, "no liveness checks for suggestions beyond the cap");
-  console.log("live-apply-fixes: skip-list suggestions capped per run; sendable slots unchanged");
+  assert.equal(created.filter((a) => String(a.jobId).startsWith("ashby-")).length, 0);
+  assert.equal(created.filter((a) => a.status === "queued").length, 5);
+  assert.equal(stats.applicationsEnqueued, 5);
+  assert.equal(livenessChecked.filter((u) => u.includes("ashbyhq")).length, 0);
+  console.log("live-apply-fixes: large Ashby pool creates zero rows and zero Ashby liveness checks");
 }
 
-async function testHandoffChecksDoNotStarveSendableJobs() {
-  // Shared sendable budget of 3 checks; 4 suggestions come first in the ranking.
-  // Before: they used up the budget and the closed Greenhouse posting went
-  // unchecked into a send slot. Now suggestions use their own budget.
+async function testClosedJobsStillSkippedWithoutAshbyHandoffs() {
   const previous = process.env.AUTO_APPLY_LIVENESS_MAX_CHECKS;
   process.env.AUTO_APPLY_LIVENESS_MAX_CHECKS = "3";
-  const ashby = Array.from({ length: 4 }, (_, i) => ({ id: `ashby-${i}`, company: `Ashby${i}`, url: `https://jobs.ashbyhq.com/a${i}/uuid-${i}` }));
   const { created, stats } = await runCron({
-    jobs: [...ashby, { id: "gh-closed", company: "Closed" }, { id: "gh-open", company: "Open" }],
+    jobs: [
+      { id: "gh-closed", company: "Closed" },
+      { id: "gh-open", company: "Open" },
+      { id: "ashby-noise", company: "AshbyNoise", url: "https://jobs.ashbyhq.com/noise/uuid" },
+    ],
     liveness: async (url) => ({ state: url.includes("gh-closed") ? "closed" : "live", reason: "test", checkedAt: new Date() }),
   }).finally(() => { if (previous === undefined) delete process.env.AUTO_APPLY_LIVENESS_MAX_CHECKS; else process.env.AUTO_APPLY_LIVENESS_MAX_CHECKS = previous; });
   assert.ok(stats.skippedJobClosed >= 1);
-  assert.equal(created.filter((a) => String(a.jobId).startsWith("ashby-")).length, 4, "suggestions still checked and created");
+  assert.equal(created.filter((a) => String(a.jobId).startsWith("ashby-")).length, 0);
   assert.ok(!created.some((a) => a.jobId === "gh-closed"), "closed posting never created");
   assert.ok(created.some((a) => a.jobId === "gh-open" && a.status === "queued"));
-  console.log("live-apply-fixes: suggestions use a separate liveness budget");
+  console.log("live-apply-fixes: closed Greenhouse skipped; Ashby still not prepared");
 }
 
 async function testPrivacyConsentPrecheck() {
@@ -202,8 +195,8 @@ async function testPrivacyConsentPrecheck() {
 }
 
 (async () => {
-  await testAshbyHandoffsDoNotConsumeDailySlots();
-  await testHandoffsCappedAndOnTheirOwnLivenessBudget();
-  await testHandoffChecksDoNotStarveSendableJobs();
+  await testAshbyExcludedFromAutoApplyPreparation();
+  await testAshbyPoolDoesNotCreateRowsOrLiveness();
+  await testClosedJobsStillSkippedWithoutAshbyHandoffs();
   await testPrivacyConsentPrecheck();
 })().catch((err) => { console.error(err); process.exitCode = 1; });

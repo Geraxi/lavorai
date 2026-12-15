@@ -303,6 +303,29 @@ async function main() {
   assertReleasedHandoff(missing, CONTINUATION_PROOF_MISSING_MESSAGE);
   assert.equal(missing.submitConfirmation, "NOT_SUBMITTED");
 
+  // Recruitee pauses write a needsUserInput canaryLog; that must not block handoff.
+  const recruiteeCanary = makeRow({
+    status: "needs_answers",
+    answerContinuationJson: null,
+    submitConfirmation: "NEEDS_ANSWERS",
+    job: { ...makeRow().job, url: "https://affideaitaly.recruitee.com/o/nurse" },
+    canaryLog: JSON.stringify({
+      needsUserInput: true,
+      questions: ["Have you worked night shifts?"],
+      at: new Date().toISOString(),
+    }),
+  });
+  assert.equal(
+    await queueAnswerContinuation({
+      applicationId: recruiteeCanary.id,
+      userId: recruiteeCanary.userId,
+      proofDigest: "d".repeat(64),
+      expectedAnswersJson: recruiteeCanary.userProvidedAnswersJson,
+    }, fakeLockedDb(recruiteeCanary)),
+    "continuation_proof_missing",
+  );
+  assertReleasedHandoff(recruiteeCanary, CONTINUATION_PROOF_MISSING_MESSAGE);
+
   const unparseable = makeRow({
     status: "needs_answers",
     answerContinuationJson: "{not-json",

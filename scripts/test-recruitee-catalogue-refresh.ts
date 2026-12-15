@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {classifyRecruiteeForm,canonicalRecruiteeOffer} from '../src/lib/recruitee-form-capability';
-import {inspectRecruiteeOffer,refreshTenants} from '../src/lib/recruitee-catalogue-refresh';
+import {DEFAULT_RECRUITEE_CATALOGUE_REFRESH_TENANTS,inspectRecruiteeOffer,refreshTenants} from '../src/lib/recruitee-catalogue-refresh';
 import {recruiteeAdapter} from '../src/lib/portal-adapters/recruitee';
 const standard={id:1,status:'published',options_cv:'required',open_questions:[]};
 assert.equal(classifyRecruiteeForm(standard),'standard');
@@ -12,7 +12,17 @@ assert.equal(classifyRecruiteeForm({status:'published'}),'unknown');
 assert.equal(classifyRecruiteeForm({...standard,open_questions:[{kind:'text',required:'true'}]}),'unknown');
 assert.equal(classifyRecruiteeForm({...standard,status:'closed'}),'closed');
 assert.equal(canonicalRecruiteeOffer('https://evil.test/o/a'),null);
-assert.throws(()=>refreshTenants(''));assert.throws(()=>refreshTenants('owned,evil.test'));
+// Empty env uses code defaults (Italian Affidea + historical standard-form tenants).
+const defaults=refreshTenants('');
+assert.ok(defaults.includes('affideaitaly'));
+assert.ok(defaults.includes('boggimilano1'));
+assert.ok(defaults.includes('foodlabs1'));
+assert.deepEqual(defaults, [...new Set([...DEFAULT_RECRUITEE_CATALOGUE_REFRESH_TENANTS])]);
+// Env merges with defaults; invalid tokens still fail closed.
+const merged=refreshTenants('foodlabs1,customtenant1');
+assert.ok(merged.includes('affideaitaly'));
+assert.ok(merged.includes('customtenant1'));
+assert.throws(()=>refreshTenants('owned,evil.test'));
 async function main(){
  let calls=0;
  const fake=(status:number,body:unknown)=>async(_url:unknown,init:RequestInit|undefined)=>{assert.equal(init?.method,'GET');assert.equal(init?.redirect,'error');calls++;return new Response(JSON.stringify(body),{status})};

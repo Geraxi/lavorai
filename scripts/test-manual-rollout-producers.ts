@@ -74,6 +74,7 @@ function load(path: string, extra: Record<string, any> = {}) {
       hasPotentialSubmission: (row: any) => !!(row.submitStartedAt || row.submittedAt || row.submittedVia || row.viewedAt || row.lastReplyAt || row.replyCount || row.userStatus
         || row.canaryLog || row.answersUsedJson
         || (row.submitConfirmation && !["NOT_SUBMITTED", "DRY_RUN", "JOB_CLOSED"].includes(row.submitConfirmation))),
+      handOffNeedsAnswersMissingProof: async () => 0,
     },
     zod: { z }, ...extra,
   };
