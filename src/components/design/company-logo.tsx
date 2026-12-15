@@ -46,9 +46,9 @@ export function companyDomainGuess(name: string | null | undefined): string | nu
   return `${cleaned}.com`;
 }
 
-/** Host di ATS/aggregatori: NON sono il dominio dell'azienda. */
+/** Host di ATS/aggregatori / TLD riservati: NON sono il dominio dell'azienda. */
 const NOT_COMPANY_HOST =
-  /greenhouse\.io|lever\.co|workable\.com|ashbyhq\.com|smartrecruiters\.com|recruitee\.com|personio\.|teamtailor\.com|bamboohr\.com|adzuna\.|linkedin\.com|indeed\.|eures\.europa\.eu|europa\.eu|infojobs\.|glassdoor\.|jooble\.|randstad\.|adecco\.|gigroup\.|manpower\.|example\.com/i;
+  /greenhouse\.io|lever\.co|workable\.com|ashbyhq\.com|smartrecruiters\.com|recruitee\.com|personio\.|teamtailor\.com|bamboohr\.com|adzuna\.|linkedin\.com|indeed\.|eures\.europa\.eu|europa\.eu|infojobs\.|glassdoor\.|jooble\.|randstad\.|adecco\.|gigroup\.|manpower\.|example\.com|\.invalid$|\.test$|\.localhost$/i;
 
 /**
  * Domini candidati per il logo, in ordine: dominio reale dell'annuncio

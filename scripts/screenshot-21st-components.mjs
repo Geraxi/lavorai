@@ -38,7 +38,7 @@ window.fetch = async (url) => {
 };
 
 const items = [
-  { id: '1', href: '/inbox', kind: 'reply', actor: 'Example Studio', action: 'needs a reply on', target: 'Frontend Engineer', timeLabel: '9:42 AM', unread: true },
+  { id: '1', href: '/inbox', kind: 'reply', actor: 'Example Studio', action: 'needs a reply', target: null, timeLabel: '9:42 AM', unread: true },
   { id: '2', href: '/questions', kind: 'needs_action', actor: 'Sample Labs', action: 'needs action for', target: 'Product Designer', timeLabel: 'Yesterday', unread: true },
   { id: '3', href: '/applications/1', kind: 'delivered', actor: 'Demo Cloud', action: 'application delivered for', target: 'Platform Engineer', timeLabel: 'Mon', unread: false },
 ];

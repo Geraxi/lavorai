@@ -5,15 +5,16 @@
  * reale dell'azienda, provando più domini candidati in sequenza, e
  * ripiega sulle iniziali colorate se nessuno risponde.
  *
- * Sorgente: servizio icone DuckDuckGo (favicon ad alta risoluzione quando
- * disponibile). Risponde 404 per i domini sconosciuti, quindi onError è
- * un segnale affidabile per passare al candidato successivo (a differenza
- * del servizio Google, che restituisce sempre un'icona generica).
+ * DuckDuckGo risponde 404 con un PNG valido per i domini sconosciuti: il
+ * browser emette onLoad (non onError) e mostrerebbe quel placeholder.
+ * Usiamo /api/company-icon (che inoltra solo risposte 2xx) e mostriamo
+ * sempre le iniziali finché un'icona non ha caricato con successo.
  */
 
 import { useEffect, useState } from "react";
 
-const iconUrl = (domain: string) => `https://icons.duckduckgo.com/ip3/${domain}.ico`;
+const iconUrl = (domain: string) =>
+  `/api/company-icon?domain=${encodeURIComponent(domain)}`;
 
 /** Cache di modulo: domini che hanno già fallito (evita 404 ripetuti nella stessa sessione). */
 const failed = new Set<string>();
@@ -33,25 +34,29 @@ export function CompanyLogoImage({
 }) {
   const candidates = domains.filter((d) => !failed.has(d));
   const [i, setI] = useState(0);
-  useEffect(() => setI(0), [domains.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    setI(0);
+    setLoaded(false);
+  }, [domains.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
   const domain = candidates[i];
-  const showImage = !!domain;
 
   return (
     <div
-      className="flex flex-none items-center justify-center font-semibold text-white overflow-hidden"
+      className="relative flex flex-none items-center justify-center font-semibold text-white overflow-hidden"
       style={{
-        background: showImage ? "#FFFFFF" : color,
+        background: color,
         width: size,
         height: size,
         fontSize: Math.max(10, size * 0.42),
         letterSpacing: "-0.02em",
         borderRadius: rounded,
-        boxShadow: showImage ? "0 1px 2px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.06)" : undefined,
+        boxShadow: loaded ? "0 1px 2px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.06)" : undefined,
       }}
       title={domain}
     >
-      {showImage ? (
+      <span aria-hidden={loaded || undefined}>{initials}</span>
+      {domain ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           key={domain}
@@ -61,15 +66,25 @@ export function CompanyLogoImage({
           height={size}
           loading="lazy"
           referrerPolicy="no-referrer"
+          onLoad={() => setLoaded(true)}
           onError={() => {
             failed.add(domain);
+            setLoaded(false);
             setI((x) => x + 1);
           }}
-          style={{ width: "100%", height: "100%", objectFit: "contain", padding: Math.max(2, size * 0.1) }}
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "contain",
+            padding: Math.max(2, size * 0.1),
+            background: "#FFFFFF",
+            opacity: loaded ? 1 : 0,
+            pointerEvents: "none",
+          }}
         />
-      ) : (
-        initials
-      )}
+      ) : null}
     </div>
   );
 }

@@ -201,7 +201,7 @@ export function AppShell({
             overflow-y: auto;
           }
           .lavorai-main {
-            padding-bottom: calc(88px + env(safe-area-inset-bottom));
+            padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
           }
           /* Il main è lo scroller del documento su mobile: i figli non devono
              restringersi sotto il contenuto, altrimenti l'ultima sezione

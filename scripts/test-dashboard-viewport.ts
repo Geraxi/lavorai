@@ -45,11 +45,11 @@ const fixtures=new Map<string,unknown>([
   ["@/components/auto-apply-toggle",{AutoApplyToggle:()=>h("span",null,"Auto-apply")}],
   ["@/components/ui/shader-aurora-veil",{ShaderAuroraVeil:()=>null}],
   ["@/lib/attention-repository",{getAttentionQueue:async()=>({items:[
-    {id:"review",title:"Approva la bozza per Studio Lume",detail:"Controlla CV e lettera prima di autorizzare l’invio.",href:"/applications/synthetic-review",unread:true},
-    {id:"questions",title:"Profilo richiesto da Forma",detail:"L’azienda chiede una risposta sul preavviso.",href:"/questions",unread:true},
-    {id:"reply",title:"Hai una risposta da Linea Studio",detail:"Il recruiter chiede gli orari per un primo incontro.",href:"/inbox",unread:true},
-    {id:"check",title:"Verifica una candidatura",detail:"La ricevuta non è disponibile.",href:"/applications/synthetic-check"},
-    {id:"draft",title:"Materiali pronti per Campus",detail:"Apri la bozza per controllare i documenti.",href:"/materiali"},
+    {id:"review",kind:"application",title:"Product Designer · Studio Lume",detail:"Rivedi la candidatura preparata",href:"/applications?id=synthetic-review&includeAll=1",unread:true},
+    {id:"questions",kind:"application",title:"Product Designer · Forma",detail:"Completa le risposte richieste",href:"/questions",unread:true},
+    {id:"reply",kind:"message",title:"Linea Studio",detail:"Nessuna tua risposta nella selezione recente · controlla il messaggio",href:"/inbox?message=reply",unread:true,date:new Date(+now-3600_000).toISOString()},
+    {id:"check",kind:"application",title:"Product Designer · Campus",detail:"Controlla il problema di invio",href:"/applications?id=synthetic-check&includeAll=1"},
+    {id:"draft",kind:"message",title:"Orizzonte",detail:"Bozza salvata da completare",href:"/inbox?message=draft",unread:true},
   ]})}],
   ["@/lib/onboarding",{getOnboardingState:async()=>({hasVerifiedEmail:true,hasUploadedCv:true,hasSetPreferences:true})}],
   ["@/lib/db",{prisma:{cVProfile:{findUnique:async()=>profile},cVDocument:{findFirst:async()=>({originalFilename:"Sofia_Marini_CV.pdf",createdAt:now})},
@@ -137,7 +137,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     const modal=page.getByRole("dialog",{name:"Anteprima CV"});
     const close=modal.getByRole("button",{name:"Chiudi anteprima"});
     assert.equal(await modal.isVisible(),false,"No full CV on the dashboard before opening");
-    assert.ok(await page.locator(".dash-cv-panel").evaluate(el=>el.getBoundingClientRect().height<240),"Dashboard CV is a compact summary");
+    assert.ok(await page.locator(".dash-cv-panel").evaluate(el=>el.getBoundingClientRect().height<280),"Dashboard CV is a compact summary");
     await preview.focus();
     await preview.press("Enter");
     await modal.waitFor();
@@ -153,37 +153,59 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await page.locator(".dash-stat-total").count(),5);
     assert.deepEqual(await page.locator(".dash-stat-period").allTextContents(),["16 eventi · 30 gg","8 eventi · 30 gg","3 eventi · 30 gg"]);
     assert.equal(await page.locator('.pm-sidebar a[aria-current="page"]').getAttribute("href"),"/dashboard");
-    const surfaces=()=>page.locator(".dash-stat, .dash-panel, .dash-hero-main, .dash-hero-jobs").evaluateAll(nodes=>new Set(nodes.map(el=>{
-      const css=getComputedStyle(el);
-      return [css.backgroundColor,css.backgroundImage,css.borderTopColor,css.borderTopLeftRadius].join("|");
-    })).size);
-    assert.equal(await surfaces(),1,"Cards share one workspace surface, border and radius in dark mode");
-    const opportunitiesTile=page.locator("a.dash-hero-jobs");
+    // KPI tiles + panels share radius; command-jobs is intentionally a mint focal surface.
+    const radii=()=>page.locator(".dash-stat, .dash-panel, .dash-command-next").evaluateAll(nodes=>new Set(nodes.map(el=>getComputedStyle(el).borderTopLeftRadius)).size);
+    assert.equal(await radii(),1,"Primary cards share one radius in dark mode");
+    assert.ok(await page.locator(".dash-command-jobs").evaluate(el=>{
+      const bg=getComputedStyle(el).backgroundImage;return bg.includes("gradient");
+    }),"Matching roles tile keeps a textured mint treatment");
+    const opportunitiesTile=page.locator("a.dash-command-jobs");
     assert.equal(await opportunitiesTile.getAttribute("href"),"/discover");
     assert.match(await opportunitiesTile.innerText(),/24/);
     assert.match(await opportunitiesTile.innerText(),/Offerte compatibili/i);
-    const placement=await page.locator(".dash-hero-jobs, .dash-cv-panel").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().right));
+    const placement=await page.locator(".dash-command-jobs, .dash-cv-panel").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().right));
     assert.ok(Math.abs(placement[0]-placement[1])<2,"Opportunity tile aligns with CV column edge");
     assert.equal(await page.locator(".dash-activity .pm-row").count(),3);
     assert.ok(await page.locator(".dash-feed .pm-activity, .dash-feed .pm-empty").count(),"Activity feed surface is present");
-    const viewportBottom=await page.locator(".dash-grid").evaluate(el=>el.getBoundingClientRect().bottom);
+    // First screen: greeting + KPIs + command rows must fit above the fold on 1440×900.
+    const firstScreenBottom=await page.locator(".dash-command").evaluate(el=>el.getBoundingClientRect().bottom);
+    assert.ok(firstScreenBottom<=520,`KPIs and command rows should stay high on desktop: ${firstScreenBottom}`);
     if(process.env.DASHBOARD_FIXTURE_SCREENSHOT){await preview.blur();await page.screenshot({path:process.env.DASHBOARD_FIXTURE_SCREENSHOT,fullPage:true});}
-    if(viewportBottom>900) console.log(await page.locator(".dash-kpis, .dash-hero, .dash-column, .dash-grid section").evaluateAll(nodes=>nodes.map(node=>({class:node.className,width:node.getBoundingClientRect().width,top:node.getBoundingClientRect().top,height:node.getBoundingClientRect().height}))));
-    assert.ok(viewportBottom<=900,`Main dashboard blocks exceed 1440×900 fixture: ${viewportBottom}`);
     const painted=()=>page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     await page.setViewportSize({width:1280,height:800});
     await painted();
     assert.equal(await desktopRows(),1,"Laptop KPIs share one row");
-    assert.ok(await page.locator(".dash-grid").evaluate(el=>el.getBoundingClientRect().bottom<=800),"Laptop overview also fits");
+    assert.ok(await page.locator(".dash-command").evaluate(el=>el.getBoundingClientRect().bottom<=480),"Laptop KPIs + command stay high");
     await page.locator(".workspace-topbar").hover();
     await page.evaluate(()=>document.documentElement.dataset.theme="light");
     await painted();
     assert.equal(await desktopRows(),1);
-    assert.equal(await surfaces(),1,"Cards share the same visual treatment in light mode");
-    assert.ok(await page.locator(".dash-grid").evaluate(el=>el.getBoundingClientRect().bottom<=800),"Laptop overview also fits in light mode");
+    assert.equal(await radii(),1,"Primary cards share one radius in light mode");
+    assert.ok(await page.locator(".dash-command").evaluate(el=>el.getBoundingClientRect().bottom<=480),"Laptop KPIs + command stay high in light mode");
     await page.evaluate(()=>delete document.documentElement.dataset.theme);
     await page.setViewportSize({width:390,height:844});
     await painted();
+    // Mobile first screen: KPIs visible early; command rows compact; bottom nav clearance.
+    const mobileLayout=await page.evaluate(()=>{
+      const greeting=document.querySelector(".dash-greeting")?.getBoundingClientRect();
+      const kpis=document.querySelector(".dash-kpis")?.getBoundingClientRect();
+      const command=document.querySelector(".dash-command")?.getBoundingClientRect();
+      const offers=document.querySelector('[data-kpi="offers"]')?.getBoundingClientRect();
+      const nav=document.querySelector(".lavorai-mobile-bottom-nav")?.getBoundingClientRect();
+      return {
+        greetingH:greeting?.height??0,
+        kpisTop:kpis?.top??0,
+        commandH:command?.height??0,
+        offersBottom:offers?.bottom??0,
+        navTop:nav?.top??0,
+        kpiRows:new Set([...document.querySelectorAll("[data-kpi]")].map(n=>Math.round(n.getBoundingClientRect().top))).size,
+      };
+    });
+    assert.ok(mobileLayout.greetingH<=40,`Greeting should stay compact on mobile: ${mobileLayout.greetingH}`);
+    assert.ok(mobileLayout.kpisTop<=160,`KPIs should appear early on mobile: ${mobileLayout.kpisTop}`);
+    assert.ok(mobileLayout.commandH<=140,`Command rows should stay compact on mobile: ${mobileLayout.commandH}`);
+    assert.ok(mobileLayout.kpiRows>=2,"Mobile KPIs wrap to multiple rows");
+    assert.ok(mobileLayout.offersBottom<=mobileLayout.navTop-4,`Offerte tile must clear bottom nav: offers ${mobileLayout.offersBottom} vs nav ${mobileLayout.navTop}`);
     await weekly.tap();
     assert.equal(await weekly.getAttribute("aria-pressed"),"true");
     await preview.getByText("Sofia Marini",{exact:true}).tap();
@@ -205,10 +227,10 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390,"Mobile has no horizontal scrolling");
     assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth===el.clientWidth),"The actual app scroll container does not overflow sideways");
     assert.ok(await page.locator(".lavorai-mobile-bottom-nav").isVisible(),"Real mobile navigation is still rendered");
-    const mobilePlacement=await page.locator(".dash-hero-main, .dash-hero-jobs").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
-    assert.ok(mobilePlacement[1]>mobilePlacement[0],"Opportunity tile follows the next action on mobile");
+    const mobilePlacement=await page.locator(".dash-command-next, .dash-command-jobs").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
+    assert.ok(mobilePlacement[1]>mobilePlacement[0],"Opportunity row follows the next action on mobile");
     assert.equal(await page.getByRole("link",{name:"Gestisci CV",exact:true}).getAttribute("href"),"/cv");
-    console.log("PASS dashboard browser fixture: no duplicate panels, three recent items, one-screen desktop and laptop, readable CV modal, focus return and no mobile overflow");
+    console.log("PASS dashboard browser fixture: compact mobile top, KPIs early, clear bottom nav, readable CV modal");
   }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

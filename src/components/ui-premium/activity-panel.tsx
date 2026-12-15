@@ -11,9 +11,12 @@ export type ActivityFeedItem = {
   id: string;
   href: string;
   kind: ActivityKind;
-  actor: string;
+  /** Company / known actor only — null when unknown (never invent names). */
+  actor: string | null;
+  /** Role / job title when known. */
+  role: string | null;
+  /** Short status phrase shown under the identity line. */
   action: string;
-  target: string;
   timeLabel: string | null;
   unread: boolean;
 };
@@ -99,21 +102,33 @@ export function ActivityPanel({
           <ul className="pm-activity-list">
             {visible.map((item) => {
               const Icon = KIND_ICON[item.kind] ?? AtSign;
+              const hasActor = Boolean(item.actor?.trim());
+              const hasRole = Boolean(item.role?.trim());
               return (
                 <li key={`${item.kind}:${item.id}`}>
                   <Link href={item.href} className="pm-activity-row">
                     <span className="pm-activity-avatar">
-                      <Avatar name={item.actor} size={36} />
-                      <span className="pm-activity-kind" aria-hidden>
-                        <Icon size={11} strokeWidth={2} />
-                      </span>
+                      {hasActor ? (
+                        <Avatar name={item.actor!} size={36} />
+                      ) : (
+                        <span className="pm-activity-kind-only" aria-hidden>
+                          <Icon size={16} strokeWidth={1.85} />
+                        </span>
+                      )}
                     </span>
                     <span className="pm-activity-copy">
                       <span className="pm-activity-text">
-                        <strong>{item.actor}</strong>{" "}
-                        <span className="pm-activity-action">{item.action}</span>{" "}
-                        <strong>{item.target}</strong>
+                        {hasActor ? <strong>{item.actor}</strong> : null}
+                        {hasActor && hasRole ? <span className="pm-activity-sep" aria-hidden> · </span> : null}
+                        {hasRole ? <span className="pm-activity-role">{item.role}</span> : null}
+                        {!hasActor && !hasRole ? <strong>{item.action}</strong> : null}
                       </span>
+                      {(hasActor || hasRole) ? (
+                        <span className="pm-activity-status">
+                          <Icon size={12} strokeWidth={1.9} aria-hidden />
+                          <span className="pm-activity-action">{item.action}</span>
+                        </span>
+                      ) : null}
                       {item.timeLabel ? (
                         <time className="pm-activity-time">{item.timeLabel}</time>
                       ) : null}

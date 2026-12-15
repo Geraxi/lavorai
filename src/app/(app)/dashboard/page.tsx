@@ -117,14 +117,18 @@ export default async function DashboardPage() {
   const greeting = greetingName
     ? tr(`Ciao, ${greetingName}`, `Hi, ${greetingName}`)
     : tr("La tua dashboard", "Your dashboard");
+  // Mint for evidence / primary metrics; amber only when the status is a real warning.
   const kpis: { key: string; label: string; hint: string; value: number; href: string; icon: LucideIcon; daily: number[] | null; accent: PeakKpiAccent }[] = [
     { key: "confirmed", label: tr("Invii confermati", "Confirmed sends"), hint: tr("Con ricevuta ATS", "With ATS receipt"), value: stageData.stages.sent, href: "/applications?filter=sent", icon: Send, accent: "mint", daily: series?.daily.confirmed ?? null },
     { key: "sent_unverified", label: tr("Invii senza conferma", "Unconfirmed sends"), hint: tr("Senza ricevuta verificabile", "No verifiable receipt"), value: stageData.stages.sent_unverified, href: "/applications?filter=sent_unverified", icon: CircleAlert, accent: "amber", daily: null },
-    { key: "replies", label: tr("Risposte recruiter", "Recruiter replies"), hint: tr("Candidature con risposta", "Applications with replies"), value: replies, href: "/inbox", icon: MessageSquare, accent: "blue", daily: series?.daily.replies ?? null },
-    { key: "interviews", label: tr("Colloqui", "Interviews"), hint: tr("Da invito o segnati da te", "Invited or marked by you"), value: interviews, href: "/interview", icon: CalendarCheck, accent: "cyan", daily: series?.daily.interviews ?? null },
-    { key: "offers", label: tr("Offerte", "Offers"), hint: tr("Segnate da te", "Marked by you"), value: offers, href: "/applications?filter=offerta", icon: Trophy, accent: "violet", daily: null },
+    { key: "replies", label: tr("Risposte recruiter", "Recruiter replies"), hint: tr("Candidature con risposta", "Applications with replies"), value: replies, href: "/inbox", icon: MessageSquare, accent: "mint", daily: series?.daily.replies ?? null },
+    { key: "interviews", label: tr("Colloqui", "Interviews"), hint: tr("Da invito o segnati da te", "Invited or marked by you"), value: interviews, href: "/interview", icon: CalendarCheck, accent: "mint", daily: series?.daily.interviews ?? null },
+    { key: "offers", label: tr("Offerte", "Offers"), hint: tr("Segnate da te", "Marked by you"), value: offers, href: "/applications?filter=offerta", icon: Trophy, accent: "mint", daily: null },
   ];
   const trendHasData = !!series && series.weeks.some(w => w.sent > 0 || w.replies > 0);
+  const experienceCount = cvProfile?.experiences.length ?? 0;
+  const skillCount = cvProfile?.skills.length ?? 0;
+  const firstExperience = cvProfile?.experiences[0];
 
   return (
     <>
@@ -133,30 +137,32 @@ export default async function DashboardPage() {
       <PostLoginCheckout />
       <AppTopbar title="Dashboard" actions={<NewSearchButton locale={locale} />} />
       <div className="dash">
-        <section className="dash-hero" aria-labelledby="dash-hero-title">
-          <div className="dash-hero-main">
-            <div className="dash-hero-copy">
-              <span className="pm-eyebrow">{tr("Panoramica", "Overview")}</span>
-              <h1 id="dash-hero-title">{greeting}</h1>
-              <p className="dash-hero-lead">
-                {attention
-                  ? tr("Il prossimo passo e le metriche reali della tua ricerca.", "Your next step and live metrics from your search.")
-                  : tr("Ricarica la pagina per ripristinare le attività.", "Refresh the page to restore activity.")}
-              </p>
-            </div>
-            <div className="dash-hero-next">
+        <header className="dash-greeting" aria-labelledby="dash-hero-title">
+          <span className="pm-eyebrow">{tr("Panoramica", "Overview")}</span>
+          <h1 id="dash-hero-title">{greeting}</h1>
+        </header>
+
+        <section className="dash-kpis" aria-label={tr("Indicatori principali", "Key metrics")}>
+          {kpis.map(({ key, icon: Icon, daily, ...metric }) => (
+            <DashboardStatTile key={key} id={key} {...metric} icon={<Icon size={14} strokeWidth={1.8} />} daily={daily} locale={locale} />
+          ))}
+        </section>
+
+        <section className="dash-command" aria-labelledby="dash-next-title">
+          <div className="dash-command-next">
+            <div className="dash-command-copy">
               <span className="pm-eyebrow">{tr("Prossimo passo", "Next step")}</span>
-              <p>{next.title}</p>
-              <Link href={next.href} className="pm-btn-primary"
-                aria-label={`${attention ? tr("Apri", "Open") : tr("Riprova", "Retry")}: ${next.title}`}>
-                {attention ? tr("Apri", "Open") : tr("Riprova", "Retry")} <ArrowRight size={14} strokeWidth={1.8} aria-hidden />
-              </Link>
+              <h2 id="dash-next-title">{next.title}</h2>
             </div>
+            <Link href={next.href} className="pm-btn-primary"
+              aria-label={`${attention ? tr("Apri", "Open") : tr("Riprova", "Retry")}: ${next.title}`}>
+              {attention ? tr("Apri", "Open") : tr("Riprova", "Retry")} <ArrowRight size={14} strokeWidth={1.8} aria-hidden />
+            </Link>
           </div>
-          <Link className="dash-hero-jobs" href="/discover">
-            <span className="dash-hero-jobs-label">{tr("Offerte compatibili", "Matching roles")}</span>
+          <Link className="dash-command-jobs" href="/discover">
             <strong>{opportunities.toLocaleString(en ? "en-GB" : "it-IT")}</strong>
-            <span className="dash-hero-jobs-go">{tr("Esplora", "Browse")} <ChevronRight size={14} aria-hidden /></span>
+            <span>{tr("Offerte compatibili", "Matching roles")}</span>
+            <ChevronRight size={16} aria-hidden />
           </Link>
         </section>
 
@@ -170,12 +176,6 @@ export default async function DashboardPage() {
             }))}
           />
         ) : null}
-
-        <section className="dash-kpis" aria-label={tr("Indicatori principali", "Key metrics")}>
-          {kpis.map(({ key, icon: Icon, daily, ...metric }) => (
-            <DashboardStatTile key={key} id={key} {...metric} icon={<Icon size={14} strokeWidth={1.8} />} daily={daily} locale={locale} />
-          ))}
-        </section>
 
         <div className="dash-grid">
           <div className="dash-column dash-primary">
@@ -248,7 +248,7 @@ export default async function DashboardPage() {
                     return (
                       <li key={app.id}>
                         <Link href={`/applications/${app.id}`} className="pm-row">
-                          <CompanyLogo company={company} color={companyColor(company)} size={30} rounded={999} url={app.job.url} />
+                          <CompanyLogo company={company} color={companyColor(company)} size={36} rounded={999} url={app.job.url} />
                           <span className="pm-row-text">
                             <strong>{app.job.title}</strong>
                             {app.job.company && <small>{app.job.company}</small>}
@@ -278,20 +278,37 @@ export default async function DashboardPage() {
               {cvProfile || cvText ? (
                 <div className="pm-pad dash-cv-summary-card">
                   <DashboardCvPreview lang={lang} plainText={!cvProfile} summary={<>
-                      <span className="dash-cv-identity">
-                        <span className="dash-cv-icon"><FileText size={20} aria-hidden /></span>
+                      <span className="dash-cv-summary-layout">
+                        <span className="dash-cv-thumb" aria-hidden>
+                          <span className="dash-cv-thumb-paper">
+                            {cvName ? <span className="dash-cv-thumb-name">{cvName}</span> : null}
+                            {cvRole ? <span className="dash-cv-thumb-role">{cvRole}</span> : null}
+                            {firstExperience?.company ? (
+                              <span className="dash-cv-thumb-line">{firstExperience.role || firstExperience.company}</span>
+                            ) : cvProfile?.summary ? (
+                              <span className="dash-cv-thumb-line">{cvProfile.summary.slice(0, 72)}</span>
+                            ) : null}
+                          </span>
+                        </span>
                         <span className="dash-cv-identity-text">
                           <strong>{cvName || tr("Curriculum", "Résumé")}</strong>
                           {(cvRole || (!cvProfile && latestCv)) && (
                             <span>{cvRole || latestCv?.originalFilename}</span>
                           )}
+                          {cvProfile ? (
+                            <span className="dash-cv-count">
+                              {[
+                                experienceCount > 0
+                                  ? `${experienceCount} ${experienceCount === 1 ? tr("esperienza", "role") : tr("esperienze", "roles")}`
+                                  : null,
+                                skillCount > 0
+                                  ? `${skillCount} ${skillCount === 1 ? tr("competenza", "skill") : tr("competenze", "skills")}`
+                                  : null,
+                              ].filter(Boolean).join(" · ") || tr("Profilo CV", "CV profile")}
+                            </span>
+                          ) : null}
                         </span>
                       </span>
-                      {cvProfile && cvProfile.experiences.length > 0 && (
-                        <span className="dash-cv-count">{cvProfile.experiences.length} {cvProfile.experiences.length === 1
-                          ? tr("esperienza", "role")
-                          : tr("esperienze", "roles")}</span>
-                      )}
                   </>}>
                     {cvProfile ? <DashboardCvPaper profile={cvProfile} name={cvName} lang={lang} />
                       : <div className="dash-cv-paper dash-cv-extracted"><p>{cvText}</p></div>}
