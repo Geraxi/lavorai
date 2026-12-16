@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Activity, ArrowRight, Briefcase, ChevronRight, Inbox as InboxIcon, Layers, ListChecks, Route, Send, Sparkles } from "lucide-react";
+import { Activity, ArrowRight, Briefcase, ChevronRight, Inbox as InboxIcon, ListChecks, Send, Sparkles } from "lucide-react";
 import { getCurrentUser } from "@/lib/session";
 import { prisma } from "@/lib/db";
 import { rowToProfile } from "@/lib/cv-profile-types";
@@ -8,7 +8,6 @@ import { quickMatchScore } from "@/lib/match-score";
 import { getAnalyticsCohort, getRecruiterReplies } from "@/lib/dashboard-metrics-shared";
 import { AppTopbar } from "@/components/design/topbar";
 import { Card, CardHead } from "@/components/ui-premium/card";
-import { StatusBar } from "@/components/ui-premium/status-bar";
 import { PeakKpiCard } from "@/components/ui-premium/peak-kpi";
 import { TrendChart, TrendLegend, type TrendBucket, type TrendSeries } from "@/components/ui-premium/trend-chart";
 import { EmptyState } from "@/components/ui-premium/empty-state";
@@ -58,6 +57,16 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
   ];
   const outside = data.providerAccepted + data.pending + data.legacyUnverified + data.deliveryProblems;
   const recorded = data.sent + outside;
+  const outcomes = [
+    { label: "Accettate dall’ATS", count: data.portalConfirmed },
+    { label: "Email consegnate", count: data.emailDelivered },
+    { label: "Accettate dal provider", count: data.providerAccepted },
+    { label: "Inviate, nessun rimbalzo", count: data.sentNoBounce },
+    { label: "Esito sconosciuto", count: data.outcomeUnknown },
+    { label: "Invii registrati, senza conferma", count: data.legacyUnverified },
+    { label: "Esito da verificare", count: data.pending },
+    { label: "Problemi di consegna", count: data.deliveryProblems },
+  ].filter(outcome => outcome.count > 0);
 
   const needsFocus = data.match !== null && data.match < 60;
   const hasUnverified = !data.sent && outside > 0;
@@ -77,10 +86,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
     <>
       <AppTopbar title="Analisi" breadcrumb="Lavoro" />
       <div className="pm-page analytics">
-        <header className="pm-page-head">
+        <header className="pm-page-head an-header">
           <div>
             <h1>Analisi</h1>
-            <p className="pm-muted">Cosa succede agli invii confermati negli {periodLabel}: risposte, colloqui e qualità della ricerca.</p>
           </div>
           <nav className="pm-page-actions" aria-label="Periodo di analisi">
             <div className="pm-seg">
@@ -88,12 +96,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
                 <Link key={d} href={`/analytics?days=${d}`} aria-current={d === data.days ? "page" : undefined}>{d} giorni</Link>
               ))}
             </div>
+            <Link className="pm-link" href="/applications">Vedi candidature <ArrowRight size={13} aria-hidden /></Link>
+            <Link className="pm-btn-primary" href="/inbox">Apri Inbox <ArrowRight size={13} aria-hidden /></Link>
           </nav>
         </header>
 
-        {/* Funnel of the period cohort */}
-        <Card className="an-funnel" labelledBy="an-funnel-title">
-          <CardHead id="an-funnel-title" icon={Route} title={`Dall’invio al colloquio · ${periodLabel}`} />
+        <section className="an-overview" aria-label={`Dall’invio al colloquio · ${periodLabel}`}>
           <ol className="an-steps">
             <li>
               <PeakKpiCard id="analytics-sent" metricId="cohort-sent" label="Invii confermati" value={number(data.sent)}
@@ -112,60 +120,51 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
             <li>
               <PeakKpiCard id="analytics-interviews" metricId="cohort-interviews" label="Colloqui" value={number(data.interviews)}
                 hint={data.sent ? `${percent(data.interviews / data.sent * 100)} degli invii confermati` : "nessun invio confermato"}
-                icon={<ListChecks size={15} strokeWidth={1.6} aria-hidden />} accent="cyan" badge={`${data.days} giorni`} />
+                icon={<ListChecks size={15} strokeWidth={1.6} aria-hidden />} accent="violet" badge={`${data.days} giorni`} />
             </li>
           </ol>
-          <p className="pm-foot">
-            Coorte: candidature con prova di consegna nel periodo; risposte umane classificate da LavorAI ricevute dopo l’invio, una per candidatura.
-            Nello storico completo le candidature con risposta sono <b data-metric="alltime-replies">{allTimeReplies}</b>, come in Dashboard.
+          <p className="pm-foot an-cohort">
+            Solo candidature con prova di consegna nel periodo; una risposta umana dopo l’invio per candidatura.
+            Nello storico completo: <b data-metric="alltime-replies">{allTimeReplies}</b> candidature con risposta.
           </p>
-        </Card>
+        </section>
 
+        <div className="an-grid">
         <Card className="an-trend" labelledBy="an-trend-title">
-          <CardHead id="an-trend-title" icon={Activity} title="Invii e prime risposte" actions={data.sent > 0 ? <TrendLegend series={series} /> : undefined} />
+          <CardHead id="an-trend-title" icon={Activity} title={size === 1 ? "Attività giornaliera" : "Attività settimanale"} actions={data.sent > 0 ? <TrendLegend series={series} /> : undefined} />
           <div className="pm-pad">
             {data.sent === 0 ? (
               <EmptyState icon={Send} title="Nessun invio confermato nel periodo" text="Il grafico mostra solo invii con prova di consegna. Prova un periodo più lungo." />
             ) : (
-              <TrendChart buckets={windows.map((w) => w.bucket)} series={series} locale="it" ariaLabel={`Invii confermati e prime risposte, ${periodLabel}`} />
+              <TrendChart buckets={windows.map((w) => w.bucket)} series={series} locale="it" variant="bars" ariaLabel={`Invii confermati e prime risposte, ${periodLabel}`} />
             )}
           </div>
-          <p className="pm-foot">{size === 1 ? "Un punto per giorno" : "Un punto per settimana (finestre di 7 giorni fino a oggi)"}, ora di Roma. Le risposte sono contate nel giorno in cui arrivano.</p>
+          <div className="an-outcomes">
+            <h3>Esito degli invii registrati <span className="pm-count">{recorded}</span></h3>
+            {recorded === 0 && outcomes.length === 0 ? (
+              <p className="pm-foot">Nessun invio registrato nel periodo.</p>
+            ) : (
+              <ul aria-label="Esiti distinti">{outcomes.map(outcome => (
+                <li key={outcome.label}><b>{number(outcome.count)}</b> {outcome.label}</li>
+              ))}</ul>
+            )}
+            <p className="pm-foot">Conta solo la consegna confermata. Una conferma HTTP generica non basta; la consegna email non prova lettura.</p>
+            <p className="pm-foot">{size === 1 ? "Un punto per giorno" : "Finestre di 7 giorni fino a oggi"}, ora di Roma. Le risposte sono contate quando arrivano.</p>
+          </div>
         </Card>
-
-        <div className="an-grid">
-          <Card labelledBy="an-outcome-title">
-            <CardHead id="an-outcome-title" icon={Layers} title="Esito degli invii registrati" actions={<span className="pm-count">{recorded}</span>} />
-            <div className="pm-pad">
-              {recorded === 0 ? (
-                <p className="pm-muted an-small">Nessun invio registrato nel periodo.</p>
-              ) : (
-                <StatusBar showShare={false} segments={[
-                  { key: "sent", label: "Accettate dall'ATS", count: data.sent, tone: "green" },
-                  { key: "accepted", label: "Accettate dal provider", count: data.providerAccepted, tone: "neutral" },
-                  { key: "email_delivered", label: "Email consegnate", count: data.emailDelivered, tone: "neutral" },
-                  { key: "sent_no_bounce", label: "Inviate, nessun rimbalzo", count: data.sentNoBounce, tone: "amber" },
-                  { key: "outcome_unknown", label: "Esito sconosciuto", count: data.outcomeUnknown, tone: "amber" },
-                  { key: "sent_unverified", label: "Invii registrati, senza conferma", count: data.legacyUnverified, tone: "amber" },
-                  { key: "unverified", label: "Esito da verificare", count: data.pending, tone: "amber" },
-                  { key: "problem", label: "Problemi di consegna", count: data.deliveryProblems, tone: "red" },
-                ]} />
-              )}
-            </div>
-            <p className="pm-foot">Solo la consegna confermata entra nei conteggi dell’analisi. Una conferma HTTP generica non basta; la consegna email non prova lettura.</p>
-          </Card>
 
           <Card labelledBy="an-quality-title">
             <CardHead id="an-quality-title" icon={Sparkles} title="Qualità della ricerca" />
             <ul className="an-meters">
-              <Meter label="Match medio stimato" value={data.match} tone={needsFocus ? "amber" : "green"} hint="sul CV attuale, non una previsione" />
+              <Meter label="Match medio stimato" value={data.match} tone={needsFocus ? "amber" : "green"} hint="sul CV attuale" />
               <Meter label="CV personalizzati" value={data.tailored} hint="invii con un CV generato" />
               <Meter label="Profilo completo" value={complete} hint="10 sezioni del profilo" />
             </ul>
+            <p className="pm-foot an-quality-note">Il match non indica la probabilità di assunzione.</p>
           </Card>
         </div>
 
-        <Card labelledBy="an-roles-title">
+        <Card className="an-role-card" labelledBy="an-roles-title">
           <CardHead id="an-roles-title" icon={Briefcase} title="Risultati per ruolo" actions={<span className="pm-count">{data.roles.length}</span>} />
           {data.roles.length === 0 ? (
             <div className="pm-pad"><p className="pm-muted an-small">Nessun invio confermato in questo periodo.</p></div>
@@ -204,14 +203,14 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
           {data.roles.length > 0 && <>
           <div className="an-tiles" aria-label="Risposte per livello di match">
             {data.segments.map((s, i) => (
-              <div key={i} className="an-tile">
-                <span className="an-tile-label">{i === 0 ? "Match ≥ 70%" : "Match < 70%"}</span>
-                <strong className="an-tile-value">{s.count ? percent(s.rate) : "—"}</strong>
-                <span className="an-tile-hint">{s.count ? `${s.responses} risposte su ${s.count} invii` : "nessun invio"}</span>
+              <div className="an-compare" key={i}>
+                <strong>{i === 0 ? "Match ≥ 70%" : "Match < 70%"}</strong>
+                <span>{s.count ? `${s.responses} risposte su ${s.count} invii` : "Nessun invio"}</span>
+                {s.count > 0 && <b>{percent(s.rate)}</b>}
               </div>
             ))}
+            <p className="pm-foot an-caveat">Con meno di 10 invii per gruppo il confronto non è affidabile. Non dimostra causalità.</p>
           </div>
-          <p className="pm-foot an-caveat">Con meno di 10 invii per gruppo il confronto non è affidabile. Non dimostra un rapporto di causa ed effetto.</p>
           </>}
         </Card>
 
@@ -223,7 +222,6 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
           </div>
           <div className="an-next-actions">
             <Link className="pm-btn-primary" href={next.href}>{next.label}<ArrowRight size={14} aria-hidden /></Link>
-            <Link className="pm-btn-ghost" href="/applications">Vedi le candidature</Link>
           </div>
         </section>
       </div>

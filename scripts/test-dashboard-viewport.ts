@@ -73,7 +73,7 @@ const fixtures=new Map<string,unknown>([
       days:30,sent:42,replied:8,interviews:3,portalConfirmed:34,emailDelivered:8,responseRate:19,match:72,tailored:64,
       providerAccepted:5,pending:1,legacyUnverified:13,deliveryProblems:0,sentNoBounce:2,outcomeUnknown:3,
       buckets:Array.from({length:30},(_,i)=>({date:new Date(iso(i-29)),sent:i%5===0?4:i%3===0?2:0,replies:i%4===0?1:0})),
-      roles:[],segments:[],
+      roles:[{role:"Product Designer",sent:42,match:72,replies:8}],segments:[{count:24,responses:6,rate:25},{count:18,responses:2,rate:11.1}],
     }),
     getRecruiterReplies:async()=>9,getInterviewInvites:async()=>3,getOffers:async()=>1,getMatchingOpportunityCount:async()=>24,
     getDashboardTimeSeries:async()=>({
@@ -426,12 +426,12 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
       fixturePath = name === "admin" ? "/admin" : `/${name}`;
       const routeMarkup=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},view));
       if(name==="analytics" || name==="applications") {
-        const heading=routeMarkup.match(/<header class="pm-page-head">[\s\S]*?<\/header>/)?.[0];
+        const heading=routeMarkup.match(/<header class="pm-page-head(?: [^"]*)?">[\s\S]*?<\/header>/)?.[0];
         assert.ok(heading?.includes("<h1"));
         assert.doesNotMatch(heading!,/<p(?:>| )/);
       }
       await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}</style><body>${routeMarkup}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
-      for (const [width,height] of [[1440,900],[1280,800],[390,844],[320,720]]) {
+      for (const [width,height] of [[1440,900],[1366,768],[1280,800],[390,844],[320,720]]) {
         await page.setViewportSize({width,height});
         for (const theme of ["dark","light"]) {
           await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
@@ -448,6 +448,23 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
           }));
           assert.ok(cardsFit,`${name} ${theme} ${width}: card text fits`);
           if (width>=1280) assert.ok(await page.locator(first).evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),`${name}: KPI row and primary controls fit the first view`);
+          if(name==="analytics") {
+            assert.ok(await page.getByText("34 Accettate dall’ATS", {exact:true}).isVisible(),"ATS receipts must not include email deliveries");
+            assert.ok(await page.getByText("8 Email consegnate", {exact:true}).isVisible());
+            assert.equal(await page.getByRole("link",{name:"Vedi candidature"}).getAttribute("href"),"/applications");
+            if(width>=1280) {
+              const structure=await page.locator(".analytics").evaluate(root=>{
+                const [kpis,trend,quality,roles]=[".an-steps",".an-trend","#an-quality-title",".an-role-card"].map(selector=>root.querySelector(selector)!.getBoundingClientRect());
+                return {kpis:kpis.bottom,trend:trend.top,quality:quality.top,roles:roles.bottom};
+              });
+              assert.ok(structure.kpis<=structure.trend && Math.abs(structure.quality-structure.trend)<35,
+                "KPI row above the trend and adjacent quality panel");
+              assert.ok(structure.roles<=height,JSON.stringify({width,height,theme,structure}));
+            }
+            if(width===1366 && theme==="dark" && process.env.ANALYTICS_REFERENCE_SCREENSHOT)
+              await page.screenshot({path:process.env.ANALYTICS_REFERENCE_SCREENSHOT});
+          }
+
         }
         await page.evaluate(()=>delete document.documentElement.dataset.theme);
         if(width===1440 && process.env.DASHBOARD_FIXTURE_OTHER_SCREENSHOTS) await page.screenshot({path:join(process.env.DASHBOARD_FIXTURE_OTHER_SCREENSHOTS,`LavorAI-${name}.png`)});
