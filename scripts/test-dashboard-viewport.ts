@@ -110,7 +110,8 @@ const fixtureCss=`
 [data-fixture-label] { position: fixed; inset: auto auto 6px 12px; z-index: 90; padding: 2px 6px; border-radius: 4px; background: var(--bg); color: var(--fg-muted); font: 9px system-ui; pointer-events: none; }
 `;
 async function main(){
-  fixtures.set("@/components/dashboard-cv-preview",{DashboardCvPreview:()=>h("div",{id:"cv-preview-root"})});
+  let cvSummaryMarkup = "";
+  fixtures.set("@/components/dashboard-cv-preview",{DashboardCvPreview:({summary}:{summary:React.ReactNode})=>{cvSummaryMarkup=renderToStaticMarkup(summary);return h("div",{id:"cv-preview-root"});}});
   const activityPath = "@/components/ui-premium/activity-panel";
   const { ActivityPanel } = moduleAt(resolve("src/components/ui-premium/activity-panel"));
   let checkedActivityProps = false;
@@ -143,7 +144,7 @@ hydrateRoot(document.getElementById("activity-root"), <ActivityPanel {...${JSON.
 hydrateRoot(document.querySelector(".dash-trend .pm-pad"),<DashboardActivityChart weeks={${JSON.stringify(weeks)}} locale="it" />);
 import {DashboardCvPreview} from "./src/components/dashboard-cv-preview";
 import {DashboardCvPaper} from "./src/components/dashboard-cv-paper";
-createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPreview lang="it" summary={<span className="dash-cv-identity"><strong>Sofia Marini</strong></span>}><DashboardCvPaper profile={${JSON.stringify(profile)}} name="Sofia Marini" lang="it" /></DashboardCvPreview>);`,
+createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPreview lang="it" summary={<span style={{display:"contents"}} dangerouslySetInnerHTML={{__html:${JSON.stringify(cvSummaryMarkup)}}} />}><DashboardCvPaper profile={${JSON.stringify(profile)}} name="Sofia Marini" lang="it" /></DashboardCvPreview>);`,
     resolveDir:process.cwd(),loader:"tsx"},bundle:true,jsx:"automatic",write:false,define:{"process.env.NODE_ENV":'"production"'},
     plugins:[{name:"fixture-next-link",setup(build){
       build.onResolve({filter:/^next\/link$/},()=>({path:"next-link",namespace:"fixture"}));
@@ -252,6 +253,17 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
       window.scrollTo(0, 0);
     });
     await resetDashboardScroll();
+    const assertFullOverview = async () => {
+      const bounds = await page.locator(".dash-trend, .dash-feed, .dash-activity, .dash-cv-panel").evaluateAll(cards => cards.map(card => ({
+        name: card.getAttribute("aria-labelledby"),
+        bottom: Math.ceil(card.getBoundingClientRect().bottom),
+        viewport: innerHeight,
+      })));
+      assert.equal(bounds.length, 4, "All four panels remain in the document");
+      for (const {name,bottom,viewport} of bounds) assert.ok(bottom<=viewport,`${name} ends at ${bottom}px in a ${viewport}px viewport`);
+      assert.ok(await page.locator(".dash .pm-activity-row, .dash .dash-app-row, .dash .dash-cv-trigger").count() >= 8,"All current rows and the CV button remain on the overview");
+    };
+    await assertFullOverview();
     const [barBottom,greetingTop] = await page.locator(".workspace-topbar, .dash-greeting").evaluateAll(nodes=>[nodes[0].getBoundingClientRect().bottom,nodes[1].getBoundingClientRect().top]);
     assert.ok(greetingTop >= barBottom - 1,"The dashboard greeting clears the desktop top bar");
     if(process.env.DASHBOARD_FIXTURE_SCREENSHOT){await preview.blur();await page.screenshot({path:process.env.DASHBOARD_FIXTURE_SCREENSHOT,fullPage:true});}
@@ -259,6 +271,8 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     await page.setViewportSize({width:1280,height:800});
     await painted();
     assert.equal(await desktopRows(),1,"Laptop KPIs share one row");
+    await resetDashboardScroll();
+    await assertFullOverview();
     await noPanelOverlap();
     assert.ok(await page.locator(".dash-command").evaluate(el=>el.getBoundingClientRect().bottom<=480),"Laptop KPIs + command stay high");
     await page.locator(".workspace-topbar").hover();
@@ -267,7 +281,13 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await desktopRows(),1);
     assert.equal(await radii(),1,"Primary cards share one radius in light mode");
     assert.ok(await page.locator(".dash-command").evaluate(el=>el.getBoundingClientRect().bottom<=480),"Laptop KPIs + command stay high in light mode");
+    await assertFullOverview();
     await page.evaluate(()=>delete document.documentElement.dataset.theme);
+    await page.setViewportSize({width:1366,height:768});
+    await painted();
+    await resetDashboardScroll();
+    await assertFullOverview();
+    if(process.env.DASHBOARD_LAPTOP_SCREENSHOT)await page.screenshot({path:process.env.DASHBOARD_LAPTOP_SCREENSHOT});
     await page.setViewportSize({width:390,height:844});
     await painted();
     await noPanelOverlap();
@@ -311,7 +331,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(activityClip.length,0,`Activity list must not clip mid-row: ${activityClip}`);
     await weekly.tap();
     assert.equal(await weekly.getAttribute("aria-pressed"),"true");
-    await preview.getByText("Sofia Marini",{exact:true}).tap();
+    await preview.locator(".dash-cv-identity-text strong").tap();
     await modal.waitFor();
     assert.ok(await modal.evaluate(el=>{
       const b=el.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight;
