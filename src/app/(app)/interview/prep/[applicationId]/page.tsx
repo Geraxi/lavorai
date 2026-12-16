@@ -1,5 +1,6 @@
 "use client";
 
+import { workspaceMockHref } from "@/lib/interview-mock-context";
 import { useState, useEffect, type FormEvent } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { toast } from "sonner";
@@ -82,7 +83,7 @@ export default function InterviewPrepPage() {
         return;
       }
       toast.success("Brief salvato. Allenati con il Mock Interview.");
-      router.push("/interview-buddy");
+      router.push(workspaceMockHref(applicationId));
     } catch {
       toast.error("Errore di rete");
       setLoading(false);

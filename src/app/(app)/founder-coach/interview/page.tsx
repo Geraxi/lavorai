@@ -49,10 +49,6 @@ export default function InterviewDominationPage() {
       <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.022em", margin: 0 }}>
         D · Interview Domination
       </h1>
-      <p style={{ fontSize: 14.5, color: "var(--fg-muted)", marginTop: 8, lineHeight: 1.55, maxWidth: 720 }}>
-        12 domande critiche founder-level con: cosa l&apos;intervistatore valuta
-        davvero, framework, risposta modello, anti-pattern da evitare.
-      </p>
 
       <div
         style={{

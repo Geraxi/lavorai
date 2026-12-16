@@ -8,21 +8,18 @@ on:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: ci_user
-          POSTGRES_PASSWORD: ci_password
-          POSTGRES_DB: ci_db
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
     steps:
+      # Ubuntu 24.04 includes PostgreSQL 16. Use the runner-local service so
+      # integration tests do not depend on Docker Hub pulls.
+      - name: Start isolated PostgreSQL 16 for CI
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE ci_user LOGIN SUPERUSER PASSWORD 'ci_password';
+          CREATE DATABASE ci_db OWNER ci_user;
+          SQL
+          version=$(PGPASSWORD=ci_password psql -h 127.0.0.1 -U ci_user -d ci_db -XAt -v ON_ERROR_STOP=1 -c 'SHOW server_version_num')
+          test "$((version / 10000))" -eq 16
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}

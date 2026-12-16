@@ -15,11 +15,7 @@ export const dynamic = "force-dynamic";
 const H = 3600_000;
 const DAYS = 14;
 
-/**
- * /admin/automation — hub: header · 4 KPI fissi · 4 sezioni numerate che
- * scorrono DENTRO l'area (non la pagina). Ogni sezione: strumento a sx,
- * stato/statistiche reali a dx, come nel mockup.
- */
+/** Hub for admin actions, followed by their diagnostics and history. */
 export default async function AdminAutomationPage() {
   const now = Date.now();
   const since = (h: number) => new Date(now - h * H);
@@ -92,8 +88,6 @@ export default async function AdminAutomationPage() {
     <div className="adm-page adm-automation-page">
       <PageTitle
         title="Automazione & Utenti"
-        sub="Gestisci test, nudges, popup e l'assistente AI. Tutto in un'unica schermata."
-        actions={<span className="adm-quote">"Più applicazioni, più opportunità."</span>}
       />
 
       <div className="adm-automation-kpis">
@@ -104,14 +98,9 @@ export default async function AdminAutomationPage() {
       </div>
 
       <section className="adm-automation-workspace" aria-label="Azioni operative">
-        <div className="adm-automation-action-stack">
-          <Section icon={<FlaskConical size={16} />} title="Test candidatura" sub="Verifica il flusso completo prima di attivare un invio reale." cols="1fr">
-            <AdminTestApply embedded />
-          </Section>
-          <Section icon={<MessageSquare size={16} />} title="Checkout abbandonati" sub="Chiedi il motivo dell'abbandono e raccogli feedback sul prodotto." cols="1fr">
-            <AdminCheckoutFeedback />
-          </Section>
-        </div>
+        <Section icon={<FlaskConical size={16} />} title="Test candidatura" sub="Verifica il flusso completo prima di attivare un invio reale." cols="1fr">
+          <AdminTestApply embedded />
+        </Section>
         <Section icon={<BellRing size={16} />} title="Nudge onboarding" sub="Sblocca gli utenti che devono ancora completare uno step." cols="1fr">
           <AdminNudges embedded />
         </Section>
@@ -151,9 +140,15 @@ export default async function AdminAutomationPage() {
         </Section>
       </section>
 
+      <div className="adm-automation-workspace">
+        <Section icon={<MessageSquare size={16} />} title="Checkout abbandonati" sub="Chiedi il motivo dell’abbandono e raccogli feedback sul prodotto." cols="1fr">
+          <AdminCheckoutFeedback />
+        </Section>
       <Section icon={<MessageSquare size={16} />} title="Popup & sondaggi utenti" sub="Crea popup in-app per raccogliere feedback, gradimento e proposte di miglioramento." cols="1fr" right={<span className="adm-section-period">in-app</span>}>
         <div className="adm-card-body scroll"><AdminPopups embedded /></div>
       </Section>
+
+      </div>
 
       <div className="adm-automation-secondary">
         <Section icon={<Sparkles size={16} />} title="Assistente AI" sub="Analisi, azioni admin e troubleshooting in linguaggio naturale." cols="1fr">
@@ -166,7 +161,7 @@ export default async function AdminAutomationPage() {
           <div className="adm-card-body scroll">
             {PROMPTS.map((p) => (
               <div key={p} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: "1px solid var(--border-ds)", fontSize: 12.5, color: "var(--fg)" }}>
-                <span className="adm-ellipsis">{p}</span>
+                <span className="adm-automation-prompt">{p}</span>
                 <ArrowRight size={13} style={{ color: "var(--fg-subtle)", flexShrink: 0 }} />
               </div>
             ))}
@@ -180,7 +175,7 @@ export default async function AdminAutomationPage() {
 function Section({ icon, title, sub, cols, children, right }: { icon: React.ReactNode; title: string; sub: string; cols: string; children: React.ReactNode; right?: React.ReactNode }) {
   return (
     <section className="adm-automation-card" style={{ overflow: "visible", flexShrink: 0 }}>
-      <div className="adm-card-head" style={{ marginBottom: 12 }}>
+      <div className="adm-card-head adm-automation-section-head">
         <div style={{ display: "flex", gap: 12, alignItems: "flex-start", minWidth: 0, flex: 1 }}>
           <div style={{ width: 36, height: 36, borderRadius: 10, background: "hsl(var(--primary)/0.14)", color: "hsl(var(--primary))", display: "grid", placeItems: "center", flexShrink: 0 }}>{icon}</div>
           <div style={{ minWidth: 0 }}>
@@ -197,9 +192,9 @@ function Section({ icon, title, sub, cols, children, right }: { icon: React.Reac
 
 function KV({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "130px 1fr", gap: 8, fontSize: 12.5, alignItems: "center" }}>
+    <div className="adm-automation-kv">
       <span style={{ color: "var(--fg-subtle)" }}>{k}</span>
-      <span className="adm-ellipsis" style={{ color: "var(--fg)" }}>{v}</span>
+      <span style={{ color: "var(--fg)" }}>{v}</span>
     </div>
   );
 }

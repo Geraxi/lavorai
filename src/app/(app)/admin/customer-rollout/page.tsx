@@ -1,5 +1,6 @@
 'use client';
 import {useState} from 'react';
+import { PageTitle } from "../_ui";
 export default function CustomerRolloutPage(){
  const [result,setResult]=useState<Record<string,unknown>|null>(null);
  const [busy,setBusy]=useState(false);
@@ -15,5 +16,18 @@ export default function CustomerRolloutPage(){
    if(stop){const status=await fetch('/api/admin/customer-rollout',{cache:'no-store'});if(!status.ok)throw Error('Stopped; refresh status to verify');setResult(await status.json());}else setResult(body);
   }catch(e){setError(e instanceof Error?e.message:'Request failed');}finally{setBusy(false);}
  }
- return <main className="mx-auto max-w-3xl space-y-4 p-6"><h1 className="text-xl font-semibold">Customer rollout status</h1><p>This page cannot activate sending. Stop prevents further submissions at their next safety check; an already accepted application cannot be recalled.</p><button disabled={busy} onClick={()=>request()} className="rounded border px-4 py-2">Read current status</button>{' '}<button disabled={busy||!result?.batchId||result?.stopped===true} onClick={()=>request(true)} className="rounded border px-4 py-2">Stop this batch</button>{error&&<p role="alert">{error}</p>}{result&&<pre className="overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify(result,null,2)}</pre>}</main>;
+ return (
+  <div className="adm-page adm-diagnostic-page">
+    <PageTitle title="Customer rollout status" />
+    <section className="adm-card" aria-label="Rollout controls">
+      <p className="adm-card-sub">This page cannot activate sending. Stop prevents further submissions at their next safety check; an already accepted application cannot be recalled.</p>
+      <div className="adm-diagnostic-actions">
+        <button type="button" disabled={busy} onClick={()=>request()} className="adm-btn primary">Read current status</button>
+        <button type="button" disabled={busy||!result?.batchId||result?.stopped===true} onClick={()=>request(true)} className="adm-btn adm-diagnostic-write">Stop this batch</button>
+      </div>
+      {error&&<p role="alert">{error}</p>}
+      {result&&<pre className="adm-db-json">{JSON.stringify(result,null,2)}</pre>}
+    </section>
+  </div>
+ );
 }

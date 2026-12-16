@@ -1,76 +1,23 @@
 /*
- * Dashboard visual layer (Agentix-inspired, adapted to LavorAI tokens):
- * textured graphite cards, soft page radials, mint focal command, fine top-edge
- * highlights. Layout stays compact: greeting → KPIs → command rows → panels.
+ * LavorAI workspace: the public site's deep navy, mint and editorial
+ * Instrument Serif, pared back for a daily dashboard. Existing controls
+ * and data keep their behavior; the surface and hierarchy change.
  */
-:root:not([data-theme="light"]) .lavorai-app-shell:has(.dash) {
-  --dash-ink: #010510;
-  --dash-surface: linear-gradient(145deg, rgba(28, 36, 34, 0.92), rgba(14, 18, 20, 0.96) 55%, rgba(12, 16, 18, 0.98));
-  --pm-sidebar: linear-gradient(165deg, #12261f 0%, #0a1612 55%, #07110e 100%);
-  --pm-sidebar-active-bg: rgba(0, 239, 160, 0.12);
-  --pm-sidebar-active-border: rgba(0, 239, 160, 0.28);
-  --pm-sidebar-active-indicator: #00efa0;
+@font-face {
+  font-family: "LavorAI Display";
+  src: url("../../../components/landing/fonts/InstrumentSerif-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
 }
-:root:not([data-theme="light"]) .lavorai-app-shell .lavorai-main:has(> .dash) {
-  background:
-    radial-gradient(70% 55% at 100% -5%, rgba(0, 239, 160, 0.14), transparent 70%),
-    radial-gradient(80% 60% at 0% 10%, rgba(40, 60, 70, 0.28), transparent 72%),
-    radial-gradient(50% 40% at 50% 100%, rgba(0, 40, 30, 0.18), transparent 65%),
-    var(--dash-ink) !important;
-}
-:root:not([data-theme="light"]) .lavorai-main:has(.dash) .workspace-topbar,
-:root:not([data-theme="light"]) .lavorai-main:has(.dash) .pm-topbar {
-  background: color-mix(in srgb, #0c1412 82%, transparent) !important;
-  border-bottom-color: rgba(0, 239, 160, 0.1) !important;
-  backdrop-filter: blur(10px);
-}
-:root:not([data-theme="light"]) .dash {
-  --pm-fg: #f2f7f4;
-  --pm-fg-2: #c5d0cc;
-  --pm-muted: #95a39e;
-  --pm-card: #12181a;
-  --pm-inset: #0b1012;
-  --pm-green: #00efa0;
-  --pm-line: rgba(200, 245, 225, 0.1);
-  --pm-line-strong: rgba(200, 245, 225, 0.18);
-  --pm-highlight: inset 0 1px 0 rgba(240, 255, 244, 0.08), 0 12px 28px rgba(0, 0, 0, 0.28);
-  --dash-border: rgba(200, 245, 225, 0.16);
-  --dash-surface: linear-gradient(145deg, rgba(28, 36, 34, 0.92), rgba(14, 18, 20, 0.96) 55%, rgba(12, 16, 18, 0.98));
-  --dash-radius: 14px;
-}
-[data-theme="light"] .lavorai-app-shell .lavorai-main:has(> .dash) {
-  background:
-    radial-gradient(75% 55% at 100% -5%, rgba(15, 159, 99, 0.12), transparent 68%),
-    radial-gradient(70% 50% at 0% 15%, rgba(40, 80, 100, 0.07), transparent 70%),
-    radial-gradient(55% 40% at 50% 100%, rgba(15, 100, 70, 0.06), transparent 65%),
-    linear-gradient(180deg, #eef5f1 0%, #f4f7f5 40%, #e8f0eb 100%) !important;
-}
-[data-theme="light"] .lavorai-main:has(.dash) .workspace-topbar,
-[data-theme="light"] .lavorai-main:has(.dash) .pm-topbar {
-  background: color-mix(in srgb, #f4faf6 86%, transparent) !important;
-  border-bottom-color: rgba(15, 80, 50, 0.1) !important;
-  backdrop-filter: blur(10px);
-}
-[data-theme="light"] .dash {
-  --dash-surface: linear-gradient(155deg, #ffffff 0%, #f4faf6 48%, #e6f0ea 100%);
-  --pm-highlight:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    inset 0 -1px 0 rgba(15, 80, 50, 0.04),
-    0 1px 2px rgba(15, 50, 35, 0.04),
-    0 12px 28px rgba(15, 50, 35, 0.1);
-  --dash-border: rgba(15, 50, 35, 0.14);
-  --dash-radius: 14px;
-  --pm-green: #0f9f63;
-  --pm-card: #ffffff;
-  --pm-inset: #e8f0eb;
-}
+
 
 .dash {
   max-inline-size: 1430px;
   margin-inline: auto;
   padding: clamp(10px, 1.6vw, 18px) clamp(14px, 2.3vw, 34px) 20px;
   display: grid;
-  --dash-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  --dash-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   --dash-gap: 12px;
   --dash-radius: 14px;
   --dash-border: var(--pm-line-strong);
@@ -79,7 +26,7 @@
   color: var(--pm-fg);
 }
 
-/* Compact greeting — one short line, not a hero block */
+/* Brand-led greeting without a large hero taking over the workspace. */
 .dash-greeting {
   display: flex;
   align-items: baseline;
@@ -91,10 +38,11 @@
 .dash-greeting .pm-eyebrow { color: var(--pm-muted); font-size: 10px; line-height: 1.15; }
 .dash-greeting h1 {
   margin: 0;
-  font-size: clamp(16px, 1.6vw, 20px);
-  font-weight: 650;
+  font-family: "LavorAI Display", "Georgia", serif;
+  font-size: clamp(32px, 3.4vw, 52px);
+  font-weight: 400;
   letter-spacing: -.025em;
-  line-height: 1.2;
+  line-height: .96;
 }
 
 .dash-kpis {
@@ -102,117 +50,18 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
 }
-/* Textured surfaces — not flat outlined boxes */
-.dash :is(.dash-stat, .dash-panel, .dash-command-next) {
+/* Consistent surfaces: one border, one radius, quiet elevation. */
+.dash :is(.dash-panel, .dash-command-next) {
   border: 1px solid var(--dash-border);
   border-radius: var(--dash-radius);
   background: var(--dash-surface);
   box-shadow: var(--pm-highlight);
 }
-.dash-stat {
-  --tile-accent: var(--pm-green);
-  position: relative;
-  min-block-size: 112px;
-  min-inline-size: 0;
-  display: grid;
-  /* icon → label (2-line slot) → value → hint → history: keeps paired KPI numbers aligned */
-  grid-template-rows: auto minmax(2.5em, auto) auto auto 1fr;
-  align-content: start;
-  justify-items: start;
-  gap: 3px;
-  padding: 11px 13px 10px;
-  color: var(--pm-fg);
-  text-decoration: none;
-  overflow: hidden;
-  transition: border-color 140ms ease, transform 140ms ease;
-}
-.dash-stat::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  block-size: 40%;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--tile-accent) 8%, transparent), transparent);
-  pointer-events: none;
-}
-.dash-stat.accent-amber { --tile-accent: var(--pm-amber); }
-.dash-stat.accent-mint,
-.dash-stat.accent-blue,
-.dash-stat.accent-cyan,
-.dash-stat.accent-violet { --tile-accent: var(--pm-green); }
-.dash-stat:hover {
-  border-color: color-mix(in srgb, var(--tile-accent) 48%, var(--dash-border));
-  background:
-    linear-gradient(160deg, color-mix(in srgb, var(--tile-accent) 6%, transparent), transparent 55%),
-    var(--dash-surface);
-}
-.dash-stat-icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  inline-size: 25px;
-  block-size: 25px;
-  border-radius: 7px;
-  margin-block-end: 1px;
-  color: color-mix(in srgb, var(--tile-accent) 72%, var(--pm-fg));
-  background: color-mix(in srgb, var(--tile-accent) 14%, var(--dash-surface));
-}
-.dash-stat-dot {
-  position: absolute;
-  inset-block-start: -2px;
-  inset-inline-start: -2px;
-  inline-size: 6px;
-  block-size: 6px;
-  border-radius: 999px;
-  background: var(--tile-accent);
-  box-shadow: 0 0 0 2px var(--dash-surface);
-}
-.dash-stat-total {
-  position: absolute;
-  inset-block-start: 12px;
-  inset-inline-end: 30px;
-  color: var(--pm-muted);
-  font-size: 10px;
-  line-height: 13px;
-}
-.dash-stat-arrow {
-  position: absolute;
-  inset-block-start: 12px;
-  inset-inline-end: 11px;
-  color: var(--pm-muted);
-}
-.dash-stat-label {
-  color: var(--pm-fg-2);
-  font-size: 12px;
-  font-weight: 630;
-  line-height: 1.25;
-  min-block-size: 2.5em; /* reserve two lines so values share a baseline across a KPI pair */
-  padding-inline-end: 52px;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  text-wrap: pretty;
-}
-.dash-stat-value {
-  font-size: clamp(22px, 2.2vw, 30px);
-  letter-spacing: -.045em;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  align-self: start;
-}
-.dash-stat-hint { color: var(--pm-muted); font-size: 11px; line-height: 1.26; }
-.dash-stat-history {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  align-self: end;
-  gap: 6px;
-  inline-size: 100%;
-  min-block-size: 18px;
-  margin-block-start: 2px;
-}
-.dash-stat-period { color: var(--pm-fg-2); font-size: 10px; line-height: 1.25; font-variant-numeric: tabular-nums; }
-.dash-stat-spark { flex: 0 1 48px; min-inline-size: 28px; block-size: 18px; color: var(--tile-accent); }
+.dash .dash-stat { --peak-radius: var(--dash-radius); }
+.dash .dash-stat .peak-kpi-top { min-block-size: 30px; }
+.dash .dash-stat .peak-kpi-reading { min-block-size: 46px; }
+.dash .dash-stat .peak-kpi-label { max-inline-size: 20ch; }
+.dash-stat-period { white-space: normal; }
 
 /* Compact command rows — featured next-step + mint focal matching tile */
 .dash-command {
@@ -253,9 +102,9 @@
   padding: 9px 14px;
   border-radius: var(--dash-radius);
   border: 1px solid color-mix(in srgb, var(--pm-green) 55%, #0a3d2c);
-  background: linear-gradient(117deg, #7af0c0 0%, #3dd99a 48%, #18b87a 100%);
-  box-shadow: inset 0 1px 0 rgba(236, 255, 245, 0.45), 0 10px 28px rgba(0, 100, 70, 0.22);
-  color: #042016;
+  background: var(--dash-surface);
+  box-shadow: var(--pm-highlight);
+  color: var(--pm-fg);
   font-size: 13px;
   font-weight: 650;
   text-decoration: none;
@@ -268,9 +117,10 @@
   min-inline-size: 44px;
   min-block-size: 40px;
   padding-inline: 8px;
-  border: 1px solid rgba(4, 50, 35, 0.28);
+  border: 1px solid color-mix(in srgb, var(--pm-green) 24%, var(--dash-border));
   border-radius: 999px;
-  box-shadow: inset 0 0 0 3px rgba(209, 255, 235, 0.22);
+  background: color-mix(in srgb, var(--pm-green) 11%, transparent);
+  color: var(--pm-green);
   font-size: 18px;
   letter-spacing: -.045em;
   font-variant-numeric: tabular-nums;
@@ -278,8 +128,8 @@
 }
 .dash-command-jobs span { font-size: 13px; font-weight: 650; color: inherit; }
 .dash-command-jobs svg { margin-inline-start: auto; flex: none; color: inherit; opacity: 0.75; }
-.dash .dash-command-jobs:focus-visible { outline-color: #042016; outline-offset: -4px; }
-.dash-command-jobs:hover { filter: brightness(1.04); background: linear-gradient(117deg, #8ff5cb, #34d090); }
+.dash .dash-command-jobs:focus-visible { outline-color: var(--pm-green); outline-offset: -4px; }
+.dash-command-jobs:hover { border-color: var(--pm-green); }
 .dash-command .pm-btn-primary {
   min-height: 32px;
   padding: 6px 12px;
@@ -287,18 +137,12 @@
   white-space: nowrap;
   flex-shrink: 0;
   border: 0;
-  background: linear-gradient(180deg, #5ef0b8, #00c984);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px rgba(0, 180, 120, 0.25);
+  background: #00efa0;
+  box-shadow: none;
   color: #042016;
 }
 .dash-command .pm-btn-primary:hover { filter: brightness(1.05); }
 
-[data-theme="light"] .dash-command-jobs {
-  border-color: color-mix(in srgb, var(--pm-green) 40%, #0a3d2c);
-  background: linear-gradient(117deg, #6fe8b4 0%, #2fc987 50%, #14a86e 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 8px 20px rgba(15, 100, 70, 0.14);
-  color: #042016;
-}
 [data-theme="light"] .dash-command-next {
   background:
     linear-gradient(120deg, rgba(15, 159, 99, 0.08), transparent 58%),
@@ -322,7 +166,7 @@
 .dash-chart-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
 .dash-chart-ticks { display: flex; flex-direction: column; justify-content: space-between; padding-block-end: 19px; color: var(--pm-muted); font: 10px/1 system-ui; text-align: end; font-variant-numeric: tabular-nums; }
 .dash-chart-weeks, .dash-chart-dates { display: grid; }
-.dash-chart-weeks { block-size: clamp(72px, calc(100dvh - 760px), 120px); border-block: 1px solid var(--pm-line); background: linear-gradient(var(--pm-line), var(--pm-line)) center / 100% 1px no-repeat; }
+.dash-chart-weeks { block-size: clamp(114px, calc(26dvh - 44px), 194px); border-block: 1px solid var(--pm-line); background: linear-gradient(var(--pm-line), var(--pm-line)) center / 100% 1px no-repeat; }
 .dash-chart-week { display: flex; justify-content: center; align-items: end; gap: clamp(2px, .5vw, 6px); min-inline-size: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
 .dash-chart-week:focus-visible { outline: 2px solid var(--pm-green); outline-offset: -2px; }
 .dash-chart-week[data-active="true"] { background: var(--pm-inset); }
@@ -334,22 +178,15 @@
 
 .dash-grid { display: grid; grid-template-columns: var(--dash-columns); align-items: start; gap: var(--dash-gap); }
 .dash-column { display: grid; min-inline-size: 0; gap: var(--dash-gap); }
+@media (min-width: 1101px) {
+  .dash-grid > .dash-trend { display: flex; flex-direction: column; min-block-size: 280px; }
+  .dash-trend > .pm-pad, .dash-trend .dash-chart { display: flex; flex: 1; flex-direction: column; }
+  .dash-trend .dash-chart-body { flex: 1; }
+  .dash-trend .dash-chart-main { display: flex; flex-direction: column; }
+  .dash-trend .dash-chart-weeks { flex: 1; min-block-size: 120px; }
+}
 .dash-panel { min-inline-size: 0; overflow: hidden; }
-.dash-feed.dash-panel {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--pm-green) 5%, transparent), transparent 42%),
-    var(--dash-surface);
-  border-color: color-mix(in srgb, var(--pm-green) 16%, var(--dash-border));
-  padding-block-end: 2px; /* keep last activity row clear of rounded overflow clip */
-}
-.dash-trend.dash-panel {
-  background:
-    linear-gradient(200deg, color-mix(in srgb, var(--pm-fg) 3%, transparent), transparent 50%),
-    var(--dash-surface);
-}
-.dash-activity.dash-panel {
-  background: var(--dash-surface);
-}
+.dash-grid > :is(.dash-trend, .dash-feed) { align-self: stretch; }
 .dash-cv-panel.dash-panel {
   background:
     linear-gradient(165deg, color-mix(in srgb, var(--pm-green) 4%, transparent), transparent 45%),
@@ -370,7 +207,11 @@
   padding-block-end: 12px;
 }
 .dash-feed .pm-activity-tabs { padding-block-start: 6px; }
-.dash-feed .pm-activity-row { align-items: start; padding-block: 10px; }
+.dash-feed .pm-activity-row { align-items: start; padding-block: 8px; }
+@media (min-width: 1101px) {
+  .dash-feed .pm-activity-row { padding-block: 7px; }
+  .dash-feed .pm-activity-pagination { padding-block: 6px; }
+}
 .dash-trend .pm-pad { padding-block: 10px; }
 .dash-grid .pm-card-head h2 { font-size: 15px; font-weight: 620; line-height: 1.25; white-space: normal; }
 .dash-grid .pm-card-head h2 svg { color: var(--pm-muted); flex-shrink: 0; }
@@ -557,12 +398,9 @@
 @media (max-width: 640px) {
   .dash { padding: 10px 12px calc(96px + env(safe-area-inset-bottom, 0px)); gap: 10px; }
   .dash-greeting { padding-block: 0; }
-  .dash-greeting h1 { font-size: 17px; }
+  .dash-greeting h1 { font-size: 29px; }
   .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .dash-kpis .dash-stat:last-child { grid-column: 1 / -1; min-block-size: 100px; }
-  .dash-stat { min-block-size: 114px; padding: 10px 10px 8px; }
-  .dash-stat-label { min-block-size: 2.5em; padding-inline-end: 44px; }
-  .dash-stat-spark { flex-basis: 40px; min-inline-size: 28px; }
+  .dash-kpis .dash-stat:last-child { grid-column: 1 / -1; }
   .dash-command-next, .dash-command-jobs { min-block-size: 52px; padding: 9px 12px; }
   .dash-command h2 { font-size: 14px; }
   .dash-grid .pm-card-head, .dash-grid .pm-pad { padding-inline: 12px; }
@@ -584,3 +422,243 @@
 .dash-placeholder-detail { inline-size: 78%; }
 .dash-placeholder-command { display: flex; align-items: center; min-block-size: 62px; }
 .dash-placeholder-block { block-size: clamp(70px, 13vh, 132px); margin-block-start: 12px; }
+
+/* Desktop overview: use the screen for the four panels, rather than their gutters. */
+@media (min-width: 1101px) {
+  .dash {
+    --dash-gap: 8px;
+    padding-block: 10px;
+  }
+  .dash-greeting h1 { font-size: clamp(32px, 3vw, 42px); }
+  .dash-kpis { gap: 8px; }
+  .dash .dash-stat { padding-block: 7px; gap: 2px; min-block-size: 104px; grid-template-rows: auto minmax(34px, 1fr) auto; }
+  .dash .dash-stat .peak-kpi-top { min-block-size: 26px; }
+  .dash .dash-stat .peak-kpi-reading { min-block-size: 39px; }
+  .dash .dash-stat .peak-kpi-value { font-size: clamp(25px, 17cqi, 35px); }
+  .dash-command :is(.dash-command-next, .dash-command-jobs) { min-block-size: 51px; padding-block: 6px; }
+  .dash-grid > .dash-trend { min-block-size: 220px; }
+  .dash-trend .dash-chart-weeks { block-size: clamp(102px, calc(20dvh - 48px), 160px); }
+  .dash-feed .pm-activity-head,
+  .dash-grid .pm-card-head { padding-block: 7px; }
+  .dash-feed .pm-activity-tabs { padding-block-start: 4px; }
+  .dash-feed .pm-activity-tabs button { padding-block: 5px; }
+  .dash-feed .pm-activity-body { padding-block-end: 2px; }
+  .dash-feed .pm-activity-list { padding-block: 3px; }
+  .dash-feed .pm-activity-row { padding-block: 4px; }
+  .dash-feed :is(.pm-activity-avatar .pm-avatar, .pm-activity-kind-only) { width: 28px !important; height: 28px !important; }
+  .dash-feed .pm-activity-copy { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 1px 6px; }
+  .dash-feed .pm-activity-text { grid-column: 1 / -1; }
+  .dash-feed .pm-activity-time { grid-column: 2; grid-row: 2; margin-block-start: 0; }
+  .dash-feed .pm-activity-pagination { padding-block: 4px; }
+  .dash-feed .pm-activity-pagination button { min-inline-size: 30px; min-block-size: 30px; }
+  .dash-grid .pm-pad { padding-block: 8px; }
+  .dash-activity .pm-row { padding-block: 4px; }
+  .dash-activity .dash-app-logo > * { width: 28px !important; height: 28px !important; }
+  .dash-cv-trigger { gap: 6px; padding-block: 8px; }
+  .dash-cv-summary-layout { grid-template-columns: 64px minmax(0, 1fr); }
+  .dash-cv-thumb { inline-size: 64px; block-size: 82px; }
+}
+
+@media (min-width: 1101px) and (max-height: 820px) {
+  .dash { --dash-gap: 6px; padding-block: 7px; }
+  .dash-greeting h1 { font-size: 34px; }
+  .dash .dash-stat .peak-kpi-top { min-block-size: 23px; }
+  .dash-command :is(.dash-command-next, .dash-command-jobs) { min-block-size: 46px; padding-block: 4px; }
+  .dash-feed .pm-activity-row { padding-block: 3px; }
+}
+
+.dash .dash-greeting-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--pm-fg-2);
+}
+.dash-greeting-mark svg { color: var(--pm-green); }
+.dash .peak-kpi-icon {
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  background: linear-gradient(145deg, color-mix(in srgb, currentColor 19%, transparent), transparent);
+  box-shadow: inset 0 1px 0 #ffffff17;
+}
+.dash .peak-kpi-value { font-weight: 710; }
+.dash .peak-kpi-card:hover .peak-kpi-icon { background-color: color-mix(in srgb, currentColor 12%, transparent); }
+.dash .pm-card-head h2 svg { color: var(--pm-green); }
+.dash .dash-feed .pm-activity-tabs button.is-active {
+  color: var(--pm-fg);
+  background: color-mix(in srgb, var(--pm-green) 14%, var(--pm-inset));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pm-green) 37%, var(--pm-line));
+}
+.dash .dash-feed .pm-activity-tabs button:not(.is-active):hover,
+.dash .dash-feed .pm-activity-pagination button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--pm-green) 9%, var(--pm-inset));
+}
+.dash .pm-activity-badge {
+  color: var(--pm-green);
+  background: color-mix(in srgb, var(--pm-green) 9%, var(--pm-inset));
+  border-color: color-mix(in srgb, var(--pm-green) 24%, var(--pm-line));
+}
+.dash .dash-command-jobs {
+  color: var(--pm-fg);
+  border-color: var(--dash-border);
+  background: var(--dash-surface);
+}
+.dash .dash-command-jobs strong {
+  border-color: color-mix(in srgb, var(--pm-green) 44%, transparent);
+  background: color-mix(in srgb, var(--pm-green) 13%, var(--pm-inset));
+}
+.dash .dash-command-icon {
+  inline-size: 24px;
+  block-size: 24px;
+  flex: none;
+  margin-inline-start: auto;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  border: 1px solid var(--dash-border);
+  color: var(--pm-green);
+  background: color-mix(in srgb, var(--pm-green) 8%, transparent);
+}
+.dash .dash-command-icon svg { margin: 0; opacity: 1; }
+.dash .dash-command .pm-btn-primary {
+  color: #042016;
+  border: 1px solid #00c984;
+  border-radius: 999px;
+  background: #00c984;
+  box-shadow: none;
+}
+.dash .dash-command .pm-btn-primary:hover {
+  background: #34d090;
+}
+.dash .dash-cv-trigger {
+  border-color: color-mix(in srgb, var(--pm-green) 22%, var(--dash-border));
+  background: var(--pm-inset);
+}
+.dash .dash-cv-action svg { color: var(--pm-green); stroke-width: 2; }
+:root:not([data-theme="light"]) .dash .dash-chart .is-replies {
+  background: linear-gradient(#a8c6df, #5a7d9a);
+}
+
+/* The shared topbar uses important outline tokens; preserve the outline
+   hierarchy while matching the dashboard's tint, and do not affect other pages. */
+.lavorai-app-shell.product-workspace .lavorai-main:has(.dash) .pm-topbar .pm-topbar-btn.ds-btn:not(.ds-btn-primary):not(.ds-btn-accent) {
+  border-color: color-mix(in srgb, #00efa0 37%, var(--pm-line)) !important;
+  color: var(--pm-fg) !important;
+  background: linear-gradient(160deg, color-mix(in srgb, #00efa0 12%, var(--pm-inset)), var(--pm-inset)) !important;
+  box-shadow: inset 0 1px 0 #ffffff17 !important;
+  gap: 6px;
+  font-weight: 630;
+}
+.lavorai-app-shell.product-workspace .lavorai-main:has(.dash) .pm-topbar .pm-topbar-btn.ds-btn:hover {
+  border-color: var(--pm-green) !important;
+}
+.lavorai-main:has(.dash) .pm-topbar-btn svg {
+  color: var(--pm-green);
+  stroke-width: 2;
+}
+
+/* Palette and backdrop from the current production overview (9fb3494). */
+:root:not([data-theme="light"]) .lavorai-app-shell:has(.dash) {
+  --dash-ink: #010510;
+  --dash-surface: linear-gradient(145deg, rgba(28, 36, 34, 0.92), rgba(14, 18, 20, 0.96) 55%, rgba(12, 16, 18, 0.98));
+  --pm-sidebar: linear-gradient(165deg, #12261f 0%, #0a1612 55%, #07110e 100%);
+  --pm-sidebar-active-bg: rgba(0, 239, 160, 0.12);
+  --pm-sidebar-active-border: rgba(0, 239, 160, 0.28);
+  --pm-sidebar-active-indicator: #00efa0;
+}
+:root:not([data-theme="light"]) .lavorai-app-shell .lavorai-main:has(> .dash) {
+  background:
+    radial-gradient(70% 55% at 100% -5%, rgba(0, 239, 160, 0.14), transparent 70%),
+    radial-gradient(80% 60% at 0% 10%, rgba(40, 60, 70, 0.28), transparent 72%),
+    radial-gradient(50% 40% at 50% 100%, rgba(0, 40, 30, 0.18), transparent 65%),
+    var(--dash-ink) !important;
+}
+:root:not([data-theme="light"]) .lavorai-main:has(.dash) .workspace-topbar,
+:root:not([data-theme="light"]) .lavorai-main:has(.dash) .pm-topbar {
+  background: color-mix(in srgb, #0c1412 82%, transparent) !important;
+  border-bottom-color: rgba(0, 239, 160, 0.1) !important;
+  backdrop-filter: blur(10px);
+}
+:root:not([data-theme="light"]) .dash {
+  --pm-fg: #f2f7f4;
+  --pm-fg-2: #c5d0cc;
+  --pm-muted: #95a39e;
+  --pm-card: #12181a;
+  --pm-inset: #0b1012;
+  --pm-green: #00efa0;
+  --pm-line: rgba(200, 245, 225, 0.1);
+  --pm-line-strong: rgba(200, 245, 225, 0.18);
+  --pm-highlight: inset 0 1px 0 rgba(240, 255, 244, 0.08), 0 12px 28px rgba(0, 0, 0, 0.28);
+  --dash-border: rgba(200, 245, 225, 0.16);
+  --dash-surface: linear-gradient(145deg, rgba(28, 36, 34, 0.92), rgba(14, 18, 20, 0.96) 55%, rgba(12, 16, 18, 0.98));
+}
+[data-theme="light"] .lavorai-app-shell .lavorai-main:has(> .dash) {
+  background:
+    radial-gradient(75% 55% at 100% -5%, rgba(15, 159, 99, 0.12), transparent 68%),
+    radial-gradient(70% 50% at 0% 15%, rgba(40, 80, 100, 0.07), transparent 70%),
+    radial-gradient(55% 40% at 50% 100%, rgba(15, 100, 70, 0.06), transparent 65%),
+    linear-gradient(180deg, #eef5f1 0%, #f4f7f5 40%, #e8f0eb 100%) !important;
+}
+[data-theme="light"] .lavorai-main:has(.dash) .workspace-topbar,
+[data-theme="light"] .lavorai-main:has(.dash) .pm-topbar {
+  background: color-mix(in srgb, #f4faf6 86%, transparent) !important;
+  border-bottom-color: rgba(15, 80, 50, 0.1) !important;
+  backdrop-filter: blur(10px);
+}
+[data-theme="light"] .dash {
+  --dash-surface: linear-gradient(155deg, #ffffff 0%, #f4faf6 48%, #e6f0ea 100%);
+  --pm-highlight:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(15, 80, 50, 0.04),
+    0 1px 2px rgba(15, 50, 35, 0.04),
+    0 12px 28px rgba(15, 50, 35, 0.1);
+  --dash-border: rgba(15, 50, 35, 0.14);
+  --pm-green: #0f9f63;
+  --pm-card: #ffffff;
+  --pm-inset: #e8f0eb;
+}
+
+
+/* Geometry from the approved overview screenshot, in either existing theme. */
+.dash {
+  --dash-radius: 17px;
+}
+.dash :is(.dash-panel, .dash-command-next, .dash-command-jobs, .dash-stat) {
+  border-radius: var(--dash-radius);
+}
+.dash .dash-panel { background: var(--dash-surface); }
+.dash .dash-stat {
+  --peak-color: var(--pm-green);
+  --peak-surface: transparent;
+  --peak-depth: transparent;
+  --peak-ink: var(--pm-fg);
+  --peak-muted: var(--pm-muted);
+  background: var(--dash-surface);
+  border-color: var(--dash-border);
+  box-shadow: var(--pm-highlight);
+}
+.dash .dash-stat.accent-amber { --peak-color: var(--pm-amber); }
+.dash .dash-stat .peak-kpi-field {
+  background: radial-gradient(ellipse at 78% 92%, color-mix(in srgb, var(--peak-color) 20%, transparent), transparent 66%);
+  filter: none;
+  opacity: .8;
+}
+.dash .dash-stat :is(.peak-kpi-plot, .peak-kpi-icon) { color: var(--peak-color); }
+.dash .dash-stat .peak-kpi-plot::before { opacity: .11; }
+.dash .dash-stat .peak-kpi-dot { background: var(--peak-color); border: 1px solid var(--pm-card); box-shadow: 0 0 6px var(--peak-color); }
+.dash .dash-stat :is(.peak-kpi-value, .peak-kpi-hint, .peak-kpi-caption, .peak-kpi-badge) { text-shadow: none; }
+.dash .dash-cv-action {
+  justify-self: start;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 11px;
+  background: color-mix(in srgb, var(--pm-green) 10%, transparent);
+}
+.dash .dash-cv-action svg { width: 13px; height: 13px; }
+.lavorai-main:has(> .dash) .pm-topbar-search,
+.lavorai-main:has(> .dash) .pm-topbar-btn.ds-btn { border-radius: 999px; }
+
+@media (min-width: 1200px) {
+  .dash { --dash-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+}
+@media (min-width: 1200px) and (max-height: 800px) {
+  .dash { --dash-gap: 5px; padding-block-start: 4px; }
+}
