@@ -169,6 +169,11 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.match(await page.locator(".pm-topbar-btn").evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient/);
     assert.equal(await page.locator(".dash .peak-kpi-icon").count(),5);
     assert.equal(await page.locator(".dash-stat .peak-kpi-stroke").count(),3,"No synthetic sparklines for totals without history");
+    assert.equal(await page.locator(".dash-stat .peak-kpi-field").count(),5,"Every tile uses the supplied Peak Chart artwork");
+    const artwork = await page.locator(".dash-stat .peak-kpi-field").first().evaluate(node => getComputedStyle(node).backgroundImage);
+    assert.ok(artwork.startsWith('url("data:image/png;base64,'),"Original field renderer is baked into the shared skin");
+    assert.equal(await page.locator(".dash-stat.has-history .peak-kpi-dot").count(),3,"Varying real history gets a peak marker");
+    assert.equal(await page.locator(".dash-stat.is-static .peak-kpi-dot").count(),0,"Summary-only metrics never get a fake peak");
     const weekly=page.getByRole("button",{name:/Invii confermati: 10 · Risposte: 4/});
     assert.equal(await page.locator(".dash-chart-week").count(),8);
     await weekly.hover();

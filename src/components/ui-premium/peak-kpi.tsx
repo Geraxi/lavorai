@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
-import { areaPath, monotonePath } from "./chart-path";
+import { peakChartCurve } from "./chart-path";
 
 export type PeakKpiAccent = "mint" | "amber" | "blue" | "cyan" | "violet" | "red";
 
@@ -26,42 +26,37 @@ type Props = {
   valueCaption?: string;
 };
 
-/** Server-rendered, compact version of the supplied Peak Chart design.
- * Plot the account's own observations only, never the demo's series. */
+/** Louis Studios’ supplied Peak Chart, adapted to a compact, server-rendered KPI.
+ * No sample metrics, synthetic curves or continuous animation. */
 export function PeakKpiCard({
   id, metricId, label, value, hint, href, icon, accent = "blue", color, series, chartLabel,
   badge, emptyLabel, locale = "it", visual, overlay, className, valueCaption,
 }: Props) {
-  const known = !!series && series.length > 1 && series.every(Number.isFinite);
-  const max = known && series ? Math.max(...series) : 0;
-  const min = known && series ? Math.min(0, ...series) : 0;
-  const points = series && max > min
-    ? series.map((v, i) => ({ x: 4 + 192 * i / (series.length - 1), y: 63 - 45 * (v - min) / (max - min) }))
-    : [];
-  const path = points.length > 0 ? monotonePath(points) : "";
-  const last = points.at(-1);
-  const gradient = id ? `peak-kpi-area-${id}` : null;
-  const renderPlot = !!(visual || last || emptyLabel);
-  const classes = ["peak-kpi-card", `accent-${accent}`, href && "is-link", !renderPlot && "is-static", (last || visual) && "has-history", overlay && "has-plot-overlay", className].filter(Boolean).join(" ");
+  const curve = series ? peakChartCurve(series) : null;
+  const gradient = id ? `peak-kpi-line-${id}` : null;
+  const renderPlot = !!(visual || curve || emptyLabel);
+  const classes = ["peak-kpi-card", `accent-${accent}`, href && "is-link", !renderPlot && "is-static", (curve || visual) && "has-history", overlay && "has-plot-overlay", className].filter(Boolean).join(" ");
   const style = color ? { "--peak-color": color } as CSSProperties : undefined;
+  const peak = curve?.peak;
+  // Original stroke falloff, scaled to the compact viewbox. A quiet floor
+  // keeps the earlier and later parts of the real series visible.
+  const stops = peak && gradient ? Array.from({ length: 11 }, (_, i) => i / 10) : null;
   const body = (
     <>
+      <span className="peak-kpi-field" aria-hidden="true" />
       {renderPlot && <div className="peak-kpi-plot">
-        {visual ? <div className="peak-kpi-visual">{visual}</div> : last ? (
-          <svg viewBox="0 0 200 70" preserveAspectRatio="none" role="img" aria-label={chartLabel ?? label}>
-            {gradient && <>
-              <defs>
-                <linearGradient id={gradient} x1="0%" x2="0%" y1="0%" y2="100%">
-                  <stop offset="0%" stopColor="currentColor" stopOpacity=".43" />
-                  <stop offset="100%" stopColor="currentColor" stopOpacity=".025" />
-                </linearGradient>
-              </defs>
-              <path d={areaPath(path, points, 70)} fill={`url(#${gradient})`} />
-            </>}
-            <path className="peak-kpi-stroke" d={path} fill="none" stroke="currentColor" strokeWidth="1.8" vectorEffect="non-scaling-stroke" />
+        {visual ? <div className="peak-kpi-visual">{visual}</div> : curve ? (
+          <svg viewBox="0 0 200 47" preserveAspectRatio="none" role="img" aria-label={chartLabel ?? label}>
+            {stops && peak && <defs>
+              <linearGradient id={gradient!} gradientUnits="userSpaceOnUse" x1="0" x2="200" y1="0" y2="0">
+                {stops.map(t => <stop key={t} offset={t} stopColor="currentColor"
+                  stopOpacity={.23 + .77 * Math.exp(-Math.pow(Math.abs(t * 200 - peak.x) / 40, 1.44))} />)}
+              </linearGradient>
+            </defs>}
+            <path className="peak-kpi-stroke" d={curve.path} fill="none" stroke={stops ? `url(#${gradient})` : "currentColor"} strokeWidth="1.85" vectorEffect="non-scaling-stroke" />
           </svg>
         ) : <span className="peak-kpi-empty">{emptyLabel}</span>}
-        {last && <span className="peak-kpi-dot" aria-hidden style={{ left: `${last.x / 2}%`, top: `${last.y / 70 * 100}%` }} />}
+        {peak && <span className="peak-kpi-dot" aria-hidden style={{ left: `${peak.x / 2}%`, top: `${peak.y / 47 * 100}%` }} />}
         {overlay}
       </div>}
       <div className="peak-kpi-top">
