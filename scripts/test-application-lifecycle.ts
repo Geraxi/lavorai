@@ -7,6 +7,7 @@ import { ROLLOUT_BUDGET_HELD_MESSAGE } from "../src/lib/application-rollout";
 import { JOB_CLOSED_HELD_MESSAGE, JOB_LIVENESS_UNKNOWN_HELD_MESSAGE } from "../src/lib/job-liveness";
 import { SKIPPED_ATS_MANUAL_MESSAGE } from "../src/lib/ats-skip-hosts";
 import { submissionSubjectKey } from "../src/lib/application-submission-budget";
+import { applicationDeliveryView } from "../src/lib/application-delivery-view";
 import { PREPARED_MATERIALS_REVIEW_MESSAGE, resolvePreparedMaterialsReuse } from "../src/lib/prepared-application-reuse";
 
 // ── posting keys ───────────────────────────────────────────────────────
@@ -222,6 +223,7 @@ const me = { id: "a1", userId: "u1", jobId: "j1", job: { url: "https://boards.gr
   const materialLifecycle = deriveApplicationLifecycle(materialFailure);
   assert.equal(materialLifecycle.failureReason, "prepared_materials_need_review");
   assert.equal(materialLifecycle.nextAction, "apply_manually");
+  assert.equal(applicationDeliveryView(materialFailure).detail, PREPARED_MATERIALS_REVIEW_MESSAGE);
   assert.equal(automaticRetryDecision(materialFailure, materialLifecycle, { retriesBlocked: false }).automatic, false);
   const worker = readFileSync(new URL("../src/lib/application-worker.ts", import.meta.url), "utf8");
   const preparationWrite = worker.slice(worker.indexOf("const prepared = await"), worker.indexOf("if (prepared.count"));
