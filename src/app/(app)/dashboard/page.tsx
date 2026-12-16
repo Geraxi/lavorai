@@ -194,6 +194,12 @@ export default async function DashboardPage() {
                     },
                     empty: tr("Nessuna attività in questa selezione.", "No activity in this selection."),
                     unread: tr("Non letto", "Unread"),
+                    pagination: {
+                      label: tr("Pagine attività", "Activity pages"),
+                      previous: tr("Pagina precedente", "Previous page"),
+                      next: tr("Pagina successiva", "Next page"),
+                      pageTemplate: tr("Pagina {page} di {pages}", "Page {page} of {pages}"),
+                    },
                   }}
                 />
               ) : (
