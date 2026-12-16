@@ -300,7 +300,40 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await radii(),1,"Primary cards share one radius in light mode");
     assert.ok(await page.locator(".dash-command").evaluate(el=>el.getBoundingClientRect().bottom<=480),"Laptop KPIs + command stay high in light mode");
     await assertFullOverview();
-    await page.evaluate(()=>delete document.documentElement.dataset.theme);
+    const lightSurface=await page.locator(".dash .dash-stat").first().evaluate(el=>getComputedStyle(el).backgroundImage);
+    const lightPanel=await page.locator(".dash .dash-panel").first().evaluate(el=>getComputedStyle(el).backgroundImage);
+    assert.match(lightSurface,/linear-gradient/,"Light theme frosts the KPI surfaces");
+    assert.equal(lightSurface,lightPanel,"All light overview cards share the same finish");
+    assert.equal(await page.locator(".dash-stat .peak-kpi-stroke").count(),3,"Light theme does not invent missing history");
+    await page.evaluate(()=>{
+      // This static shell does not hydrate ThemePill; reflect its light
+      // state in the screenshot while preserving the original behavior.
+      const pill=document.querySelector<HTMLElement>(".pm-theme-pill");
+      if(pill) pill.dataset.active="light";
+      document.getElementById("pm-theme-opt-light")?.setAttribute("aria-checked","true");
+      document.getElementById("pm-theme-opt-dark")?.setAttribute("aria-checked","false");
+    });
+    if(process.env.DASHBOARD_SATIN_SCREENSHOT){
+      await page.setViewportSize({width:1366,height:768});
+      await painted();
+      await resetDashboardScroll();
+      await assertFullOverview();
+      await page.evaluate(()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();});
+      await page.screenshot({path:process.env.DASHBOARD_SATIN_SCREENSHOT});
+    }
+    await page.setViewportSize({width:390,height:844});
+    await painted();
+    await resetDashboardScroll();
+    await noPanelOverlap();
+    if(process.env.DASHBOARD_SATIN_MOBILE_SCREENSHOT)
+      await page.screenshot({path:process.env.DASHBOARD_SATIN_MOBILE_SCREENSHOT,fullPage:true});
+    await page.evaluate(()=>{
+      delete document.documentElement.dataset.theme;
+      const pill=document.querySelector<HTMLElement>(".pm-theme-pill");
+      if(pill) pill.dataset.active="dark";
+      document.getElementById("pm-theme-opt-light")?.setAttribute("aria-checked","false");
+      document.getElementById("pm-theme-opt-dark")?.setAttribute("aria-checked","true");
+    });
     await page.setViewportSize({width:1366,height:768});
     await painted();
     await resetDashboardScroll();
