@@ -396,6 +396,52 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
         if(width===1440 && process.env.DASHBOARD_FIXTURE_OTHER_SCREENSHOTS) await page.screenshot({path:join(process.env.DASHBOARD_FIXTURE_OTHER_SCREENSHOTS,`LavorAI-${name}.png`)});
       }
     }
+    const fakeUser = { id:"fixture-owner", name:"Sofia Marini", email:"demo@example.invalid", tier:"pro", subscriptionStatus:"active", createdAt:now, onboardedAt:now, signupSource:"google" };
+    const fakeApps = records.map((rec,i)=>({ ...rec, status:i%2?"success":"failed", replyCount:i%2, lastReplyKind:i===1?"colloquio":null, userStatus:null, atsScore:84, user:fakeUser }));
+    const fakePrisma = new Proxy({}, {get:(_,table)=>({
+      count:async()=>table==="application"?6:4, findUnique:async()=>null, findMany:async()=>table==="user"?[fakeUser]:table==="application"?fakeApps:table==="job"?fakeApps.map(app=>app.job):[],
+    })});
+    fixtures.set("@/lib/db",{prisma:fakePrisma});
+    fixtures.set("@/lib/admin",{isAdmin:()=>true,isTestAccount:()=>false});
+    fixtures.set("@/lib/admin-alerts",{getAdminAlerts:async()=>[]});
+    fixtures.set("@/components/admin-topbar",{AdminTopbar:()=>h("div",{style:{height:54,padding:12}},"LavorAI · Admin")});
+    fixtures.set("@/components/admin-mobile-nav",{AdminMobileNav:()=>null});
+    fixtures.set("@/components/admin-auto-refresh",{AdminAutoRefresh:()=>null});
+    fixtures.set("@/components/admin-range-select",{AdminRangeSelect:()=>h("select",{"aria-label":"Periodo"},h("option",null,"Ultimi 14 giorni"))});
+    fixtures.set("@/lib/billing",{TIERS:{free:{monthlyApplications:5},pro:{price:19.99,monthlyApplications:100},pro_plus:{price:39.99,monthlyApplications:200}}});
+    const AdminOverview = moduleAt(resolve("src/app/(app)/admin/page.tsx")).default;
+    const AdminLayout = moduleAt(resolve("src/app/(app)/admin/layout.tsx")).default;
+    fixturePath="/admin";
+    const adminMarkup = renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await AdminLayout({children:await AdminOverview({})})));
+    const densityCss = readFileSync("src/app/(app)/admin/admin-density.css","utf8");
+    await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}${densityCss}</style><body>${adminMarkup}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
+    for (const [width,height] of [[1440,900],[1366,768],[1101,768],[900,768],[390,844],[320,720]]) {
+      await page.setViewportSize({width,height});
+      for (const theme of ["dark","light"]) {
+        await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+        await painted();
+        assert.equal(await page.locator(".adm-overview .peak-kpi-card").count(),5);
+        assert.equal(await page.locator(".adm-overview .adm-card").count(),8);
+        assert.equal(await page.locator(".adm-overview .adm-funnel-row").count(),13);
+        assert.equal(await page.locator(".adm-overview .adm-service-row").count(),7);
+        const facts=await page.locator(".adm-overview").evaluate(screen=>{
+          const panels=Array.from(screen.querySelectorAll(".adm-card"));
+          const overflow=Array.from(screen.querySelectorAll(".adm-funnel-row, .adm-service-row, .adm-overview-donut")).some(e=>e.scrollWidth>e.clientWidth+1);
+          return {
+            overlap:panels.some((a,i)=>panels.slice(i+1).some(b=>{const x=a.getBoundingClientRect(),y=b.getBoundingClientRect();return Math.min(x.bottom,y.bottom)>Math.max(x.top,y.top)+1 && Math.min(x.right,y.right)>Math.max(x.left,y.left)+1;})),
+            overflow, whole:screen.scrollWidth<=screen.clientWidth+1,
+            overviewBottom:screen.querySelector(".adm-overview-primary")!.getBoundingClientRect().bottom,
+            lastBottom:screen.querySelector(".adm-overview-breakdown")!.getBoundingClientRect().bottom,
+          };
+        });
+        assert.ok(!facts.overlap && !facts.overflow && facts.whole,`Admin ${theme} ${width}: no overlapping or overflowing panels`);
+        if(width>=1101) assert.ok(facts.overviewBottom<height,`Admin ${width}: KPIs, period, activity chart, and health above fold`);
+        if(width===1366&&theme==="dark"&&process.env.ADMIN_DENSITY_SCREENSHOT)await page.screenshot({path:process.env.ADMIN_DENSITY_SCREENSHOT});
+        if(width>=1366) assert.ok(facts.lastBottom<height,`Admin ${width}: funnels, breakdown, AI credits end at ${facts.lastBottom}, fold ${height}`);
+      }
+      await page.evaluate(()=>delete document.documentElement.dataset.theme);
+      if(width===1366&&process.env.ADMIN_DENSITY_SCREENSHOT)await page.screenshot({path:process.env.ADMIN_DENSITY_SCREENSHOT});
+    }
     console.log("PASS dashboard browser fixture: compact mobile top, KPIs early, clear bottom nav, readable CV modal");
   }finally{await browser.close();}
 }

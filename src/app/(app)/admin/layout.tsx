@@ -6,14 +6,10 @@ import { AdminTopbar } from "@/components/admin-topbar";
 import { AdminMobileNav } from "@/components/admin-mobile-nav";
 import { getAdminAlerts } from "@/lib/admin-alerts";
 
-/**
- * Layout /admin — fit-to-viewport.
- *
- * L'AppShell esterno è già `height:100vh` con la sidebar unica (sezione
- * ADMIN inclusa). Qui aggiungiamo solo la topbar e un'area contenuto che
- * riempie lo spazio rimanente SENZA scroll di pagina: ogni pagina admin è
- * una griglia `height:100%` e lo scroll, se serve, vive dentro le card.
- */
+import "./admin-density.css";
+
+// The admin area uses one page scroll when content exceeds the viewport.
+// Summary layouts take advantage of desktop width; long tables remain accessible.
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
   const alerts = isAdmin(user?.email) ? await getAdminAlerts() : [];

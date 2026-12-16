@@ -206,8 +206,8 @@ export function ChartCard({
 export function PageTitle({ title, sub, actions, crumb }: { title: string; sub?: string; actions?: ReactNode; crumb?: string }) {
   return (
     <div className="adm-pagetitle" style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexShrink: 0, paddingBottom: 2 }}>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 12, color: "var(--fg-subtle)" }}>
+      <div className="adm-pagetitle-copy" style={{ minWidth: 0 }}>
+        <div className="adm-pagetitle-crumb" style={{ fontSize: 12, color: "var(--fg-subtle)" }}>
           Admin <span style={{ margin: "0 6px" }}>/</span> <span style={{ color: "var(--fg-muted)" }}>{crumb ?? title}</span>
         </div>
         <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.025em", margin: "2px 0 0", lineHeight: 1.15 }}>{title}</h1>
@@ -625,8 +625,8 @@ export function FunnelBar({
 }) {
   const width = max > 0 ? Math.min(100, (Number(value) / max) * 100) : 0;
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "160px 1fr 60px 50px", gap: 10, alignItems: "center", padding: "8px 0", fontSize: 12 }}>
-      <div style={{ color: "var(--fg-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</div>
+    <div className="adm-funnel-row">
+      <div className="adm-funnel-label">{label}</div>
       <div style={{ height: 8, background: "var(--bg-sunken)", borderRadius: 4, overflow: "hidden" }}>
         <div style={{ width: `${width}%`, height: "100%", background: `linear-gradient(90deg, ${color}, color-mix(in srgb, ${color} 60%, transparent))`, borderRadius: 4 }} />
       </div>
@@ -655,7 +655,7 @@ export function ServiceRow({
   } as const;
   const s = map[status];
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "24px 1fr auto minmax(64px,auto)", gap: 10, alignItems: "center", padding: "9px 4px", fontSize: 12 }}>
+    <div className="adm-service-row">
       <div style={{ color: "var(--fg-muted)", display: "grid", placeItems: "center" }}>{icon}</div>
       <div style={{ color: "var(--fg)", fontWeight: 500 }}>{label}</div>
       <div style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, color: s.c, fontWeight: 600 }}>
