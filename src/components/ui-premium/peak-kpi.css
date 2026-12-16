@@ -52,7 +52,7 @@
 [data-theme="light"] .peak-kpi-card.has-history { --peak-glow: 17%; }
 
 .peak-kpi-top, .peak-kpi-reading, .peak-kpi-footer { min-inline-size: 0; position: relative; z-index: 1; pointer-events: none; }
-.peak-kpi-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+.peak-kpi-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; min-block-size: 30px; }
 .peak-kpi-icon {
   display: grid;
   place-items: center;

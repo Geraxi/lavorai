@@ -13,6 +13,7 @@ import { EMPTY_PROFILE } from "../src/lib/cv-profile-types";
 import { STAGE_ORDER } from "../src/components/ui-premium/tone";
 import { buildDashboardFixtureCss } from "./lib/compile-fixture-css";
 
+const itMessages=JSON.parse(readFileSync("messages/it.json","utf8"));
 const now=new Date();
 const iso=(delta:number)=>new Date(+now+delta*86400_000).toISOString().slice(0,10);
 const h=React.createElement;
@@ -40,7 +41,10 @@ let fixturePath = "/dashboard";
 const fixtures=new Map<string,unknown>([
   ["@/lib/session",{getCurrentUser:async()=>({id:"synthetic",name:"Sofia Marini",emailVerified:now,subscriptionStatus:"active"})}],
   ["next-intl/server",{getLocale:async()=>"it"}],
-  ["next-intl",{useLocale:()=>"it",useTranslations:()=> (key:string)=>(({sectionWork:"Lavoro",sectionProfile:"Profilo",logout:"Esci"} as Record<string,string>)[key]??key)}],
+  ["next-intl",{useLocale:()=>"it",useTranslations:(namespace:string)=> {
+    const dictionary=(itMessages as Record<string,unknown>)[namespace] as Record<string,string> | undefined;
+    return (key:string)=>dictionary?.[key]??key;
+  }}],
   ["next/navigation",{usePathname:()=>fixturePath}],
   ["next-auth/react",{signOut:()=>{throw new Error("No auth in fixture");}}],
   ["swr",{__esModule:true,default:()=>({})}],
@@ -100,7 +104,7 @@ function moduleAt(input:string):any {
   }},{filename:full});
   return exportsObj;
 }
-const cssFiles=["src/app/globals.css","src/components/design/user-workspace.css","src/components/design/product-workspace.css","src/components/design/company-logo.css","src/components/ui-premium/premium.css","src/components/ui-premium/shell.css","src/components/ui-premium/legacy.css","src/components/ui-premium/peak-kpi.css","src/app/(app)/dashboard/dashboard.css","src/app/(app)/applications/applications.css","src/app/(app)/analytics/analytics.css"];
+const cssFiles=["src/app/globals.css","src/components/design/user-workspace.css","src/components/design/product-workspace.css","src/components/design/company-logo.css","src/components/ui-premium/premium.css","src/components/ui-premium/shell.css","src/components/ui-premium/legacy.css","src/components/ui-premium/peak-kpi.css","src/app/(app)/dashboard/dashboard.css","src/app/(app)/applications/applications.css","src/components/application-pagination.css","src/app/(app)/analytics/analytics.css"];
 const fixtureCss=`
 :root { --font-inter: system-ui; }
 [data-fixture-label] { position: fixed; inset: auto auto 6px 12px; z-index: 90; padding: 2px 6px; border-radius: 4px; background: var(--bg); color: var(--fg-muted); font: 9px system-ui; pointer-events: none; }
@@ -331,8 +335,8 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await page.getByRole("link",{name:"Gestisci CV",exact:true}).getAttribute("href"),"/cv");
     const Analytics = moduleAt(resolve("src/app/(app)/analytics/page.tsx")).default;
     const Applications = moduleAt(resolve("src/app/(app)/applications/page.tsx")).default;
-    const { Kpi, KpiTrendCard, SectionCard } = moduleAt(resolve("src/app/(app)/admin/_ui.tsx"));
-    const adminGrid = h("div", { className: "adm-page" }, h("div", { style: { display:"grid", gap:12, gridTemplateColumns:"repeat(4,minmax(0,1fr))" } },
+    const { Kpi, KpiTrendCard, SectionCard, PageTitle } = moduleAt(resolve("src/app/(app)/admin/_ui.tsx"));
+    const adminGrid = h("div", { className: "adm-page", style:{paddingBlock:"18px"} }, h(PageTitle,{title:"Panoramica KPI",sub:"Esempi dei riquadri usati nell’area admin."}), h("div", { style: { display:"grid", gap:12, gridTemplateColumns:"repeat(4,minmax(0,1fr))" } },
       h(Kpi, { label:"Nuovi utenti", value:12345, sub:"Ultimi 30 giorni" }),
       h(KpiTrendCard, { label:"Invii confermati", value:42, sub:"Serie misurata", series:[1,2,7,0,9], href:"/admin/delivery" }),
       h(KpiTrendCard, { label:"Nuovi profili", value:19, sub:"Serie misurata", series:[2,1,7,4,5], sparkKind:"bars" }),
