@@ -81,8 +81,9 @@ export function PeakKpiCard({
 export function dailyPeakLabels(daily: number[] | null, label: string, locale: string) {
   const en = locale === "en";
   const known = !!daily && daily.length > 1 && daily.every((n) => Number.isFinite(n) && n >= 0);
+  const hasActivity = known && daily.some(n => n !== 0);
   return {
-    badge: known ? (en ? "Chart · 30 days" : "Grafico · 30 giorni") : (en ? "All time" : "Totale"),
+    badge: hasActivity ? (en ? "Chart · 30 days" : "Grafico · 30 giorni") : (en ? "All time" : "Totale"),
     chartLabel: en ? `${label}: daily events over the last 30 days` : `${label}: eventi per giorno negli ultimi 30 giorni`,
     emptyLabel: known ? (en ? "No events in this period" : "Nessun evento nel periodo") : (en ? "No history available" : "Storico non disponibile"),
   };

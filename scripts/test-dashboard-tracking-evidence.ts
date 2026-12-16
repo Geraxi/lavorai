@@ -271,7 +271,10 @@ async function main() {
   assert.doesNotMatch(emptyPeak, /peak-kpi-stroke/);
   const zeroPeak = renderedPeak([0, 0, 0]);
   assert.match(zeroPeak, /Nessun evento nel periodo/);
-  assert.doesNotMatch(zeroPeak, /peak-kpi-stroke/);
+  assert.doesNotMatch(zeroPeak, /peak-kpi-stroke|Grafico · 30 giorni/);
+  const constantPeak = renderedPeak([2, 2, 2]);
+  assert.match(constantPeak, /peak-kpi-stroke/);
+  assert.doesNotMatch(constantPeak, /peak-kpi-dot/, "A constant positive series has no unique peak");
   const renderedTile = (daily: number[] | null) => JSON.stringify(peakKpi.PeakKpiCard(statTile.DashboardStatTile({ ...metric, daily }).props));
   const dayBuckets = Array<number>(30).fill(0);
   const tiledWithHistory = renderedTile(dayBuckets.map((n, i) => i === 4 ? 3 : n));

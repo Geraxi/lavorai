@@ -77,7 +77,7 @@ function r(n: number): number {
 /** Steffen interpolation from Louis Studios' supplied Peak Chart, projected
  * onto the short KPI plot. The highlighted point is a real observation. */
 export function peakChartCurve(series: number[]) {
-  if (series.length < 2 || !series.every(Number.isFinite)) return null;
+  if (series.length < 2 || !series.every(Number.isFinite) || series.every(value => value === 0)) return null;
   let lo = Infinity, hi = -Infinity, peak = 0;
   series.forEach((value, i) => {
     lo = Math.min(lo, value);
