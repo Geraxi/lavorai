@@ -91,6 +91,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
           </nav>
         </header>
 
+        <div className="an-overview">
         {/* Funnel of the period cohort */}
         <Card className="an-funnel" labelledBy="an-funnel-title">
           <CardHead id="an-funnel-title" icon={Route} title={`Dall’invio al colloquio · ${periodLabel}`} />
@@ -132,6 +133,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
           </div>
           <p className="pm-foot">{size === 1 ? "Un punto per giorno" : "Un punto per settimana (finestre di 7 giorni fino a oggi)"}, ora di Roma. Le risposte sono contate nel giorno in cui arrivano.</p>
         </Card>
+
+        </div>
 
         <div className="an-grid">
           <Card labelledBy="an-outcome-title">
@@ -204,11 +207,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
           {data.roles.length > 0 && <>
           <div className="an-tiles" aria-label="Risposte per livello di match">
             {data.segments.map((s, i) => (
-              <div key={i} className="an-tile">
-                <span className="an-tile-label">{i === 0 ? "Match ≥ 70%" : "Match < 70%"}</span>
-                <strong className="an-tile-value">{s.count ? percent(s.rate) : "—"}</strong>
-                <span className="an-tile-hint">{s.count ? `${s.responses} risposte su ${s.count} invii` : "nessun invio"}</span>
-              </div>
+              <PeakKpiCard key={i} label={i === 0 ? "Match ≥ 70%" : "Match < 70%"}
+                value={s.count ? percent(s.rate) : "—"} accent={i === 0 ? "mint" : "blue"}
+                hint={s.count ? `${s.responses} risposte su ${s.count} invii` : "nessun invio"} />
             ))}
           </div>
           <p className="pm-foot an-caveat">Con meno di 10 invii per gruppo il confronto non è affidabile. Non dimostra un rapporto di causa ed effetto.</p>

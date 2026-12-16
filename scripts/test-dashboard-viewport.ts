@@ -36,13 +36,19 @@ const records=company.map((name,i)=>({id:`synthetic-${i}`,createdAt:new Date(+no
   lastReplyAt:new Date(+now-i*3600_000),stage:STAGE_ORDER[i+7],job:{title:i===1?"Senior Product Designer, Design Systems":"Product Designer",company:name}}));
 const weeks=Array.from({length:8},(_,i)=>({start:iso(-56+i*7),end:iso(-50+i*7),sent:[0,4,2,5,4,8,7,10][i],replies:[0,1,1,2,1,3,3,4][i]}));
 const daily=(tail:number[])=>[...Array<number>(30-tail.length).fill(0),...tail];
+let fixturePath = "/dashboard";
 const fixtures=new Map<string,unknown>([
   ["@/lib/session",{getCurrentUser:async()=>({id:"synthetic",name:"Sofia Marini",emailVerified:now,subscriptionStatus:"active"})}],
   ["next-intl/server",{getLocale:async()=>"it"}],
   ["next-intl",{useLocale:()=>"it",useTranslations:()=> (key:string)=>(({sectionWork:"Lavoro",sectionProfile:"Profilo",logout:"Esci"} as Record<string,string>)[key]??key)}],
-  ["next/navigation",{usePathname:()=>"/dashboard"}],
+  ["next/navigation",{usePathname:()=>fixturePath}],
   ["next-auth/react",{signOut:()=>{throw new Error("No auth in fixture");}}],
   ["swr",{__esModule:true,default:()=>({})}],
+  ["@/components/use-application-list",{useApplicationList:()=>({data:{
+    applications:records.map(row=>({id:row.id,status:"success",portal:"greenhouse",atsScore:83,createdAt:row.createdAt.toISOString(),stage:"sent",replyCount:0,delivery:{phase:"confirmed",label:"Ricevuta ATS verificata",detail:"Esempio",tone:"good"},job:{...row.job,id:row.id,location:"Milano",source:"greenhouse"}})),
+    summary:{total:135,confirmed:42,actionNeeded:7,interviews:3,stages:{sent_unverified:13}},total:135,
+    pagination:{page:1,pageSize:20,total:135,pageCount:7},
+  },isLoading:false,busy:false,mutate:()=>{}})}],
   ["@/components/auto-apply-toggle",{AutoApplyToggle:()=>h("span",null,"Auto-apply")}],
   ["@/components/ui/shader-aurora-veil",{ShaderAuroraVeil:()=>null}],
   ["@/lib/attention-repository",{getAttentionQueue:async()=>({items:[
@@ -59,6 +65,12 @@ const fixtures=new Map<string,unknown>([
   ["@/lib/dashboard-metrics-shared",{
     applicationStage:(r:(typeof records)[number])=>r.stage,
     getApplicationStageCounts:async()=>({total:135,stages:Object.fromEntries(STAGE_ORDER.map((stage,i)=>[stage,stage==="sent"?42:stage==="sent_unverified"?13:i===0?2:i+3]))}),
+    getAnalyticsCohort:async()=>({
+      days:30,sent:42,replied:8,interviews:3,portalConfirmed:34,emailDelivered:8,responseRate:19,match:72,tailored:64,
+      providerAccepted:5,pending:1,legacyUnverified:13,deliveryProblems:0,sentNoBounce:2,outcomeUnknown:3,
+      buckets:Array.from({length:30},(_,i)=>({date:new Date(iso(i-29)),sent:i%5===0?4:i%3===0?2:0,replies:i%4===0?1:0})),
+      roles:[],segments:[],
+    }),
     getRecruiterReplies:async()=>9,getInterviewInvites:async()=>3,getOffers:async()=>1,getMatchingOpportunityCount:async()=>24,
     getDashboardTimeSeries:async()=>({
       daily:{confirmed:daily([1,0,0,2,0,1,0,0,0,3,0,1,0,0,0,2,0,0,0,1,0,1,0,2,0,2]),replies:daily([0,1,0,0,0,1,0,0,0,0,0,0,1,0,0,0,0,0,0,2,0,1,0,0,1,1]),interviews:daily([0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1])},
@@ -79,7 +91,7 @@ function moduleAt(input:string):any {
   cache.set(full,exportsObj);
   const code=ts.transpileModule(readFileSync(full,"utf8"),{compilerOptions:{esModuleInterop:true,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
   const local=createRequire(full);
-  runInNewContext(code,{exports:exportsObj,Date,console,process,require:(id:string)=>{
+  runInNewContext(code,{exports:exportsObj,Date,URLSearchParams,console,process,require:(id:string)=>{
     if(fixtures.has(id))return fixtures.get(id);
     if(id.endsWith(".css"))return {};
     if(id.startsWith("@/"))return moduleAt(resolve("src",id.slice(2)));
@@ -88,7 +100,7 @@ function moduleAt(input:string):any {
   }},{filename:full});
   return exportsObj;
 }
-const cssFiles=["src/app/globals.css","src/components/design/user-workspace.css","src/components/design/product-workspace.css","src/components/design/company-logo.css","src/components/ui-premium/premium.css","src/components/ui-premium/shell.css","src/components/ui-premium/legacy.css","src/app/(app)/dashboard/dashboard.css"];
+const cssFiles=["src/app/globals.css","src/components/design/user-workspace.css","src/components/design/product-workspace.css","src/components/design/company-logo.css","src/components/ui-premium/premium.css","src/components/ui-premium/shell.css","src/components/ui-premium/legacy.css","src/components/ui-premium/peak-kpi.css","src/app/(app)/dashboard/dashboard.css","src/app/(app)/applications/applications.css","src/app/(app)/analytics/analytics.css"];
 const fixtureCss=`
 :root { --font-inter: system-ui; }
 [data-fixture-label] { position: fixed; inset: auto auto 6px 12px; z-index: 90; padding: 2px 6px; border-radius: 4px; background: var(--bg); color: var(--fg-muted); font: 9px system-ui; pointer-events: none; }
@@ -144,7 +156,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     await page.addScriptTag({content:client.outputFiles![0].text});
     await page.getByRole("button",{name:"Anteprima CV"}).waitFor();
     assert.equal(await page.locator(".dash [data-kpi]").count(),5);
-    assert.equal(await page.locator(".dash-stat-spark").count(),3,"No synthetic sparklines for totals without history");
+    assert.equal(await page.locator(".dash-stat .peak-kpi-stroke").count(),3,"No synthetic sparklines for totals without history");
     const weekly=page.getByRole("button",{name:/Invii confermati: 10 · Risposte: 4/});
     assert.equal(await page.locator(".dash-chart-week").count(),8);
     await weekly.hover();
@@ -200,8 +212,8 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.ok(await preview.evaluate(el=>el===document.activeElement),"Focus returns to the preview button");
     const desktopRows=()=>page.locator("[data-kpi]").evaluateAll(cards=>new Set(cards.map(n=>Math.round(n.getBoundingClientRect().top))).size);
     assert.equal(await desktopRows(),1,"Desktop KPIs share one row");
-    assert.equal(await page.locator(".dash-stat-hint").count(),5,"Each KPI explains what it counts");
-    assert.equal(await page.locator(".dash-stat-total").count(),5);
+    assert.equal(await page.locator(".dash-stat .peak-kpi-hint").count(),5,"Each KPI explains what it counts");
+    assert.equal(await page.locator(".dash-stat .peak-kpi-caption").count(),5);
     assert.deepEqual(await page.locator(".dash-stat-period").allTextContents(),["16 eventi · 30 gg","8 eventi · 30 gg","3 eventi · 30 gg"]);
     assert.equal(await page.locator('.pm-sidebar a[aria-current="page"]').getAttribute("href"),"/dashboard");
     // KPI tiles + panels share radius; command-jobs is intentionally a mint focal surface.
@@ -278,7 +290,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.ok(mobileLayout.commandH<=140,`Command rows should stay compact on mobile: ${mobileLayout.commandH}`);
     assert.ok(mobileLayout.kpiRows>=2,"Mobile KPIs wrap to multiple rows");
     assert.ok(mobileLayout.offersBottom<=mobileLayout.navTop-4,`Offerte tile must clear bottom nav: offers ${mobileLayout.offersBottom} vs nav ${mobileLayout.navTop}`);
-    const kpiValueTops=await page.locator(".dash-stat-value").evaluateAll(nodes=>nodes.slice(0,2).map(el=>Math.round(el.getBoundingClientRect().top)));
+    const kpiValueTops=await page.locator(".dash-stat .peak-kpi-value").evaluateAll(nodes=>nodes.slice(0,2).map(el=>Math.round(el.getBoundingClientRect().top)));
     assert.ok(Math.abs(kpiValueTops[0]-kpiValueTops[1])<=2,`Paired KPI values should share a baseline: ${kpiValueTops}`);
     const activityClip=await page.locator(".dash-feed .pm-activity-list > li").evaluateAll(nodes=>{
       const body=document.querySelector(".dash-feed .pm-activity-body") as HTMLElement|null;
@@ -317,6 +329,46 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     const mobilePlacement=await page.locator(".dash-command-next, .dash-command-jobs").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
     assert.ok(mobilePlacement[1]>mobilePlacement[0],"Opportunity row follows the next action on mobile");
     assert.equal(await page.getByRole("link",{name:"Gestisci CV",exact:true}).getAttribute("href"),"/cv");
+    const Analytics = moduleAt(resolve("src/app/(app)/analytics/page.tsx")).default;
+    const Applications = moduleAt(resolve("src/app/(app)/applications/page.tsx")).default;
+    const { Kpi, KpiTrendCard, SectionCard } = moduleAt(resolve("src/app/(app)/admin/_ui.tsx"));
+    const adminGrid = h("div", { className: "adm-page" }, h("div", { style: { display:"grid", gap:12, gridTemplateColumns:"repeat(4,minmax(0,1fr))" } },
+      h(Kpi, { label:"Nuovi utenti", value:12345, sub:"Ultimi 30 giorni" }),
+      h(KpiTrendCard, { label:"Invii confermati", value:42, sub:"Serie misurata", series:[1,2,7,0,9], href:"/admin/delivery" }),
+      h(KpiTrendCard, { label:"Nuovi profili", value:19, sub:"Serie misurata", series:[2,1,7,4,5], sparkKind:"bars" }),
+      h(SectionCard, { label:"Utenti attivi", metric:123, metricSub:"Accessi", href:"/admin/users", desc:"Apri il rapporto" }),
+    ));
+    const routes = [
+      { name:"analytics", view:await Analytics({searchParams:Promise.resolve({days:"30"})}), count:3, plots:2, first:".an-overview" },
+      { name:"applications", view:h(Applications), count:5, plots:0, first:".apps-toolbar" },
+      { name:"admin", view:adminGrid, count:4, plots:1, first:".adm-page" },
+    ];
+    for (const {name,view,count,plots,first} of routes) {
+      fixturePath = name === "admin" ? "/admin" : `/${name}`;
+      const routeMarkup=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},view));
+      await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}</style><body>${routeMarkup}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
+      for (const [width,height] of [[1440,900],[1280,800],[390,844],[320,720]]) {
+        await page.setViewportSize({width,height});
+        for (const theme of ["dark","light"]) {
+          await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+          await painted();
+          assert.equal(await page.locator(".peak-kpi-card").count(),count,`${name}: all cards use the shared design`);
+          assert.equal(await page.locator(".peak-kpi-stroke").count(),plots,`${name}: only real historical series render a line`);
+          assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth===el.clientWidth),`${name} ${theme} ${width}: no horizontal overflow`);
+          const cardsFit=await page.locator(".peak-kpi-card").evaluateAll(cards=>cards.every(card=>{
+            const outer=card.getBoundingClientRect();
+            return Array.from(card.querySelectorAll(".peak-kpi-value, .peak-kpi-label, .peak-kpi-hint")).every(node=>{
+              const inner=node.getBoundingClientRect();
+              return inner.left>=outer.left-1&&inner.right<=outer.right+1&&inner.bottom<=outer.bottom+1;
+            });
+          }));
+          assert.ok(cardsFit,`${name} ${theme} ${width}: card text fits`);
+          if (width>=1280) assert.ok(await page.locator(first).evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),`${name}: KPI row and primary controls fit the first view`);
+        }
+        await page.evaluate(()=>delete document.documentElement.dataset.theme);
+        if(width===1440 && process.env.DASHBOARD_FIXTURE_OTHER_SCREENSHOTS) await page.screenshot({path:join(process.env.DASHBOARD_FIXTURE_OTHER_SCREENSHOTS,`LavorAI-${name}.png`)});
+      }
+    }
     console.log("PASS dashboard browser fixture: compact mobile top, KPIs early, clear bottom nav, readable CV modal");
   }finally{await browser.close();}
 }

@@ -76,6 +76,10 @@ export function SectionCard({
   icon?: ReactNode;
 }) {
   const t = tone ? TONE[tone] : null;
+  if (metric != null) {
+    return <PeakKpiCard href={href} label={label} value={metric} icon={icon} color={t?.fg}
+      valueCaption={metricSub} hint={desc} className="admin-section-card" />;
+  }
   return (
     <Link href={href} className="admin-section-card" style={{ textDecoration: "none", color: "inherit", display: "block", height: "100%" }}>
       <div
@@ -113,11 +117,8 @@ export function SectionCard({
           </div>
           <div className="admin-arrow" style={{ fontSize: 14, color: "var(--fg-subtle)", transition: "transform 160ms ease, color 160ms ease" }}>→</div>
         </div>
-        {metric != null && (
-          <div style={{ fontSize: 22, fontWeight: 700, color: t?.fg ?? "var(--fg)", marginTop: 12, letterSpacing: "-0.02em", lineHeight: 1.1 }}>{metric}</div>
-        )}
         {metricSub && <div style={{ fontSize: 11, color: "var(--fg-muted)", marginTop: 3 }}>{metricSub}</div>}
-        <div style={{ fontSize: 11.5, color: "var(--fg-muted)", marginTop: metric != null ? 10 : 8, lineHeight: 1.55 }}>{desc}</div>
+        <div style={{ fontSize: 11.5, color: "var(--fg-muted)", marginTop: 8, lineHeight: 1.55 }}>{desc}</div>
       </div>
     </Link>
   );
