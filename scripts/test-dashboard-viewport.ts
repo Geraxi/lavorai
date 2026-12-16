@@ -94,9 +94,25 @@ const fixtureCss=`
 `;
 async function main(){
   fixtures.set("@/components/dashboard-cv-preview",{DashboardCvPreview:()=>h("div",{id:"cv-preview-root"})});
+  const activityPath = "@/components/ui-premium/activity-panel";
+  const { ActivityPanel } = moduleAt(resolve("src/components/ui-premium/activity-panel"));
+  let checkedActivityProps = false;
+  fixtures.set(activityPath, {
+    ActivityPanel: (props: React.ComponentProps<typeof ActivityPanel>) => {
+      // Static React rendering alone does not enforce the Next.js RSC boundary.
+      // Exercise the populated activity branch and reject callbacks in its DTO.
+      JSON.stringify(props, (key, value) => {
+        assert.notEqual(typeof value, "function", `ActivityPanel prop ${key} must be serializable`);
+        return value;
+      });
+      checkedActivityProps = true;
+      return h(ActivityPanel, props);
+    },
+  });
   const {default:dashboard}=moduleAt(resolve("src/app/(app)/dashboard/page.tsx"));
   const {AppShell}=moduleAt(resolve("src/components/design/app-shell.tsx"));
   const rendered=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await dashboard()));
+  assert.ok(checkedActivityProps, "The dashboard fixture renders the populated activity panel");
   const compiledCss=buildDashboardFixtureCss(cssFiles);
   const client=await build({stdin:{contents:`import React from "react";import {createRoot,hydrateRoot} from "react-dom/client";
 import {DashboardActivityChart} from "./src/components/dashboard-activity-chart";
