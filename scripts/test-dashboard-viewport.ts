@@ -169,8 +169,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.match(await page.locator(".pm-topbar-btn").evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient/);
     assert.equal(await page.locator(".dash .peak-kpi-icon").count(),5);
     assert.equal(await page.locator(".dash-stat .peak-kpi-stroke").count(),3,"No synthetic sparklines for totals without history");
-    assert.equal(await page.locator(".dash-stat .peak-kpi-field").count(),3,"Artwork is confined to plots with history");
-    assert.equal(await page.locator(".dash-stat.is-static .peak-kpi-field").count(),0,"Totals keep a matte surface with no decoration");
+    assert.equal(await page.locator(".dash-stat .peak-kpi-field").count(),5,"The original Peak Chart field is restored to all five cards");
     const artwork = await page.locator(".dash-stat .peak-kpi-field").first().evaluate(node => getComputedStyle(node).backgroundImage);
     assert.ok(artwork.startsWith('url("data:image/png;base64,'),"Original field renderer is baked into the shared skin");
     assert.equal(await page.locator(".dash-stat.has-history .peak-kpi-dot").count(),3,"Varying real history gets a peak marker");

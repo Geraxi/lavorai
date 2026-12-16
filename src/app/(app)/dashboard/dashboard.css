@@ -541,13 +541,13 @@
   color: var(--pm-fg-2);
 }
 .dash-greeting-mark svg { color: var(--pm-green); }
-.dash .dash-stat {
-  --peak-surface: var(--dash-surface);
-  --peak-line: var(--dash-border);
-  --peak-ink: var(--pm-fg);
-  --peak-muted: var(--pm-muted);
+.dash .peak-kpi-icon {
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  background: linear-gradient(145deg, color-mix(in srgb, currentColor 19%, transparent), transparent);
+  box-shadow: inset 0 1px 0 #ffffff17;
 }
-.dash .peak-kpi-value { font-weight: 630; }
+.dash .peak-kpi-value { font-weight: 710; }
+.dash .peak-kpi-card:hover .peak-kpi-icon { background-color: color-mix(in srgb, currentColor 12%, transparent); }
 .dash .pm-card-head h2 svg { color: var(--pm-green); }
 .dash .dash-feed .pm-activity-tabs button.is-active {
   color: var(--pm-fg);

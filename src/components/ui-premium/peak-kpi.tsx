@@ -43,8 +43,8 @@ export function PeakKpiCard({
   const stops = peak && gradient ? Array.from({ length: 11 }, (_, i) => i / 10) : null;
   const body = (
     <>
+      <span className="peak-kpi-field" aria-hidden="true" />
       {renderPlot && <div className="peak-kpi-plot">
-        {curve && <span className="peak-kpi-field" aria-hidden="true" />}
         {visual ? <div className="peak-kpi-visual">{visual}</div> : curve ? (
           <svg viewBox="0 0 200 47" preserveAspectRatio="none" role="img" aria-label={chartLabel ?? label}>
             {stops && peak && <defs>
