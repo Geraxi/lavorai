@@ -23,7 +23,7 @@ export default async function ProductPage({ searchParams }: { searchParams?: Pro
  const preferenceToggleHref = `/admin/product?${preferenceQuery.toString()}#preferenze`;
  return (
   <div className="adm-page">
-    <GrowthHeader title="Product" sub="Attivazione, utilizzo e affidabilità dell’esperienza." active="/admin/product" query={query} />
+    <GrowthHeader title="Product" query={query} />
     <div className="adm-product-overview">
       <ActivationEvidence metrics={activation} />
       <div className="adm-product-side">

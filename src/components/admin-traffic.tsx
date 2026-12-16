@@ -90,7 +90,6 @@ export async function AdminTraffic({ days = 7 }: { days?: number } = {}) {
     <div className="adm-page adm-traffic-page">
       <PageTitle
         title="Traffico sito"
-        sub="Scopri da dove arrivano i tuoi visitatori e come interagiscono con la piattaforma."
         actions={
           <>
             <AdminRangeSelect value={P} />

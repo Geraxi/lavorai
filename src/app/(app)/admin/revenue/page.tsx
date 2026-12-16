@@ -15,7 +15,7 @@ export default async function RevenuePage({ searchParams }: { searchParams?: Pro
   const purchases = new Set(m.events.filter(e => e.name === "purchase_completed").map(e => e.userId || e.sessionId).filter(Boolean)).size;
   return (
     <div className="adm-page">
-      <GrowthHeader title="Revenue" sub="Abbonamenti, checkout e priorità di conversione." active="/admin/revenue" query={query} />
+      <GrowthHeader title="Revenue" query={query} />
       <div className="adm-revenue-kpis">
         <Kpi label="MRR attuale" value={`€${m.mrr.toLocaleString("it-IT", { maximumFractionDigits: 2 })}`} sub="Solo subscription Stripe attive" tone="good" icon={<CircleDollarSign size={15} />} />
         <Kpi label="Paganti attivi" value={m.activePaid.length} sub={`${activePro} Pro · ${activePlus} Pro+`} icon={<CreditCard size={15} />} />

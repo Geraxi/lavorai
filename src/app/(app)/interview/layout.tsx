@@ -24,7 +24,6 @@ export default async function InterviewLayout({ children }: { children: React.Re
         <header className="pm-page-head">
           <div>
             <h1>Colloqui</h1>
-            <p className="pm-muted">Inviti a colloquio ricevuti o segnati da te nelle candidature.</p>
           </div>
         </header>
         <section className="pm-card" aria-labelledby="iv-list-title">

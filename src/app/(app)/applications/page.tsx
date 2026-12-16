@@ -284,11 +284,6 @@ export default function ApplicationsPage() {
         <header className="pm-page-head">
           <div>
             <h1>{t("title")}</h1>
-            <p>
-              {data ? `${data.summary.total} ${data.summary.total === 1 ? tr("candidatura", "application") : tr("candidature", "applications")}` : "—"}
-              {" · "}
-              {rangeLabel(range, t)}
-            </p>
           </div>
           <div className="pm-page-actions">
             <div className="pm-seg" role="group" aria-label={tr("Periodo", "Period")}>
@@ -551,12 +546,3 @@ function relativeTime(d: Date, en = false): string {
 }
 
 
-function rangeLabel(
-  r: "today" | "week" | "month" | "all",
-  t: (key: string) => string,
-): string {
-  if (r === "today") return t("rangeToday");
-  if (r === "week") return t("rangeWeek");
-  if (r === "month") return t("rangeMonth");
-  return t("rangeAll");
-}

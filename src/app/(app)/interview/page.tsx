@@ -79,19 +79,6 @@ export default async function InterviewHubPage() {
           Preparati al{" "}
           <span style={{ color: "hsl(var(--primary))" }}>colloquio</span>
         </h1>
-        <p
-          style={{
-            fontSize: 15.5,
-            color: "var(--fg-muted)",
-            lineHeight: 1.6,
-            marginTop: 14,
-            maxWidth: 720,
-          }}
-        >
-          Allenati con il Mock Interview: domande simulate dall&apos;AI sul tuo
-          CV e sul ruolo, con feedback turn-by-turn. Il Copilot live durante la
-          call (teleprompter + audio capture) è in arrivo.
-        </p>
       </div>
 
       {/* TWO MODE CARDS */}

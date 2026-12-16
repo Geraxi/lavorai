@@ -26,7 +26,7 @@ export default async function AdminReliabilityPage({ searchParams }: { searchPar
   const d = m.delivery;
   return (
     <div className="adm-page adm-reliability-page">
-      <PageTitle title="Affidabilità" sub={`Ultimi ${days} giorni · account interni/test esclusi · stati derivati dalle prove di invio`}
+      <PageTitle title="Affidabilità"
         actions={<nav className="adm-reliability-period" aria-label="Periodo di analisi">{[7, 14, 30, 90].map((r) => <a key={r} href={`?range=${r}`} className="adm-btn sm" aria-current={r===days ? "page" : undefined}>{r}g</a>)}</nav>} />
       <div className="adm-revenue-kpis">
         <Kpi label="Consegna confermata" value={pct(d.confirmedRate)} sub={`${d.byStatus.confirmed_submitted} di ${d.outcomes} esiti (ricevuta ATS o email consegnata)`} tone="good" />
@@ -43,7 +43,7 @@ export default async function AdminReliabilityPage({ searchParams }: { searchPar
             : `${m.aiCost.tokensPerCompleted === null ? "—" : Math.round(m.aiCost.tokensPerCompleted).toLocaleString("it-IT")} token/completata · ${m.aiCost.pricedFully ? "prezzi da AI_PRICING_USD_PER_MTOK" : "prezzi modello non configurati: solo token"}`} />
       </div>
       <div className="adm-reliability-reports">
-        <section className="adm-card"><div className="adm-card-head"><div><div className="adm-card-title">Stato candidature create</div><div className="adm-card-sub">{d.created} nel periodo, stati espliciti derivati</div></div></div>
+        <section className="adm-card"><div className="adm-card-head"><div><div className="adm-card-title">Stato candidature create</div><div className="adm-card-sub">{d.created} nel periodo · account interni esclusi · stati basati sulle prove</div></div></div>
           {Object.entries(d.byStatus).map(([k, v]) => <Row key={k} label={LABELS[k] ?? k} value={v} />)}</section>
         <section className="adm-card"><div className="adm-card-head"><div><div className="adm-card-title">Per canale</div><div className="adm-card-sub">confermate · non verificate · fallite</div></div></div>
           {d.byChannel.length ? d.byChannel.map(([channel, c]) => <Row key={channel} label={channel} value={`${c.confirmed} · ${c.unverified} · ${c.failed}`} />) : <Row label="Nessun esito" value="" />}</section>

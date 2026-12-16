@@ -80,7 +80,6 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
         <header className="pm-page-head">
           <div>
             <h1>Analisi</h1>
-            <p className="pm-muted">Cosa succede agli invii confermati negli {periodLabel}: risposte, colloqui e qualità della ricerca.</p>
           </div>
           <nav className="pm-page-actions" aria-label="Periodo di analisi">
             <div className="pm-seg">

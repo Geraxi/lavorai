@@ -10,7 +10,7 @@ export default async function DbHealthPage() {
   const report = await getDbDiagnostics();
   return (
     <section className="adm-page" style={{ maxWidth: 1100 }}>
-      <PageTitle title="Database diagnostic" sub="Read-only comparison. Connection strings and credentials are never rendered." />
+      <PageTitle title="Database diagnostic" />
       <div className="adm-db-checks">
         {[report.database, report.direct].map(check => (
           <Kpi key={check.target.label} label={check.target.label}
@@ -22,7 +22,7 @@ export default async function DbHealthPage() {
           sub="Identità del database di destinazione" tone={report.sameDatabase ? "good" : "warn"} />
       </div>
       <div className="adm-card">
-        <h2 className="adm-card-title">Dettaglio tecnico</h2>
+        <h2 className="adm-card-title">Dettaglio tecnico</h2><p className="adm-card-sub">Read-only. Connection strings and credentials are never shown.</p>
         <pre className="adm-db-json">{JSON.stringify(report, null, 2)}</pre>
       </div>
     </section>

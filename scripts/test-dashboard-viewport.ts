@@ -383,6 +383,11 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     for (const {name,view,count,plots,first} of routes) {
       fixturePath = name === "admin" ? "/admin" : `/${name}`;
       const routeMarkup=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},view));
+      if(name==="analytics" || name==="applications") {
+        const heading=routeMarkup.match(/<header class="pm-page-head">[\s\S]*?<\/header>/)?.[0];
+        assert.ok(heading?.includes("<h1"));
+        assert.doesNotMatch(heading!,/<p(?:>| )/);
+      }
       await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}</style><body>${routeMarkup}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
       for (const [width,height] of [[1440,900],[1280,800],[390,844],[320,720]]) {
         await page.setViewportSize({width,height});
@@ -470,6 +475,8 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
       fixturePath=`/admin/${name}`;
       const html=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await AdminLayout({children:await component({})})));
       await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}${densityCss}</style><body>${html}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
+      assert.equal(await page.locator(".adm-pagetitle h1").count(),1,`${name}: title remains`);
+      assert.equal(await page.locator(".adm-pagetitle p").count(),0,`${name}: no redundant introduction`);
     };
     const Growth=moduleAt(resolve("src/app/(app)/admin/growth/page.tsx")).default;
     await renderAdminRoute("growth",Growth);

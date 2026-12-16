@@ -180,7 +180,6 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
     <div className="adm-page adm-users-page">
       <PageTitle
         title={`Utenti reali (${total})`}
-        sub="Gestisci gli utenti reali della piattaforma. Sono esclusi automaticamente test e account interni."
         actions={
           <>
             <Link href={qs({ includeTest: includeTest ? undefined : "1", p: undefined })} className="adm-btn">{includeTest ? "Solo reali" : "Includi test"}</Link>

@@ -88,8 +88,6 @@ export default async function AdminAutomationPage() {
     <div className="adm-page adm-automation-page">
       <PageTitle
         title="Automazione & Utenti"
-        sub="Gestisci test, nudges, popup e l’assistente AI."
-        actions={<span className="adm-quote">"Più applicazioni, più opportunità."</span>}
       />
 
       <div className="adm-automation-kpis">

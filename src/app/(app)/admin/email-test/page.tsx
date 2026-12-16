@@ -15,13 +15,12 @@ export default function AdminEmailTestPage() {
       <PageTitle
         crumb="Email test"
         title="Email test"
-        sub="One owned-destination diagnostic. Pause stays on. No retry. Visible only to admins."
       />
       <section className="adm-card">
         <div className="adm-card-head">
           <div>
             <div className="adm-card-title">Send one test email</div>
-            <div className="adm-card-sub">Allowlisted destination only. Duplicate runKey is refused.</div>
+            <div className="adm-card-sub">Allowlisted destination only. Pause stays on. No retry; duplicate runKey is refused.</div>
           </div>
         </div>
         <EmailTestAdminPanel destination={DESTINATION} defaultRunKey={DEFAULT_RUN_KEY} />

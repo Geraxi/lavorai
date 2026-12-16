@@ -113,8 +113,6 @@ export default async function AdminJobsPage({ searchParams }: { searchParams?: P
     <div className="adm-page adm-jobs-page">
       <PageTitle
         title="Job pool & motore"
-        sub="Gestisci le fonti di annunci, monitora il motore di ricerca e controlla le automazioni."
-        actions={<span className="adm-quote">"Più opportunità, più persone nel posto giusto."</span>}
       />
 
       <div className="adm-overview-kpis">

@@ -6,9 +6,9 @@ import type { loadAdminGrowthMetrics } from "@/lib/admin-growth-metrics";
 
 type Metrics = Awaited<ReturnType<typeof import("@/lib/admin-growth-metrics").loadAdminGrowthMetrics>>;
 
-export function GrowthHeader({ title, sub, active, query }: { title: string; sub: string; active: string; query: { range?: string; from?: string; to?: string } }) {
+export function GrowthHeader({ title, query }: { title: string; query: { range?: string; from?: string; to?: string } }) {
   return <>
-    <PageTitle title={title} sub={sub} actions={<AdminPeriodPicker range={query.range} from={query.from} to={query.to} />} />
+    <PageTitle title={title} actions={<AdminPeriodPicker range={query.range} from={query.from} to={query.to} />} />
   </>;
 }
 

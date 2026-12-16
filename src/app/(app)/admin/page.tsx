@@ -304,7 +304,6 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
     <div className="adm-page adm-overview">
       <PageTitle
         title="Panoramica"
-        sub="Controlla lo stato della piattaforma, monitora le performance e gestisci le operazioni."
         actions={<AdminRangeSelect value={DAYS} />}
       />
 
