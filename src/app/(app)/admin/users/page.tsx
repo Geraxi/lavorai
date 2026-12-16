@@ -202,13 +202,13 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
           {unpaidProCount > 0 && <> Altri <b style={{ color: "#fbbf24" }}>{unpaidProCount}</b> hanno un piano Pro ma nessun abbonamento pagante attuale: <Link href={qs({ plan: "unpaid", p: undefined, sel: undefined })} className="adm-link">vedili</Link>.</>}
         </div>
       )}
-      <div className={selected ? "adm-users-layout has-detail" : "adm-users-layout"}>
+      <div className={selected ? `adm-users-layout has-detail${sp.sel === selected.id ? " has-explicit-detail" : ""}` : "adm-users-layout"}>
         {/* Tabella */}
         <div className="adm-card adm-users-list-card">
           <div className="adm-filterbar">
             <div style={{ position: "relative" }}>
               <Search size={13} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--fg-subtle)" }} />
-              <input type="search" placeholder="Cerca utenti, email o codice…" style={{ width: "100%", padding: "8px 12px 8px 30px", borderRadius: 8, background: "var(--bg-sunken)", border: "1px solid var(--border-ds)", color: "var(--fg)", fontSize: 12.5, outline: "none" }} />
+              <input type="search" aria-label="Cerca utenti, email o codice" placeholder="Cerca utenti, email o codice…" style={{ width: "100%", padding: "8px 12px 8px 30px", borderRadius: 8, background: "var(--bg-sunken)", border: "1px solid var(--border-ds)", color: "var(--fg)", fontSize: 12.5, outline: "none" }} />
             </div>
             <HScroll className="adm-filter-pills" ariaLabel="Filtra per piano">
               {([["", "Tutti i piani"], ["paying", `Paganti (${payingCount})`], ["unpaid", `Pro senza pagamento (${unpaidProCount})`], ["free", "Free"]] as const).map(([k, l]) => (
@@ -234,8 +234,8 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
                       <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                         <Avatar email={u.email} name={u.name} />
                         <div style={{ minWidth: 0 }}>
-                          <div className="adm-ellipsis" style={{ color: "var(--fg)", fontWeight: 500 }}>{u.email}</div>
-                          <div className="adm-ellipsis" style={{ color: "var(--fg-subtle)", fontSize: 11 }}>{u.name ?? "—"}</div>
+                          <div className="adm-ellipsis" title={u.email} style={{ color: "var(--fg)", fontWeight: 500 }}>{u.email}</div>
+                          <div className="adm-ellipsis" title={u.name ?? undefined} style={{ color: "var(--fg-subtle)", fontSize: 11 }}>{u.name ?? "—"}</div>
                         </div>
                       </div>
                       <span className={`adm-pill ${u.emailVerified ? "good" : "warn"}`} style={{ padding: "3px 9px", fontSize: 10.5, justifySelf: "start" }}><span className="dot" />{u.emailVerified ? "Verificata" : "In attesa"}</span>
@@ -275,7 +275,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
                 <div style={{ fontSize: 11.5, color: "var(--fg-muted)" }}>{selected.name ?? "—"}</div>
                 <span className={`adm-pill ${selected.emailVerified ? "good" : "warn"}`} style={{ marginTop: 5, padding: "3px 9px", fontSize: 10.5 }}><span className="dot" />{selected.emailVerified ? "Verificata" : "In attesa"}</span>
               </div>
-              <X size={14} style={{ color: "var(--fg-subtle)" }} />
+
             </div>
 
             <HScroll className="adm-tabs" role="tablist" ariaLabel="Dettaglio utente" style={{ marginTop: 12, borderBottom: "1px solid var(--border-ds)", flexShrink: 0 }}>

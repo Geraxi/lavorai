@@ -57,13 +57,14 @@ async function main() {
   const source = ts.transpileModule(readFileSync(pageFile, "utf8"), {
     compilerOptions: { esModuleInterop: true, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
-  const exports: { default?: (props: { searchParams: Promise<{ plan: string }> }) => Promise<React.ReactElement> } = {};
+  const exports: { default?: (props: { searchParams: Promise<{ plan: string; sel?: string }> }) => Promise<React.ReactElement> } = {};
   const requirePage = createRequire(pageFile);
   runInNewContext(source, {
     exports, URL, URLSearchParams, Date,
     require: (id: string) => mocks.has(id) ? mocks.get(id) : id.endsWith(".css") ? {} : requirePage(id),
   }, { filename: pageFile });
   const html = renderToStaticMarkup(await exports.default!({ searchParams: Promise.resolve({ plan: "paying" }) }));
+  const selectedHtml = renderToStaticMarkup(await exports.default!({ searchParams: Promise.resolve({ plan: "paying", sel: "fixture-6" }) }));
   const baseCss = readFileSync("src/app/(app)/admin/layout.tsx", "utf8").match(/<style>\{\x60([\s\S]*?)\x60\}<\/style>/)?.[1];
   assert.ok(baseCss, "Load real admin layout CSS");
   const usersCss = readFileSync("src/app/(app)/admin/users/users-layout.css", "utf8");
@@ -74,12 +75,13 @@ async function main() {
   try {
     const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
     await page.route("**/*", route => route.abort());
-    await page.setContent(`<!doctype html><meta charset="utf-8"><style>
+    const render = (markup: string) => page.setContent(`<!doctype html><meta charset="utf-8"><style>
       * { box-sizing: border-box; } body { margin: 0; font: 14px sans-serif; }
       :root { --bg-elev: #fff; --border-ds: #ddd; --primary: 145 50% 25%; }
       @media (min-width: 1024px) { .fixture-shell { margin-inline-start: 220px; } }
       ${baseCss}${usersCss}
-    </style><main class="fixture-shell"><div class="adm-root"><div class="adm-content">${html}</div></div></main>`);
+    </style><main class="fixture-shell"><div class="adm-root"><div class="adm-content">${markup}</div></div></main>`);
+    await render(html);
 
     const gridLayout = () => page.evaluate(() => {
       const area = document.querySelector<HTMLElement>(".adm-users-table-scroll")!;
@@ -125,6 +127,11 @@ async function main() {
     assert.ok(mobile.stacked && mobile.bodyFits && mobile.scrollX === 0);
     assert.equal(await page.locator(".adm-users-table-head").isVisible(), false);
     assert.ok(await page.locator(".adm-users-row").first().getByText("Verificata").isVisible());
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await render(selectedHtml);
+    assert.ok(await page.locator(".adm-users-details").getByText(users[6].email, { exact: true }).count());
+    assert.ok(await page.locator(".adm-users-details").evaluate(el=>el.getBoundingClientRect().top < el.parentElement!.querySelector(".adm-users-list-card")!.getBoundingClientRect().top));
+    assert.equal(await page.locator(".adm-users-row").count(), users.length, "Opening details leaves all rows and controls available");
     console.log("PASS admin users layout: aligned header, contained overflow, wide rail and narrow mobile/tablet layout on synthetic data");
   } finally {
     await browser.close();

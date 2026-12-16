@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export default function AdminAtsTestPage() {
   const destinations = parseAtsTestDestinations();
   return (
-    <div className="adm-page">
+    <div className="adm-page adm-diagnostic-page">
       <PageTitle
         crumb="ATS test"
         title="ATS test"
