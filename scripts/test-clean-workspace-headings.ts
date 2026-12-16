@@ -6,7 +6,7 @@ const app = "src/app/(app)/";
 const routeFiles = [
   "questions/questions-view.tsx", "applications/page.tsx", "materiali/materiali-view.tsx",
   "analytics/page.tsx", "jobs/page.tsx", "interview/page.tsx", "cv/cv-builder.tsx",
-  "founder-coach/layout.tsx", "admin/_ui.tsx",
+  "admin/_ui.tsx",
 ].map(file => app + file).concat("src/components/job-swiper.tsx");
 
 for (const name of routeFiles) {

@@ -44,16 +44,33 @@ const PAGE_SPRING = { type: "spring", duration: 0.5, bounce: 0.2 } as const;
 /* The one elastic moment: the fan opening the first time it is seen. */
 const ENTRANCE_SPRING = { type: "spring", duration: 0.8, bounce: 0.3 } as const;
 
-function useCompact(ref: React.RefObject<HTMLElement | null>) {
-  const [compact, setCompact] = React.useState(false);
+function useFanSize(root: React.RefObject<HTMLElement | null>, card: React.RefObject<HTMLElement | null>) {
+  const [size, setSize] = React.useState({ stage: 0, width: 250, height: 330 });
   React.useEffect(() => {
-    const node = ref.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 640));
-    observer.observe(node);
+    if (!root.current || !card.current) return;
+    const stage = root.current;
+    const sample = card.current;
+    const measure = () => setSize({ stage: stage.clientWidth, width: sample.offsetWidth, height: sample.offsetHeight });
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    observer.observe(sample);
     return () => observer.disconnect();
-  }, [ref]);
-  return compact;
+  }, [root, card]);
+  return size;
+}
+
+function fanSpacing(stage: number, width: number, height: number, visible: number, angle: number, desired: number) {
+  // The bottom pivot makes rotation push the upper corners toward the stage edge.
+  let spacing = desired;
+  for (let distance = 1; distance <= visible; distance++) {
+    const theta = distance * angle * Math.PI / 180;
+    const scale = 1 - distance * .07;
+    const rotatedEdge = scale * (width / 2 * Math.cos(theta) + height * 1.2 * Math.sin(theta));
+    spacing = Math.min(spacing, (stage / 2 - 12 - rotatedEdge) / distance);
+  }
+  return Math.max(0, spacing);
 }
 
 export function CardFanCarousel({
@@ -74,7 +91,8 @@ export function CardFanCarousel({
   const rootRef = React.useRef<HTMLDivElement>(null);
   const inView = useInView(rootRef, { once: true, amount: 0.35 });
   const reduced = useReducedMotion() ?? false;
-  const compact = useCompact(rootRef);
+  const sampleRef = React.useRef<HTMLDivElement>(null);
+  const size = useFanSize(rootRef, sampleRef);
   const regionId = React.useId();
 
   const go = React.useCallback((next: number) => {
@@ -105,8 +123,9 @@ export function CardFanCarousel({
     return () => window.clearTimeout(timer);
   }, [inView, hasEntered]);
 
-  const maxVisible = compact ? 1 : 2;
-  const spread = (hovered && !compact ? 1.32 : 1) * (compact ? 0.62 : 1);
+  const maxVisible = size.stage >= 760 ? 2 : size.stage >= 440 ? 1 : 0;
+  const angle = maxVisible === 2 ? (hovered ? 11 : 9) : 7;
+  const spacing = fanSpacing(size.stage, size.width, size.height, maxVisible, angle, maxVisible === 2 ? (hovered ? 185 : 150) : 94);
   const entered = inView || reduced;
 
   return (
@@ -121,7 +140,7 @@ export function CardFanCarousel({
         onKeyDown={onKeyDown}
         onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }}
         onPointerLeave={() => setHovered(false)}
-        className="relative mx-auto h-[400px] w-full max-w-[880px] touch-pan-y select-none rounded-[28px] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00efa0]/80 sm:h-[480px]"
+        className="relative mx-auto h-[400px] w-full max-w-[1080px] touch-pan-y select-none rounded-[28px] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#00efa0]/80 sm:h-[480px]"
       >
         {items.map((item, index) => {
           let offset = index - active;
@@ -131,9 +150,9 @@ export function CardFanCarousel({
           const isActive = offset === 0;
           const visible = distance <= maxVisible;
           const target = {
-            x: offset * 150 * spread,
-            y: distance * distance * 14 * (compact ? 0.7 : 1),
-            rotate: offset * 9 * spread,
+            x: offset * spacing,
+            y: distance * distance * (maxVisible === 2 ? 11 : 8),
+            rotate: offset * angle,
             scale: 1 - distance * 0.07,
             opacity: visible ? (distance <= 1 ? 1 : 0.85) : 0,
           };
@@ -141,6 +160,8 @@ export function CardFanCarousel({
           return (
             <motion.div
               key={item.id}
+              ref={index === 0 ? sampleRef : undefined}
+              data-fan-visible={visible}
               role="group"
               aria-roledescription="slide"
               aria-label={`${positionLabel(index, total)}: ${item.label}`}
@@ -151,7 +172,7 @@ export function CardFanCarousel({
               transition={reduced ? { duration: 0 } : hasEntered ? PAGE_SPRING : { ...ENTRANCE_SPRING, delay: Math.min(distance, 3) * 0.06 }}
               drag={isActive && !reduced ? "x" : false}
               dragConstraints={{ left: 0, right: 0 }}
-              dragElastic={0.35}
+              dragElastic={maxVisible ? 0.2 : 0.06}
               onDragEnd={isActive ? onDragEnd : undefined}
               onClick={() => { if (!isActive) go(index); }}
               style={{ zIndex: 50 - distance, transformOrigin: "50% 120%", pointerEvents: visible ? "auto" : "none" }}
@@ -177,7 +198,7 @@ export function CardFanCarousel({
         })}
       </div>
 
-      <div className="mt-6 flex items-center justify-center gap-3 sm:gap-5">
+      <div className="mt-6 flex items-center justify-center gap-1 min-[360px]:gap-3 sm:gap-5">
         <button
           type="button"
           onClick={() => go(active - 1)}
@@ -196,7 +217,7 @@ export function CardFanCarousel({
               aria-controls={regionId}
               aria-current={index === active ? "true" : undefined}
               aria-label={goToLabel(item, index)}
-              className="group grid h-10 w-7 place-items-center rounded-full sm:w-8 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="group grid h-10 w-6 min-[360px]:w-7 place-items-center rounded-full sm:w-8 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <span
                 aria-hidden="true"

@@ -6,6 +6,7 @@ import { useLocale } from "next-intl";
 import { AppTopbar } from "@/components/design/topbar";
 import type { DeliveryView } from "@/lib/application-delivery-view";
 import { materialText } from "./materiali-copy";
+import { materialSent } from "./materiali-evidence";
 import {
   ArrowDown, ArrowUpRight, BriefcaseBusiness, Check, ChevronRight,
   CircleAlert, Clock3, Download, FileCheck2, FileText, Mail,
@@ -42,7 +43,6 @@ const TABS: Tab[] = ["cv", "changes", "letter", "job"];
 type Sort = "newest" | "oldest" | "match";
 
 const humanReplyKinds = new Set(["risposta", "colloquio", "rifiutata"]);
-export const materialSent = (item: MaterialItem) => ["confirmed", "delivered"].includes(item.delivery?.phase ?? "");
 const sent = materialSent;
 const review = (item: MaterialItem) => ["failed", "needs_answers", "awaiting_consent"].includes(item.status) || ["accepted", "unconfirmed", "failed", "manual"].includes(item.delivery?.phase ?? "") || (item.status === "success" && !sent(item));
 const ready = (item: MaterialItem) => !sent(item) && !review(item) && (item.hasPdf || item.hasDocx);
