@@ -84,9 +84,10 @@ function tenantSourceWhere(tenants:string[]) {
 const targetSelect={id:true,externalId:true,url:true,source:true} as const;
 
 /**
- * Prefer open unclassified (Italian first), then open with stale publication
- * evidence, then closed rows due for reopen detection. Closed 404s must not
- * monopolize every 200-row batch ahead of live Italian offers.
+ * Prefer open jobs that have never been checked (Italian boards first), then
+ * due unclassified rows, then aging publication evidence, then closed rows.
+ * A transient 429 stamps catalogueCheckedAt, so the next batch moves on
+ * instead of retrying that row or a closed 404 ahead of live offers.
  */
 export async function selectRecruiteeRefreshTargets(
  db:PrismaClient,
@@ -107,36 +108,41 @@ export async function selectRecruiteeRefreshTargets(
   }
  };
  const remaining=()=>Math.max(0,limit-out.length);
- // Null checks first so a transient failure is not retried ahead of never-checked rows.
  const neverChecked={catalogueCheckedAt:null};
- const checkedOrder=[{catalogueCheckedAt:{sort:'asc' as const,nulls:'first' as const}},{id:'asc' as const}];
+ const idOrder=[{id:'asc' as const}];
+ const checkedOrder=[{catalogueCheckedAt:'asc' as const},{id:'asc' as const}];
  const dueBefore=new Date(+now-6*60*60_000);
+ const open={closedAt:null};
 
  async function fill(where:object,orderBy:object[]){
   if(!remaining())return;
   push(await db.job.findMany({where,orderBy,take:remaining(),select:targetSelect}));
  }
 
- // 1. Open unclassified: Italian never-checked, then other never-checked,
- //    then previously checked (oldest attempt) so 404/429 rotation still advances.
+ // 1. Open and never checked. Italian boards first, then everyone else by id.
+ //    Includes rows that already have a capability: sync used to clear the
+ //    check stamp without leaving a usable classification.
  if(italianOr.length){
-  await fill({AND:[sourceWhere,{closedAt:null},unclassified,neverChecked,{OR:italianOr}]},[{id:'asc'}]);
+  await fill({AND:[sourceWhere,open,neverChecked,{OR:italianOr}]},idOrder);
  }
- await fill({AND:[sourceWhere,{closedAt:null},unclassified,neverChecked,{NOT:{OR:italianOr}}]},[{id:'asc'}]);
- if(italianOr.length){
-  await fill({AND:[sourceWhere,{closedAt:null},unclassified,{OR:italianOr}]},checkedOrder);
- }
- await fill({AND:[sourceWhere,{closedAt:null},unclassified,{NOT:{OR:italianOr}}]},checkedOrder);
+ await fill({AND:[sourceWhere,open,neverChecked,{NOT:{OR:italianOr}}]},idOrder);
 
- // 2. Open rows with aging publication evidence, never-checked or due (>6h).
+ // 2. Open unclassified already attempted, but not within the last 6 hours.
+ if(italianOr.length){
+  await fill({AND:[sourceWhere,open,unclassified,{OR:italianOr},{catalogueCheckedAt:{lt:dueBefore}}]},checkedOrder);
+ }
+ await fill({AND:[sourceWhere,open,unclassified,{NOT:{OR:italianOr}},{catalogueCheckedAt:{lt:dueBefore}}]},checkedOrder);
+
+ // 3. Open rows whose publication evidence is aging and whose last attempt is due.
  const staleBefore=new Date(+now-PUBLICATION_FRESH_MS/2);
- const aging={closedAt:null,applicationFormCapability:{in:['standard','questions','unsupported']},OR:[{publicationVerifiedAt:null},{publicationVerifiedAt:{lt:staleBefore}}]};
- await fill({AND:[sourceWhere,aging,neverChecked]},[{publicationVerifiedAt:{sort:'asc',nulls:'first'}},{id:'asc'}]);
- await fill({AND:[sourceWhere,aging,{catalogueCheckedAt:{lt:dueBefore}}]},[{publicationVerifiedAt:{sort:'asc',nulls:'first'}},{id:'asc'}]);
+ const aging={applicationFormCapability:{in:['standard','questions','unsupported']},OR:[{publicationVerifiedAt:null},{publicationVerifiedAt:{lt:staleBefore}}]};
+ await fill({AND:[sourceWhere,open,aging,{catalogueCheckedAt:{lt:dueBefore}}]},[{publicationVerifiedAt:{sort:'asc',nulls:'first'}},{id:'asc'}]);
 
- // 3. Closed / leftover reopen checks: never-checked, then stale (>24h).
+ // 4. Closed rows never checked, only after every open never-checked row is queued.
+ await fill({AND:[sourceWhere,neverChecked]},idOrder);
+
+ // 5. Anything last attempted more than a day ago (reopen / TTL), oldest first.
  const reopenBefore=new Date(+now-PUBLICATION_FRESH_MS);
- await fill({AND:[sourceWhere,neverChecked]},[{id:'asc'}]);
  await fill({AND:[sourceWhere,{catalogueCheckedAt:{lt:reopenBefore}}]},checkedOrder);
  return out;
 }
