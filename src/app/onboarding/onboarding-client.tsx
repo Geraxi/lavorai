@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -114,8 +114,6 @@ export default function OnboardingClient({
   }));
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [replacingCv, setReplacingCv] = useState(false);
-  const uploadInFlight = useRef(false);
   const [cvInfo, setCvInfo] = useState<InitialCvState | null>(initial.cv);
   const [profile, setProfile] = useState<ProfileState | null>(initial.profile);
   // Ruoli: pre-popolati dai suggeriti AI dal CV (se disponibili), altrimenti
@@ -168,8 +166,7 @@ export default function OnboardingClient({
 
   async function onUpload(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!file || uploadInFlight.current) return;
-    uploadInFlight.current = true;
+    if (!file) return;
     setUploading(true);
     const fd = new FormData();
     fd.set("cv", file);
@@ -188,21 +185,18 @@ export default function OnboardingClient({
         chars: body.chars,
         preview: body.preview ?? "",
       });
-      const extracted = (body.profile ?? null) as ProfileState | null;
-      setProfile(extracted);
-      if (extracted) {
+      if (body.profile) {
+        const extracted = body.profile as ProfileState;
+        setProfile(extracted);
         if (extracted.suggestedRoles?.length) setRoles(extracted.suggestedRoles.map((title, i) => ({ title, selected: i < 3 })));
         else if (extracted.title) setRoles([{ title: extracted.title, selected: true }]);
         if (extracted.suggestedCities?.length) setLocations(extracted.suggestedCities.map((city, i) => ({ city, selected: i < 3 })));
         else if (extracted.city) setLocations([{ city: extracted.city, selected: true }]);
       }
-      setFile(null);
-      setReplacingCv(false);
       toast.success(t("cvUploaded"));
     } catch {
       toast.error(t("errorUpload"));
     } finally {
-      uploadInFlight.current = false;
       setUploading(false);
     }
   }
@@ -342,7 +336,7 @@ export default function OnboardingClient({
     }
   };
 
-  const canContinueStep0 = cvInfo !== null && !replacingCv;
+  const canContinueStep0 = cvInfo !== null;
 
   return (
     <div className="ob-root">
@@ -424,9 +418,6 @@ export default function OnboardingClient({
               file={file}
               setFile={setFile}
               uploading={uploading}
-              replacing={replacingCv}
-              onReplace={() => { setFile(null); setReplacingCv(true); }}
-              onCancel={() => { setFile(null); setReplacingCv(false); }}
               onUpload={onUpload}
             />
           )}
@@ -555,22 +546,17 @@ function StepCvUpload({
   file,
   setFile,
   uploading,
-  replacing,
-  onReplace,
-  onCancel,
   onUpload,
 }: {
   cvInfo: { filename: string; chars: number } | null;
   file: File | null;
   setFile: (f: File | null) => void;
   uploading: boolean;
-  replacing: boolean;
-  onReplace: () => void;
-  onCancel: () => void;
   onUpload: (e: FormEvent<HTMLFormElement>) => void;
 }) {
   const t = useTranslations("onboarding");
-  if (cvInfo && !replacing) {
+  // Se il CV è già stato adottato server-side, mostriamo uno stato "ready"
+  if (cvInfo) {
     return (
       <>
         <h1 style={stepTitle}>{t("cvReadyTitle")}</h1>
@@ -619,17 +605,17 @@ function StepCvUpload({
             {t("cvAnalyzed")}
           </span>
         </div>
-        <button type="button" className="ds-btn" style={{ marginTop: 14 }} onClick={onReplace}>
-          {t("cvReplace")}
-        </button>
+        <p style={{ fontSize: 12, color: "var(--fg-subtle)", marginTop: 14 }}>
+          {t("cvChangeHint")}
+        </p>
       </>
     );
   }
 
   return (
     <>
-      <h1 style={stepTitle}>{t(replacing ? "cvReplace" : "cvStartTitle")}</h1>
-      <p style={stepLead}>{t(replacing ? "cvReplaceBody" : "cvStartBody")}</p>
+      <h1 style={stepTitle}>{t("cvStartTitle")}</h1>
+      <p style={stepLead}>{t("cvStartBody")}</p>
 
       <form onSubmit={onUpload}>
         <label
@@ -703,7 +689,6 @@ function StepCvUpload({
             id="cv-input"
             type="file"
             accept=".pdf,.docx"
-            disabled={uploading}
             className="sr-only"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />
@@ -720,11 +705,6 @@ function StepCvUpload({
           </button>
         )}
       </form>
-      {replacing && (
-        <button type="button" className="ds-btn" style={{ marginTop: 12 }} onClick={onCancel} disabled={uploading}>
-          {t("cvKeepCurrent")}
-        </button>
-      )}
     </>
   );
 }

@@ -76,6 +76,10 @@ export function SectionCard({
   icon?: ReactNode;
 }) {
   const t = tone ? TONE[tone] : null;
+  if (metric != null) {
+    return <PeakKpiCard href={href} label={label} value={metric} icon={icon} color={t?.fg}
+      valueCaption={metricSub} hint={desc} className="admin-section-card" />;
+  }
   return (
     <Link href={href} className="admin-section-card" style={{ textDecoration: "none", color: "inherit", display: "block", height: "100%" }}>
       <div
@@ -113,11 +117,8 @@ export function SectionCard({
           </div>
           <div className="admin-arrow" style={{ fontSize: 14, color: "var(--fg-subtle)", transition: "transform 160ms ease, color 160ms ease" }}>→</div>
         </div>
-        {metric != null && (
-          <div style={{ fontSize: 22, fontWeight: 700, color: t?.fg ?? "var(--fg)", marginTop: 12, letterSpacing: "-0.02em", lineHeight: 1.1 }}>{metric}</div>
-        )}
         {metricSub && <div style={{ fontSize: 11, color: "var(--fg-muted)", marginTop: 3 }}>{metricSub}</div>}
-        <div style={{ fontSize: 11.5, color: "var(--fg-muted)", marginTop: metric != null ? 10 : 8, lineHeight: 1.55 }}>{desc}</div>
+        <div style={{ fontSize: 11.5, color: "var(--fg-muted)", marginTop: 8, lineHeight: 1.55 }}>{desc}</div>
       </div>
     </Link>
   );
@@ -201,16 +202,15 @@ export function ChartCard({
   );
 }
 
-// Header pagina compatto: breadcrumb "Admin / X" + titolo + sub; azioni a destra.
-export function PageTitle({ title, sub, actions, crumb }: { title: string; sub?: string; actions?: ReactNode; crumb?: string }) {
+// Header pagina compatto: titolo e azioni; nessun sottotitolo descrittivo.
+export function PageTitle({ title, actions, crumb }: { title: string; actions?: ReactNode; crumb?: string }) {
   return (
     <div className="adm-pagetitle" style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexShrink: 0, paddingBottom: 2 }}>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 12, color: "var(--fg-subtle)" }}>
+      <div className="adm-pagetitle-copy" style={{ minWidth: 0 }}>
+        <div className="adm-pagetitle-crumb" style={{ fontSize: 12, color: "var(--fg-subtle)" }}>
           Admin <span style={{ margin: "0 6px" }}>/</span> <span style={{ color: "var(--fg-muted)" }}>{crumb ?? title}</span>
         </div>
         <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.025em", margin: "2px 0 0", lineHeight: 1.15 }}>{title}</h1>
-        {sub && <p style={{ fontSize: 12.5, color: "var(--fg-muted)", margin: "3px 0 0" }}>{sub}</p>}
       </div>
       {actions && <div className="adm-pagetitle-actions" style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, paddingTop: 6 }}>{actions}</div>}
     </div>
@@ -624,8 +624,8 @@ export function FunnelBar({
 }) {
   const width = max > 0 ? Math.min(100, (Number(value) / max) * 100) : 0;
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "160px 1fr 60px 50px", gap: 10, alignItems: "center", padding: "8px 0", fontSize: 12 }}>
-      <div style={{ color: "var(--fg-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</div>
+    <div className="adm-funnel-row">
+      <div className="adm-funnel-label">{label}</div>
       <div style={{ height: 8, background: "var(--bg-sunken)", borderRadius: 4, overflow: "hidden" }}>
         <div style={{ width: `${width}%`, height: "100%", background: `linear-gradient(90deg, ${color}, color-mix(in srgb, ${color} 60%, transparent))`, borderRadius: 4 }} />
       </div>
@@ -654,7 +654,7 @@ export function ServiceRow({
   } as const;
   const s = map[status];
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "24px 1fr auto minmax(64px,auto)", gap: 10, alignItems: "center", padding: "9px 4px", fontSize: 12 }}>
+    <div className="adm-service-row">
       <div style={{ color: "var(--fg-muted)", display: "grid", placeItems: "center" }}>{icon}</div>
       <div style={{ color: "var(--fg)", fontWeight: 500 }}>{label}</div>
       <div style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, color: s.c, fontWeight: 600 }}>
@@ -807,9 +807,9 @@ export function DeliveryFunnel({ steps }: { steps: Array<{ label: string; value:
     return { d, color: colors[i % colors.length], x0, xm, cy, h0 };
   });
   return (
-    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-      <div style={{ flex: 1, minHeight: 120, position: "relative" }}>
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} aria-hidden="true">
+    <div className="adm-delivery-funnel">
+      <div className="adm-delivery-funnel-plot">
+        <svg className="adm-delivery-funnel-art" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} aria-hidden="true">
           <defs>
             {bands.map((b, i) => (
               <linearGradient key={i} id={`fg${i}`} x1="0" x2="1" y1="0" y2="0">
@@ -827,28 +827,28 @@ export function DeliveryFunnel({ steps }: { steps: Array<{ label: string; value:
           ))}
         </svg>
         {/* valori dentro/sopra ogni fascia */}
-        <div style={{ position: "absolute", inset: 0, display: "grid", gridTemplateColumns: `repeat(${n}, minmax(0,1fr))`, padding: `0 ${PAD}px` }}>
+        <div className="adm-delivery-funnel-values" style={{ gridTemplateColumns: `repeat(${n}, minmax(0,1fr))` }}>
           {steps.map((s, i) => (
-            <div key={s.label} style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", paddingLeft: 12, minWidth: 0 }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 2, background: "rgba(5,13,25,0.55)", backdropFilter: "blur(4px)", padding: "6px 10px", borderRadius: 10, border: "1px solid var(--border-ds)" }}>
+            <div key={s.label} className="adm-delivery-funnel-value">
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, background: "var(--bg-sunken)", padding: "5px 8px", borderRadius: 8, border: "1px solid var(--border-ds)" }}>
                 <div className="adm-num" style={{ fontSize: 20, fontWeight: 700, color: "var(--fg)", letterSpacing: "-0.02em", lineHeight: 1 }}>{s.value.toLocaleString("it-IT")}</div>
-                <div style={{ fontSize: 11, color: "var(--fg-muted)", whiteSpace: "nowrap" }}>{s.label} · <span className="adm-num" style={{ color: bands[i].color, fontWeight: 700 }}>{((s.value / base) * 100).toFixed(s.value / base < 0.1 ? 1 : 0)}%</span></div>
+                <div style={{ fontSize: 11, color: "var(--fg-muted)", overflowWrap: "anywhere" }}>{s.label} · <span className="adm-num" style={{ color: bands[i].color, fontWeight: 700 }}>{((s.value / base) * 100).toFixed(s.value / base < 0.1 ? 1 : 0)}%</span></div>
               </div>
             </div>
           ))}
         </div>
       </div>
       {/* cali tra una fase e la successiva */}
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${n}, minmax(0,1fr))`, padding: `0 ${PAD}px`, flexShrink: 0 }}>
+      <div className="adm-delivery-funnel-drops" style={{ gridTemplateColumns: `repeat(${n}, minmax(0,1fr))` }}>
         {steps.map((s, i) => {
-          if (i === 0) return <div key={s.label} style={{ fontSize: 11, color: "var(--fg-subtle)", paddingLeft: 12 }}>Base del funnel</div>;
+          if (i === 0) return <div key={s.label} style={{ fontSize: 11, color: "var(--fg-subtle)", paddingLeft: 4 }}>Base del funnel</div>;
           const prev = steps[i - 1].value;
           const kept = prev > 0 ? (s.value / prev) * 100 : 0;
           const lost = prev - s.value;
           return (
-            <div key={s.label} style={{ fontSize: 11, color: "var(--fg-subtle)", paddingLeft: 12, display: "flex", gap: 6, alignItems: "baseline", minWidth: 0 }}>
+            <div key={s.label} style={{ fontSize: 11, color: "var(--fg-subtle)", paddingLeft: 4, display: "flex", gap: 6, alignItems: "baseline", minWidth: 0 }}>
               <span className="adm-num" style={{ color: kept >= 50 ? "var(--fg-muted)" : "#f87171", fontWeight: 700 }}>−{lost.toLocaleString("it-IT")}</span>
-              <span className="adm-ellipsis">{steps[i - 1].label.toLowerCase()} → {s.label.toLowerCase()} · trattenute {kept.toFixed(kept < 10 ? 1 : 0)}%</span>
+              <span className="adm-delivery-wrap">{steps[i - 1].label.toLowerCase()} → {s.label.toLowerCase()} · trattenute {kept.toFixed(kept < 10 ? 1 : 0)}%</span>
             </div>
           );
         })}

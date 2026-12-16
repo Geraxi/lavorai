@@ -105,7 +105,7 @@ export function AtsTestAdminPanel({
           <input style={inputStyle} value={jobUrl || destinations[0]?.url || "—"} readOnly />
         )}
       </label>
-      <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 14px", margin: 0, fontSize: 12.5 }}>
+      <dl style={{ display: "grid", gridTemplateColumns: "minmax(0, max-content) minmax(0, 1fr)", gap: "6px 14px", margin: 0, fontSize: 12.5 }}>
         <dt style={{ color: "var(--fg-subtle)" }}>ATS_TEST_REAL_SUBMIT</dt>
         <dd style={{ margin: 0 }}>{realSubmitEnabled ? "true" : "unset / false"}</dd>
         <dt style={{ color: "var(--fg-subtle)" }}>ATS_TEST_CANDIDATE_EMAIL</dt>
@@ -115,12 +115,12 @@ export function AtsTestAdminPanel({
         <button type="button" className="adm-btn primary" disabled={dryLocked} onClick={() => void run(false)}>
           Dry run (no submission)
         </button>
-        <button type="button" className="adm-btn" disabled={realLocked || !realSubmitEnabled} onClick={() => void run(true)}>
+        <button type="button" className="adm-btn adm-diagnostic-write" disabled={realLocked || !realSubmitEnabled} onClick={() => void run(true)}>
           Real submit (one-time)
         </button>
       </div>
       {view && (
-        <dl style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 14px", margin: 0, fontSize: 12.5 }}>
+        <dl style={{ display: "grid", gridTemplateColumns: "minmax(0, max-content) minmax(0, 1fr)", gap: "6px 14px", margin: 0, fontSize: 12.5 }}>
           <dt style={{ color: "var(--fg-subtle)" }}>http</dt>
           <dd style={{ margin: 0 }}>{httpStatus ?? "—"}</dd>
           <dt style={{ color: "var(--fg-subtle)" }}>result status</dt>

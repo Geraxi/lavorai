@@ -60,9 +60,9 @@ export default async function DiscoverPage({ searchParams }: { searchParams?: Pr
     <>
       <AppTopbar title={t("title")} breadcrumb={t("breadcrumb")} />
       <div className="workspace-page workspace-discover pm-discover">
-        <DiscoverHeading count={total} shown={jobs.length} />
+        <DiscoverHeading />
 
-        <JobSwiper jobs={jobs} />
+        <JobSwiper jobs={jobs} total={total} />
       </div>
     </>
   );

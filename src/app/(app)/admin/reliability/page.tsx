@@ -25,16 +25,16 @@ export default async function AdminReliabilityPage({ searchParams }: { searchPar
   const m = await loadReliabilityMetrics(viewer?.email, days);
   const d = m.delivery;
   return (
-    <div className="adm-page" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <PageTitle title="Affidabilità" sub={`Ultimi ${days} giorni · account interni/test esclusi · stati derivati dalle prove di invio`}
-        actions={<div style={{ display: "flex", gap: 6 }}>{[7, 14, 30, 90].map((r) => <a key={r} href={`?range=${r}`} className="adm-chip" style={{ fontWeight: r === days ? 700 : 400 }}>{r}g</a>)}</div>} />
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 12 }}>
+    <div className="adm-page adm-reliability-page">
+      <PageTitle title="Affidabilità"
+        actions={<nav className="adm-reliability-period" aria-label="Periodo di analisi">{[7, 14, 30, 90].map((r) => <a key={r} href={`?range=${r}`} className="adm-btn sm" aria-current={r===days ? "page" : undefined}>{r}g</a>)}</nav>} />
+      <div className="adm-revenue-kpis">
         <Kpi label="Consegna confermata" value={pct(d.confirmedRate)} sub={`${d.byStatus.confirmed_submitted} di ${d.outcomes} esiti (ricevuta ATS o email consegnata)`} tone="good" />
         <Kpi label="Inviata, non verificata" value={pct(d.unverifiedRate)} sub={`${d.byStatus.submitted_unverified} senza prova di ricezione`} tone="warn" />
         <Kpi label="Non inviata" value={pct(d.failedRate)} sub={`${d.byStatus.failed} fallite · ${d.byStatus.needs_manual} da inviare a mano`} tone="bad" />
         <Kpi label="Attivazione" value={pct(m.activation.rate)} sub={`${m.activation.activated} di ${m.cohort.signups} iscritti: CV + preferenze + 1ª candidatura preparata`} />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 12 }}>
+      <div className="adm-revenue-kpis">
         <Kpi label="Tempo alla 1ª candidatura utile" value={hours(m.timeToFirstUseful.medianHours)} sub={`mediana, ${m.timeToFirstUseful.users} utenti con invio confermato · 1ª preparata: ${hours(m.timeToFirstUseful.medianHoursToFirstPrepared)}`} />
         <Kpi label="Ritorno D7 / D30" value={`${pct(m.retention.d7.rate)} / ${pct(m.retention.d30.rate)}`} sub={`attività autenticata dopo il giorno 7 (${m.retention.d7.eligible} idonei) / 30 (${m.retention.d30.eligible})`} />
         <Kpi label="Conversione a pagamento" value={pct(m.monetization.paidConversionRate)} sub={`${m.monetization.cohortPaid} della coorte · ${m.monetization.payingNow} paganti ora · ${m.monetization.cancellations} cancellazioni (+${m.monetization.pendingCancellation} a fine periodo)`} />
@@ -42,21 +42,21 @@ export default async function AdminReliabilityPage({ searchParams }: { searchPar
           sub={!m.aiCost.available ? "Tabella AiUsageEvent non ancora creata: nessun dato" : m.aiCost.calls === 0 ? "Nessuna chiamata registrata nel periodo"
             : `${m.aiCost.tokensPerCompleted === null ? "—" : Math.round(m.aiCost.tokensPerCompleted).toLocaleString("it-IT")} token/completata · ${m.aiCost.pricedFully ? "prezzi da AI_PRICING_USD_PER_MTOK" : "prezzi modello non configurati: solo token"}`} />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)", gap: 12 }}>
-        <section className="adm-card"><div className="adm-card-head"><div><div className="adm-card-title">Stato candidature create</div><div className="adm-card-sub">{d.created} nel periodo, stati espliciti derivati</div></div></div>
+      <div className="adm-reliability-reports">
+        <section className="adm-card"><div className="adm-card-head"><div><div className="adm-card-title">Stato candidature create</div><div className="adm-card-sub">{d.created} nel periodo · account interni esclusi · stati basati sulle prove</div></div></div>
           {Object.entries(d.byStatus).map(([k, v]) => <Row key={k} label={LABELS[k] ?? k} value={v} />)}</section>
         <section className="adm-card"><div className="adm-card-head"><div><div className="adm-card-title">Per canale</div><div className="adm-card-sub">confermate · non verificate · fallite</div></div></div>
           {d.byChannel.length ? d.byChannel.map(([channel, c]) => <Row key={channel} label={channel} value={`${c.confirmed} · ${c.unverified} · ${c.failed}`} />) : <Row label="Nessun esito" value="" />}</section>
         <section className="adm-card"><div className="adm-card-head"><div><div className="adm-card-title">Motivi</div><div className="adm-card-sub">fallimenti tipizzati e invii manuali</div></div></div>
           {[...d.failureReasons.map(([k, v]) => [`✕ ${k}`, v] as const), ...d.manualReasons.map(([k, v]) => [`✋ ${k}`, v] as const)].map(([k, v]) => <Row key={k} label={k} value={v} />)}</section>
-      </div>
       <section className="adm-card"><div className="adm-card-head"><div><div className="adm-card-title">Esiti (solo con prova)</div>
         <div className="adm-card-sub">Risposte umane e colloqui classificati dall&apos;inbox (email inoltrate o Gmail collegata). Mai dedotti.</div></div></div>
         <Row label="Candidature inviate nel periodo" value={m.outcomes.sent} /><Row label="Con risposta umana" value={`${m.outcomes.replied} (${pct(m.outcomes.replyRate)})`} /><Row label="Colloqui" value={m.outcomes.interviews} />
       </section>
+      </div>
     </div>
   );
 }
 function Row({ label, value }: { label: string; value: string | number }) {
-  return <div className="adm-tr" style={{ gridTemplateColumns: "minmax(0,1fr) auto" }}><span className="adm-ellipsis">{label}</span><b className="adm-num" style={{ textAlign: "right" }}>{value}</b></div>;
+  return <div className="adm-tr adm-reliability-row"><span>{label}</span><b className="adm-num" style={{ textAlign: "right" }}>{value}</b></div>;
 }

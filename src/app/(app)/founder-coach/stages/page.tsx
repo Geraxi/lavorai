@@ -31,11 +31,6 @@ export default function StageExplainerPage() {
       <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.022em", margin: 0 }}>
         B · Startup Stage Explainer
       </h1>
-      <p style={{ fontSize: 14.5, color: "var(--fg-muted)", marginTop: 8, lineHeight: 1.55, maxWidth: 720 }}>
-        Per ogni stage: equity realistico da chiedere, rischio, salario di
-        riferimento, liquidità attesa, domande critiche, anti-pattern da
-        evitare.
-      </p>
 
       <div style={{ marginTop: 30, display: "flex", flexDirection: "column", gap: 16 }}>
         {COMPANY_STAGES.map((stage, idx) => (

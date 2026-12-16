@@ -2,7 +2,6 @@ import { CVUpload } from "@/components/cv-upload";
 import { redirect } from "next/navigation";
 import { AppTopbar } from "@/components/design/topbar";
 import { Icon } from "@/components/design/icon";
-import { getLocale } from "next-intl/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { CVBuilder } from "./cv-builder";
@@ -19,14 +18,13 @@ export default async function CVPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
-  const [cv, profileRow, locale] = await Promise.all([
+  const [cv, profileRow] = await Promise.all([
     prisma.cVDocument.findFirst({
       where: { userId: session.user.id },
       orderBy: { createdAt: "desc" },
       select: { id: true, originalFilename: true, extractedText: true, createdAt: true },
     }),
     prisma.cVProfile.findUnique({ where: { userId: session.user.id } }),
-    getLocale(),
   ]);
 
   // Seed one-shot se abbiamo CV ma non abbiamo ancora il profilo
@@ -66,22 +64,6 @@ export default async function CVPage() {
           margin: "0 auto",
         }}
       >
-        {cv && (
-          <details className="pm-card" style={{ marginBottom: 14, padding: "12px 16px" }}>
-            <summary style={{ cursor: "pointer", fontWeight: 600 }}>
-              {locale === "en" ? "Replace source CV" : "Sostituisci CV originale"}
-            </summary>
-            <p style={{ color: "var(--fg-muted)", fontSize: 13, margin: "8px 0 0", overflowWrap: "anywhere" }}>
-              {locale === "en" ? "Current file: " : "File attuale: "}{cv.originalFilename}
-            </p>
-            <p style={{ color: "var(--fg-muted)", fontSize: 13, margin: "6px 0 0" }}>
-              {locale === "en"
-                ? "This changes the source file without overwriting an existing CV profile."
-                : "Aggiorna il file originale senza sovrascrivere il profilo CV esistente."}
-            </p>
-            <CVUpload replacement />
-          </details>
-        )}
         {!cv && isEmpty ? <EmptyCV /> : <CVBuilder initial={profile} />}
       </div>
     </>

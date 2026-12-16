@@ -9,7 +9,7 @@ import { Eye, Users, UserPlus, Layers, Download } from "lucide-react";
 const H = 3600_000;
 
 /**
- * /admin/traffic — viewport-fisso:
+ * /admin/traffic — mappa e classifiche affiancate dove c’è spazio:
  * header · 4 KPI · Traffico globale (lista paesi | globo) · [Top pagine | Top referrer].
  * Dati da PageView (beacon /api/track/view; esclude /admin e /api).
  */
@@ -87,10 +87,9 @@ export async function AdminTraffic({ days = 7 }: { days?: number } = {}) {
   const refMax = refs[0]?.[1] ?? 1;
 
   return (
-    <div className="adm-page" style={{ gridTemplateRows: "auto auto minmax(520px,1fr) auto" }}>
+    <div className="adm-page adm-traffic-page">
       <PageTitle
         title="Traffico sito"
-        sub="Scopri da dove arrivano i tuoi visitatori e come interagiscono con la piattaforma."
         actions={
           <>
             <AdminRangeSelect value={P} />
@@ -99,27 +98,24 @@ export async function AdminTraffic({ days = 7 }: { days?: number } = {}) {
         }
       />
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 12 }}>
+      <div className="adm-revenue-kpis">
         <KpiTrendCard label="Page views" value={compactNumber(views7)} delta={dPct(views7, viewsPrev7)} series={viewsSeries} color="hsl(var(--primary))" icon={<Eye size={15} />} />
         <KpiTrendCard label="Visitatori unici" value={compactNumber(uniq7d)} delta={dPct(uniq7d, uniqPrev7)} series={uniqSeries} color="hsl(var(--primary))" icon={<Users size={15} />} />
         <KpiTrendCard label="Nuovi utenti" value={compactNumber(newUsers7)} delta={dPct(newUsers7, newUsersPrev7)} color="hsl(var(--primary))" icon={<UserPlus size={15} />} />
         <KpiTrendCard label="Pagine per sessione" value={perSession.toFixed(1)} delta={dPct(perSession, perSessionPrev)} series={viewsSeries.map((v, i) => (uniqSeries[i] > 0 ? v / uniqSeries[i] : 0))} color="hsl(var(--primary))" icon={<Layers size={15} />} />
       </div>
 
-      {/* Altezza fissa (non minHeight: il layout admin la azzera con !important), così il globo
-          resta grande anche quando la lista paesi ha una sola riga (es. "Ultima ora"). */}
-      <div className="adm-card adm-globe-card" style={{ padding: 0, position: "relative", height: 560, overflow: "hidden" }}>
-        <AdminTrafficMap rows={byCountry.map((c) => ({ country: c.country, count: c._count._all }))} regions={regions} regionsUnresolved={itUnresolved} days={P} />
-      </div>
-
-      {/* Riga compatta: altezza fissa (~3 righe visibili, scroll per il resto) così il globo prende lo spazio. */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, height: 118, minHeight: 0 }}>
+      <div className="adm-traffic-workspace">
+        <div className="adm-card adm-globe-card adm-traffic-map-panel">
+          <AdminTrafficMap rows={byCountry.map((c) => ({ country: c.country, count: c._count._all }))} regions={regions} regionsUnresolved={itUnresolved} days={P} />
+        </div>
+        <div className="adm-traffic-rankings">
         <div className="adm-card" style={{ padding: "10px 14px", minHeight: 0 }}>
           <div className="adm-card-head" style={{ marginBottom: 4 }}>
             <div className="adm-card-title" style={{ fontSize: 13 }}>Top pagine <span style={{ fontWeight: 400, color: "var(--fg-subtle)", fontSize: 11 }}>· {rangeLabel(P)}</span></div>
             <span style={{ fontSize: 10.5, color: "var(--fg-subtle)", letterSpacing: 0.3, textTransform: "uppercase" }}>Viste · %</span>
           </div>
-          <div className="adm-card-body scroll" style={{ minHeight: 0 }}>
+          <div className="adm-card-body">
             {paths.length === 0 && <div style={{ padding: "8px 0", fontSize: 12, color: "var(--fg-subtle)" }}>Nessun dato</div>}
             {paths.map((p) => (
               <BarRow key={p.path} label={p.path} value={p.n} pct={(p.n / pathTotal) * 100} bar={(p.n / pathMax) * 100} />
@@ -131,7 +127,7 @@ export async function AdminTraffic({ days = 7 }: { days?: number } = {}) {
             <div className="adm-card-title" style={{ fontSize: 13 }}>Top referrer <span style={{ fontWeight: 400, color: "var(--fg-subtle)", fontSize: 11 }}>· {rangeLabel(P)}</span></div>
             <span style={{ fontSize: 10.5, color: "var(--fg-subtle)", letterSpacing: 0.3, textTransform: "uppercase" }}>Visite · %</span>
           </div>
-          <div className="adm-card-body scroll" style={{ minHeight: 0 }}>
+          <div className="adm-card-body">
             {refs.length === 0 && <div style={{ padding: "8px 0", fontSize: 12, color: "var(--fg-subtle)" }}>Tutto traffico diretto</div>}
             {refs.map(([host, n]) => (
               <BarRow key={host} label={host} value={n} pct={(n / refTotal) * 100} bar={(n / refMax) * 100} />
@@ -139,14 +135,15 @@ export async function AdminTraffic({ days = 7 }: { days?: number } = {}) {
           </div>
         </div>
       </div>
+      </div>
     </div>
   );
 }
 
 function BarRow({ label, value, pct, bar }: { label: string; value: number; pct: number; bar: number }) {
   return (
-    <div className="adm-tr" style={{ gridTemplateColumns: "minmax(0,1fr) 44px 36px 1fr", padding: "3px 0", fontSize: 12, gap: 8, borderBottom: "none" }}>
-      <div className="adm-ellipsis" style={{ color: "var(--fg)" }}>{label}</div>
+    <div className="adm-tr adm-traffic-ranking-row">
+      <div className="adm-traffic-ranking-label" style={{ color: "var(--fg)" }} title={label}>{label}</div>
       <div className="adm-num" style={{ textAlign: "right", color: "var(--fg)" }}>{value.toLocaleString("it-IT")}</div>
       <div className="adm-num" style={{ textAlign: "right", color: "hsl(var(--primary))", fontWeight: 700 }}>{Math.round(pct)}%</div>
       <div style={{ height: 5, background: "var(--bg-sunken)", borderRadius: 3, overflow: "hidden", alignSelf: "center" }}>
