@@ -193,10 +193,10 @@
 
 .dash-chart { --chart-sent: var(--pm-green); --chart-replies: color-mix(in srgb, #7aa8d4 65%, var(--pm-fg)); }
 :root:not([data-theme="light"]) .dash .dash-chart .is-sent {
-  background: linear-gradient(#9af9d0, #2bc98a);
+  background: #75c4a4;
 }
 :root:not([data-theme="light"]) .dash .dash-chart .is-replies {
-  background: linear-gradient(#a8c6df, #5a7d9a);
+  background: #779bbb;
 }
 .dash-chart-meta { min-block-size: 25px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 13px; margin-block-end: 6px; font-size: 11px; color: var(--pm-fg-2); }
 .dash-chart-range { margin-inline-end: auto; font-weight: 625; }
@@ -512,32 +512,27 @@
 /* Premium finish, scoped to this overview: saturated accents on useful controls,
    not brighter body text or extra ornamental panels. */
 :root:not([data-theme="light"]) .lavorai-app-shell:has(.dash) {
-  --dash-ink: #071321;
-  --pm-sidebar: #0a1626;
+  --dash-ink: #10161e;
+  --pm-sidebar: #111821;
 }
 :root:not([data-theme="light"]) .lavorai-app-shell .lavorai-main:has(> .dash) {
-  background:
-    radial-gradient(68% 58% at 92% -16%, #144365 0%, transparent 76%),
-    radial-gradient(48% 55% at -16% 78%, #103d3c 0%, transparent 74%),
-    var(--dash-ink) !important;
+  background: var(--dash-ink) !important;
 }
 :root:not([data-theme="light"]) .lavorai-main:has(.dash) .pm-topbar {
-  background: color-mix(in srgb, #0b1c2d 93%, transparent) !important;
+  background: #151d27 !important;
 }
 :root:not([data-theme="light"]) .dash {
   --pm-fg: #f3fbff;
   --pm-fg-2: #d3e2f0;
   --pm-muted: #a7bdd3;
-  --pm-card: #102339;
-  --pm-inset: #0c1a2c;
+  --pm-card: #18212c;
+  --pm-inset: #121b25;
   --pm-line: #b6d6f029;
   --pm-line-strong: #b6d6f04a;
-  --pm-highlight: inset 0 1px 0 #d9eaff0b, 0 8px 26px #020c1790;
+  --pm-highlight: none;
 }
 :root:not([data-theme="light"]) .dash .dash-panel {
-  background:
-    radial-gradient(90% 64% at 9% 0%, #36547b35 0%, transparent 88%),
-    linear-gradient(160deg, var(--dash-surface), var(--pm-inset));
+  background: var(--dash-surface);
 }
 .dash .dash-greeting-mark {
   display: inline-flex;
@@ -546,13 +541,13 @@
   color: var(--pm-fg-2);
 }
 .dash-greeting-mark svg { color: var(--pm-green); }
-.dash .peak-kpi-icon {
-  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
-  background: linear-gradient(145deg, color-mix(in srgb, currentColor 19%, transparent), transparent);
-  box-shadow: inset 0 1px 0 #ffffff17;
+.dash .dash-stat {
+  --peak-surface: var(--dash-surface);
+  --peak-line: var(--dash-border);
+  --peak-ink: var(--pm-fg);
+  --peak-muted: var(--pm-muted);
 }
-.dash .peak-kpi-value { font-weight: 710; }
-.dash .peak-kpi-card:hover .peak-kpi-icon { background-color: color-mix(in srgb, currentColor 12%, transparent); }
+.dash .peak-kpi-value { font-weight: 630; }
 .dash .pm-card-head h2 svg { color: var(--pm-green); }
 .dash .dash-feed .pm-activity-tabs button.is-active {
   color: var(--pm-fg);
@@ -570,8 +565,8 @@
 }
 .dash .dash-command-jobs {
   color: var(--pm-fg);
-  border-color: color-mix(in srgb, var(--pm-green) 42%, var(--dash-border));
-  background: color-mix(in srgb, var(--pm-green) 7%, var(--dash-surface));
+  border-color: var(--dash-border);
+  background: var(--dash-surface);
 }
 .dash .dash-command-jobs strong {
   border-color: color-mix(in srgb, var(--pm-green) 44%, transparent);
@@ -592,21 +587,21 @@
 .dash .dash-command-icon svg { margin: 0; opacity: 1; }
 .dash .dash-command .pm-btn-primary {
   color: #042419;
-  border: 1px solid #a1ffdb8f;
-  border-radius: 9px;
-  background: linear-gradient(155deg, #a5ffda 0%, #4af8b9 48%, #16d997 100%);
-  box-shadow: inset 0 1px 0 #e7fff0a8, 0 4px 12px #00e9a43c;
+  border: 1px solid #81c3a6;
+  border-radius: 7px;
+  background: #99d3b9;
+  box-shadow: none;
 }
 .dash .dash-command .pm-btn-primary:hover {
-  background: linear-gradient(155deg, #c0ffe8, #67ffcb 48%, #2ce5a9);
+  background: #b0dec8;
 }
 .dash .dash-cv-trigger {
   border-color: color-mix(in srgb, var(--pm-green) 22%, var(--dash-border));
-  background: linear-gradient(145deg, color-mix(in srgb, var(--pm-green) 8%, var(--pm-card)), var(--pm-inset) 64%);
+  background: var(--pm-inset);
 }
 .dash .dash-cv-action svg { color: var(--pm-green); stroke-width: 2; }
 :root:not([data-theme="light"]) .dash .dash-chart .is-replies {
-  background: linear-gradient(180deg, #92c4ff, #4b79be);
+  background: #779bbb;
 }
 
 /* The shared topbar uses important outline tokens; preserve the outline

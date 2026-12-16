@@ -1,12 +1,12 @@
 /* Louis Studios Peak Chart: shaded field, bottom rim, fading curve and peak light. */
 .peak-kpi-card {
-  --peak-color: #83b9fc;
-  --peak-surface: #0a111c;
-  --peak-depth: #060c17;
-  --peak-ink: #f0f8fa;
-  --peak-muted: #b6c8d3;
+  --peak-color: #91b5d4;
+  --peak-surface: var(--bg-elev, #171e28);
+  --peak-line: var(--border-ds, #344050);
+  --peak-ink: var(--fg, #f1f5f9);
+  --peak-muted: var(--fg-muted, #aeb9c9);
   --peak-radius: 14px;
-  --peak-hue: 0deg;
+  --peak-chart-color: color-mix(in srgb, var(--peak-color) 76%, var(--peak-muted));
   position: relative;
   isolation: isolate;
   container-type: inline-size;
@@ -17,47 +17,44 @@
   block-size: 100%;
   min-block-size: 105px;
   padding: 11px 12px 10px;
-  border: 1px solid color-mix(in srgb, var(--peak-color) 25%, var(--peak-depth));
+  border: 1px solid var(--peak-line);
   border-radius: var(--peak-radius);
   background: var(--peak-surface);
-  box-shadow: 0 4px 14px #0003;
+  box-shadow: none;
   color: var(--peak-ink);
   text-align: start;
   text-decoration: none;
-  transition: border-color .16s ease, box-shadow .16s ease;
+  transition: border-color .16s ease;
 }
 
-.peak-kpi-card.accent-mint { --peak-color: #52f4bd; --peak-hue: -58deg; }
-.peak-kpi-card.accent-amber { --peak-color: #ffc07d; --peak-hue: 164deg; }
-.peak-kpi-card.accent-cyan { --peak-color: #89ecff; --peak-hue: -32deg; }
-.peak-kpi-card.accent-violet { --peak-color: #c7a6ff; --peak-hue: 44deg; }
-.peak-kpi-card.accent-red { --peak-color: #ff9ead; --peak-hue: 136deg; }
+.peak-kpi-card.accent-mint { --peak-color: #75c4a4; }
+.peak-kpi-card.accent-amber { --peak-color: #ceb186; }
+.peak-kpi-card.accent-cyan { --peak-color: #83b9c9; }
+.peak-kpi-card.accent-violet { --peak-color: #a9a4cd; }
+.peak-kpi-card.accent-red { --peak-color: #da9199; }
+/* Louis Studios' field stays behind the actual plot, never around a tile. */
 .peak-kpi-field {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  border-radius: inherit;
   background-size: 100% 100%;
-  background-color: var(--peak-depth);
-  filter: hue-rotate(var(--peak-hue));
+  filter: grayscale(1);
+  opacity: .14;
+  mask-image: radial-gradient(ellipse at 68% 58%, #000 0%, transparent 76%);
 }
-.peak-kpi-field::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(ellipse at 50% 108%, color-mix(in srgb, var(--peak-color) 36%, transparent), transparent 58%);
-  opacity: .48;
-  filter: hue-rotate(calc(-1 * var(--peak-hue)));
-}
-.peak-kpi-card.is-static .peak-kpi-field, .peak-kpi-card:not(.has-history) .peak-kpi-field { opacity: .73; }
 .peak-kpi-card.is-link:hover { border-color: var(--peak-color); }
 .peak-kpi-card.is-link:focus-visible { outline: 2px solid var(--peak-color); outline-offset: 2px; }
 .peak-kpi-card.has-plot-overlay:hover,
 .peak-kpi-card.has-plot-overlay:focus-within { z-index: 1; }
 
-/* Keep the reference's dark glass on light pages too, with a quiet outside shadow. */
-[data-theme="light"] .peak-kpi-card { box-shadow: 0 4px 12px #142c4936; }
+[data-theme="light"] .peak-kpi-card {
+  --peak-surface: var(--bg-elev, #fff);
+  --peak-line: var(--border-ds, #dce2e9);
+  --peak-ink: var(--fg, #202c35);
+  --peak-muted: var(--fg-muted, #4f5c69);
+  --peak-chart-color: color-mix(in srgb, var(--peak-color) 42%, #304557);
+}
+[data-theme="light"] .peak-kpi-field { opacity: .07; }
 
 .peak-kpi-top, .peak-kpi-reading, .peak-kpi-footer { min-inline-size: 0; position: relative; z-index: 1; pointer-events: none; }
 .peak-kpi-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; min-block-size: 30px; }
@@ -67,9 +64,7 @@
   flex: none;
   inline-size: 23px;
   block-size: 23px;
-  border-radius: 7px;
-  color: var(--peak-color);
-  background: color-mix(in srgb, var(--peak-color) 12%, transparent);
+  color: var(--peak-muted);
 }
 .peak-kpi-label { color: var(--peak-muted); font-size: 12px; font-weight: 630; line-height: 1.24; overflow-wrap: anywhere; }
 .peak-kpi-reading { display: grid; align-content: start; justify-items: start; gap: 3px; }
@@ -78,21 +73,13 @@
   font-size: clamp(24px, 19cqi, 42px);
   font-weight: 560;
   line-height: 1;
-  letter-spacing: -.055em;
+  letter-spacing: -.04em;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 .peak-kpi-caption, .peak-kpi-hint, .peak-kpi-badge { color: var(--peak-muted); font-size: 11px; line-height: 1.26; overflow-wrap: anywhere; }
 .peak-kpi-caption, .peak-kpi-badge { font-size: 10px; }
 .peak-kpi-footer { display: grid; justify-items: start; gap: 3px; }
-.peak-kpi-card.has-history :is(.peak-kpi-value, .peak-kpi-hint, .peak-kpi-caption, .peak-kpi-badge) {
-  text-shadow: 0 0 4px var(--peak-depth), 0 0 8px var(--peak-depth), 0 0 10px var(--peak-depth);
-}
-.peak-kpi-card.is-static:not(:has(.peak-kpi-icon)) { text-align: center; }
-.peak-kpi-card.is-static:not(:has(.peak-kpi-icon)) :is(.peak-kpi-top, .peak-kpi-reading, .peak-kpi-footer) {
-  justify-content: center;
-  justify-items: center;
-}
 .peak-kpi-card.has-history:not(.has-plot-overlay) .peak-kpi-reading { max-inline-size: 58%; }
 .peak-kpi-card.has-history:not(.has-plot-overlay) .peak-kpi-value {
   font-size: clamp(24px, 17cqi, 39px);
@@ -103,7 +90,7 @@
   inset-inline: 39% 7px;
   inset-block: 25% 28px;
   min-block-size: 24px;
-  color: var(--peak-color);
+  color: var(--peak-chart-color);
   pointer-events: none;
 }
 .peak-kpi-card.has-plot-overlay .peak-kpi-plot { pointer-events: auto; z-index: 2; }
@@ -115,20 +102,20 @@
   background:
     repeating-linear-gradient(to right, currentColor 0 1px, transparent 1px 21px),
     repeating-linear-gradient(to bottom, currentColor 0 1px, transparent 1px 15px);
-  opacity: .24;
+  opacity: .16;
   mask-image: radial-gradient(ellipse at 70% 82%, #000 18%, transparent 76%);
   pointer-events: none;
 }
 .peak-kpi-plot svg { position: relative; display: block; inline-size: 100%; block-size: 100%; overflow: visible; }
-.peak-kpi-stroke { stroke-linecap: round; filter: drop-shadow(0 0 4px currentColor); }
+.peak-kpi-stroke { stroke-linecap: round;  }
 .peak-kpi-dot {
   position: absolute;
-  inline-size: 7px;
-  block-size: 7px;
+  inline-size: 6px;
+  block-size: 6px;
   border-radius: 50%;
   transform: translate(-50%, -50%);
-  background: radial-gradient(circle at 54% 67%, #f0fbff, currentColor 76%);
-  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 19%, transparent), 0 0 12px 1px currentColor;
+  background: var(--peak-surface);
+  border: 1.5px solid currentColor;
 }
 .peak-kpi-empty { display: block; text-align: end; color: var(--peak-muted); font-size: 10px; }
 .peak-kpi-visual { position: relative; inline-size: 100%; block-size: 100%; min-inline-size: 0; }
