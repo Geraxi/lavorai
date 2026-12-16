@@ -10,6 +10,7 @@ import { getCurrentUser } from "@/lib/session";
 import { notFound } from "next/navigation";
 import { UserActions } from "./_user-actions";
 import { PageTitle, KpiTrendCard, TierChip, compactNumber } from "../_ui";
+import "./users-layout.css";
 import { Users, CheckCircle2, Activity, UserPlus, Search, MoreVertical, Copy, Mail, RotateCcw, Ban, Trash2, Download, X } from "lucide-react";
 
 export const metadata: Metadata = { title: "Admin · Utenti", robots: { index: false } };
@@ -176,7 +177,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
   };
 
   return (
-    <div className="adm-page">
+    <div className="adm-page adm-users-page">
       <PageTitle
         title={`Utenti reali (${total})`}
         sub="Gestisci gli utenti reali della piattaforma. Sono esclusi automaticamente test e account interni."
@@ -201,9 +202,9 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
           {unpaidProCount > 0 && <> Altri <b style={{ color: "#fbbf24" }}>{unpaidProCount}</b> hanno un piano Pro ma nessun abbonamento pagante attuale: <Link href={qs({ plan: "unpaid", p: undefined, sel: undefined })} className="adm-link">vedili</Link>.</>}
         </div>
       )}
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 360px", gap: 12, minHeight: 0 }}>
+      <div className={selected ? "adm-users-layout has-detail" : "adm-users-layout"}>
         {/* Tabella */}
-        <div className="adm-card" style={{ padding: "14px 16px" }}>
+        <div className="adm-card adm-users-list-card">
           <div className="adm-filterbar">
             <div style={{ position: "relative" }}>
               <Search size={13} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--fg-subtle)" }} />
@@ -216,36 +217,40 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
             </HScroll>
           </div>
 
-          <div className="adm-th" style={{ gridTemplateColumns: "20px minmax(200px,2.4fr) minmax(88px,0.9fr) 60px minmax(80px,0.8fr) 64px 60px minmax(92px,1fr) minmax(64px,0.7fr) 20px" }}>
-            <Box /><div>Utente</div><div>Stato</div><div>Piano</div><div>Profilo / Billing</div><div title="Auto-apply">Auto</div><div title="Tutte le candidature: inviate, in coda, in attesa e fallite">Tot.</div><div title="Ultimo accesso">Accesso</div><div title="Sorgente">Fonte</div><div />
-          </div>
+          <div className="adm-users-table-scroll" role="region" aria-label="Elenco utenti" tabIndex={0}>
+            <div className="adm-users-table">
+              <div className="adm-th adm-users-table-head">
+                <Box /><div>Utente</div><div>Stato</div><div>Piano</div><div>Profilo / Billing</div><div title="Auto-apply">Auto</div><div title="Tutte le candidature: inviate, in coda, in attesa e fallite">Tot.</div><div title="Ultimo accesso">Accesso</div><div title="Sorgente">Fonte</div><div />
+              </div>
 
-          <div className="adm-card-body scroll">
-            {pageUsers.length === 0 && <div style={{ padding: 20, fontSize: 12, color: "var(--fg-subtle)" }}>Nessun utente</div>}
-            {pageUsers.map((u) => {
-              const sel = u.id === selected?.id;
-              const step = profileProgress(u);
-              return (
-                <Link key={u.id} href={qs({ sel: u.id })} className="adm-tr adm-users-row" style={{ gridTemplateColumns: "20px minmax(200px,2.4fr) minmax(88px,0.9fr) 60px minmax(80px,0.8fr) 64px 60px minmax(92px,1fr) minmax(64px,0.7fr) 20px", padding: "9px 6px", textDecoration: "none", color: "inherit", background: sel ? "hsl(var(--primary)/0.07)" : "transparent", borderRadius: 8, margin: "0 -6px" }}>
-                  <Box />
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                    <Avatar email={u.email} name={u.name} />
-                    <div style={{ minWidth: 0 }}>
-                      <div className="adm-ellipsis" style={{ color: "var(--fg)", fontWeight: 500 }}>{u.email}</div>
-                      <div className="adm-ellipsis" style={{ color: "var(--fg-subtle)", fontSize: 11 }}>{u.name ?? "—"}</div>
-                    </div>
-                  </div>
-                  <span className={`adm-pill ${u.emailVerified ? "good" : "warn"}`} style={{ padding: "3px 9px", fontSize: 10.5, justifySelf: "start" }}><span className="dot" />{u.emailVerified ? "Verificata" : "In attesa"}</span>
-                  <div><TierChip tier={u.tier} /></div>
-                  <div style={{ display: "grid", gap: 5 }}><ProfileProgress step={step} /><BillingReadiness user={u} /></div>
-                  <Toggle on={!!u.preferences && u.preferences.autoApplyMode !== "off"} />
-                  <div className="adm-num" style={{ color: "var(--fg)", fontWeight: 600, textAlign: "center" }}>{u._count.applications}</div>
-                  <div className="adm-num" style={{ color: "var(--fg-muted)", fontSize: 11.5, lineHeight: 1.3 }}>{fmt2(u.lastLoginAt)}</div>
-                  <div className="adm-ellipsis" style={{ color: "var(--fg-muted)", fontSize: 11.5 }}>{source(u.signupReferrer, u.signupUtmSource)}</div>
-                  <MoreVertical size={14} style={{ color: "var(--fg-subtle)" }} />
-                </Link>
-              );
-            })}
+              <div className="adm-users-table-body">
+                {pageUsers.length === 0 && <div style={{ padding: 20, fontSize: 12, color: "var(--fg-subtle)" }}>Nessun utente</div>}
+                {pageUsers.map((u) => {
+                  const sel = u.id === selected?.id;
+                  const step = profileProgress(u);
+                  return (
+                    <Link key={u.id} href={qs({ sel: u.id })} className="adm-tr adm-users-row" style={{ textDecoration: "none", color: "inherit", background: sel ? "hsl(var(--primary)/0.07)" : "transparent", borderRadius: 8 }}>
+                      <Box />
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                        <Avatar email={u.email} name={u.name} />
+                        <div style={{ minWidth: 0 }}>
+                          <div className="adm-ellipsis" style={{ color: "var(--fg)", fontWeight: 500 }}>{u.email}</div>
+                          <div className="adm-ellipsis" style={{ color: "var(--fg-subtle)", fontSize: 11 }}>{u.name ?? "—"}</div>
+                        </div>
+                      </div>
+                      <span className={`adm-pill ${u.emailVerified ? "good" : "warn"}`} style={{ padding: "3px 9px", fontSize: 10.5, justifySelf: "start" }}><span className="dot" />{u.emailVerified ? "Verificata" : "In attesa"}</span>
+                      <div><TierChip tier={u.tier} /></div>
+                      <div style={{ display: "grid", gap: 5 }}><ProfileProgress step={step} /><BillingReadiness user={u} /></div>
+                      <Toggle on={!!u.preferences && u.preferences.autoApplyMode !== "off"} />
+                      <div className="adm-num" style={{ color: "var(--fg)", fontWeight: 600, textAlign: "center" }}>{u._count.applications}</div>
+                      <div className="adm-num" style={{ color: "var(--fg-muted)", fontSize: 11.5, lineHeight: 1.3 }}>{fmt2(u.lastLoginAt)}</div>
+                      <div className="adm-ellipsis" style={{ color: "var(--fg-muted)", fontSize: 11.5 }}>{source(u.signupReferrer, u.signupUtmSource)}</div>
+                      <MoreVertical size={14} style={{ color: "var(--fg-subtle)" }} />
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           <div className="adm-pager" style={{ paddingTop: 10, fontSize: 11.5, color: "var(--fg-subtle)", flexShrink: 0 }}>
@@ -262,7 +267,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
 
         {/* Pannello dettaglio */}
         {selected && (
-          <div className="adm-card">
+          <div className="adm-card adm-users-details">
             <div style={{ display: "flex", gap: 10, alignItems: "flex-start", flexShrink: 0 }}>
               <Avatar email={selected.email} name={selected.name} size={46} />
               <div style={{ flex: 1, minWidth: 0 }}>
