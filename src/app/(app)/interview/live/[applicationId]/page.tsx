@@ -1,6 +1,5 @@
 "use client";
 
-import { workspaceMockHref } from "@/lib/interview-mock-context";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Headphones, Lightbulb, Mic, Target } from "lucide-react";
 import { useParams } from "next/navigation";
@@ -53,7 +52,6 @@ interface SuggestionTurn {
  * basta cambiare il default export.
  */
 export default function InterviewLiveComingSoon() {
-  const { applicationId } = useParams<{ applicationId: string }>();
   return (
     <div
       style={{
@@ -107,10 +105,10 @@ export default function InterviewLiveComingSoon() {
           <br />
           <br />
           Nel frattempo, allenati con il <strong>Mock Interview</strong>:
-          domande simulate per il ruolo e feedback su ogni risposta.
+          domande simulate sul tuo CV e feedback turn-by-turn.
         </p>
         <Link
-          href={workspaceMockHref(applicationId)}
+          href="/interview-buddy"
           className="ds-btn ds-btn-primary"
           style={{ padding: "12px 22px", fontSize: 14 }}
         >

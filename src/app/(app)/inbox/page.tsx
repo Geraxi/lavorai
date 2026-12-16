@@ -10,7 +10,6 @@ import { getInboxMessages } from "@/lib/inbox-repository";
 import { AppTopbar } from "@/components/design/topbar";
 import { countUnreadJobMessages, getDraftReplies, getRecruiterReplies } from "@/lib/dashboard-metrics-shared";
 import { FilePenLine, Mail, MessageSquare } from "lucide-react";
-import { PeakKpiCard } from "@/components/ui-premium/peak-kpi";
 import "./inbox.css";
 
 export const metadata: Metadata = { title: "Inbox" };
@@ -49,9 +48,11 @@ export default async function InboxPage() {
       <section className="inbox-stats" aria-label={tr("Riepilogo inbox", "Inbox summary")}>
         {stats.map(({ key, icon: StatIcon, value, label, hint }) => (
           <div key={key} className="inbox-stat" data-stat={key}>
-            <PeakKpiCard id={`inbox-${key}`} label={label} value={value} hint={hint} locale={locale}
-              accent={key === "unread" ? "mint" : key === "drafts" ? "violet" : "cyan"}
-              icon={<StatIcon size={15} strokeWidth={1.75} aria-hidden />} />
+            <span className="pm-chip-icon"><StatIcon size={14} strokeWidth={1.75} aria-hidden /></span>
+            <span className="inbox-stat-text">
+              <span className="inbox-stat-top"><b>{value}</b>{label}</span>
+              <small>{hint}</small>
+            </span>
           </div>
         ))}
       </section>

@@ -64,6 +64,11 @@ export default function VocabularyPage() {
       <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.022em", margin: 0 }}>
         F · Founder Vocabulary
       </h1>
+      <p style={{ fontSize: 14.5, color: "var(--fg-muted)", marginTop: 8, lineHeight: 1.55, maxWidth: 720 }}>
+        {FOUNDER_VOCABULARY.length} termini founder-level con definizione,
+        quando usarli, frase pronta, errore da evitare. Clicca una card per
+        girarla.
+      </p>
 
       <div style={{ marginTop: 24, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
         <input

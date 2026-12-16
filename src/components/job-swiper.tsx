@@ -5,7 +5,7 @@ import { MatchExplanation } from "@/components/match-explanation";
 import type { MatchExplanation as Explanation } from "@/lib/match-explanation";
 import { jobSourceLabel } from "@/lib/job-source-label";
 import { useState, useMemo, useEffect, useCallback } from "react";
-import { Bookmark, Info, Send, Target, X } from "lucide-react";
+import { Heart, Send, Target, X } from "lucide-react";
 import { motion, AnimatePresence, useMotionValue, useTransform, type PanInfo } from "motion/react";
 import { toast } from "sonner";
 import { useLocale, useTranslations } from "next-intl";
@@ -67,12 +67,12 @@ function portalOf(url: string): string {
 
 type DiscoverJob = JobRow & { matchScore?: number | null; explanation?: Explanation };
 
-export function DiscoverHeading() {
+export function DiscoverHeading({ count, shown = count }: { count: number; shown?: number }) {
   const t = useTranslations("discoverPage");
-  return <header className="pm-page-head discover-page-heading"><div><h1>{t("title")}</h1></div></header>;
+  return <header className="pm-page-head"><div><h1>{t("heading")}</h1><p className="pm-muted">{shown < count ? t("subtitleCapped", { count, shown }) : t("subtitle", { count })}</p></div></header>;
 }
 
-export function JobSwiper({ jobs, total = jobs.length }: { jobs: DiscoverJob[]; total?: number }) {
+export function JobSwiper({ jobs }: { jobs: DiscoverJob[] }) {
   const en = useLocale() === "en";
   const tr = (it: string, english: string) => en ? english : it;
   const [remoteOnly, setRemoteOnly] = useState(false);
@@ -225,10 +225,6 @@ export function JobSwiper({ jobs, total = jobs.length }: { jobs: DiscoverJob[]; 
     </section>;
   }
 
-  const currentSaved = saved.has(currentJob.id);
-  const match = currentJob.matchScore;
-  const validMatch = typeof match === "number" && Number.isFinite(match) && match >= 0 && match <= 100;
-
   return (
     <>
       <div className="discover-toolbar">
@@ -237,7 +233,7 @@ export function JobSwiper({ jobs, total = jobs.length }: { jobs: DiscoverJob[]; 
           <button type="button" aria-pressed={remoteOnly} onClick={() => setRemoteOnly(true)}>{tr("Solo remoto", "Remote only")} <span className="discover-seg-count">{jobs.filter(j => j.remote).length}</span></button>
         </div>
         <a className="pm-btn-ghost" href="/preferences"><Icon name="filter" size={13} /> {tr("Preferenze di ricerca", "Search preferences")}</a>
-        <div className="discover-selection">{total > jobs.length && <span>{tr(`${jobs.length} di ${total} offerte`, `${jobs.length} of ${total} roles`)}</span>}<span>{t("queueRemaining", { count: queue.length })}</span><span>{jobs.filter(j => saved.has(j.id)).length} {tr("salvati su questo dispositivo", "saved on this device")}</span></div>
+        <div className="discover-selection"><span>{t("queueRemaining", { count: queue.length })}</span><span>{jobs.filter(j => saved.has(j.id)).length} {tr("salvati su questo dispositivo", "saved on this device")}</span></div>
       </div>
       <div className="discover-layout">
         <div className="discover-main">
@@ -245,33 +241,20 @@ export function JobSwiper({ jobs, total = jobs.length }: { jobs: DiscoverJob[]; 
             {queue.length > 2 && <div aria-hidden className="discover-deck-layer is-back" />}
             {queue.length > 1 && <div aria-hidden className="discover-deck-layer is-mid" />}
             <SwipeCard key={currentJob.id} job={currentJob} isAnimatingOut={animatingId === currentJob.id} animDir={animDir}
+              isSaved={saved.has(currentJob.id)} onToggleSave={() => toggleSave(currentJob.id, currentJob.title)}
               onSwipe={(dir) => { if (dir === "right") apply(currentJob); else skip(currentJob.id); }}
               onTap={() => setDetailJob(currentJob)} />
           </div>
-          <div className="discover-actions" role="group" aria-label={tr("Azioni annuncio", "Listing actions")}>
-            <button type="button" className="pm-btn-ghost" onClick={() => skip(currentJob.id)} disabled={!!animatingId} aria-label={tr("Non pertinente", "Not relevant")}>
-              <span className="discover-action-icon"><X size={19} aria-hidden /></span><span>{tr("Scarta", "Dismiss")}</span>
-            </button>
-            <button type="button" className="pm-btn-ghost" onClick={() => toggleSave(currentJob.id, currentJob.title)} aria-pressed={currentSaved}
-              aria-label={currentSaved ? tr("Rimuovi dai preferiti", "Remove from saved") : tr("Salva nei preferiti", "Save job")}>
-              <span className="discover-action-icon"><Bookmark size={18} fill={currentSaved ? "currentColor" : "none"} aria-hidden /></span><span>{currentSaved ? tr("Salvato", "Saved") : tr("Salva", "Save")}</span>
-            </button>
-            <button type="button" className="pm-btn-ghost" onClick={() => setDetailJob(currentJob)}>
-              <span className="discover-action-icon"><Info size={19} aria-hidden /></span><span>{tr("Dettagli", "Details")}</span>
-            </button>
-            <button type="button" className="pm-btn-primary" onClick={() => apply(currentJob)} disabled={!!animatingId} aria-label={t("apply")}>
-              <span className="discover-action-icon"><Send size={18} aria-hidden /></span><span>{t("apply")}</span>
-            </button>
+          <div className="discover-actions">
+            <button type="button" className="pm-btn-ghost" onClick={() => skip(currentJob.id)} disabled={!!animatingId} aria-label={tr("Non pertinente", "Not relevant")}><Icon name="x" size={16} /> {tr("Non pertinente", "Not relevant")}</button>
+            <button type="button" className="pm-btn-ghost" onClick={() => setDetailJob(currentJob)}>{tr("Dettagli", "Details")}</button>
+            <button type="button" className="pm-btn-primary" onClick={() => apply(currentJob)} disabled={!!animatingId} aria-label={t("apply")}><Icon name="send" size={16} /> {t("apply")}</button>
           </div>
           <p className="pm-muted discover-hint">{tr("← esclude questo annuncio · → candidati · esclusioni ripristinabili", "← dismisses this listing · → apply · dismissals can be restored")}</p>
         </div>
         <aside className="workspace-stack">
-          {validMatch && <section className="workspace-panel discover-affinity" aria-labelledby="discover-match-title">
-            <h2 id="discover-match-title">{tr("Affinità con il CV", "CV match")} <strong>{match}%</strong></h2>
-            <progress value={match} max={100} aria-labelledby="discover-match-title" />
-            {!currentJob.explanation && <p className="workspace-muted">{tr("Stima basata sul testo dell’annuncio, non una valutazione del recruiter.", "Estimate based on the listing text, not a recruiter assessment.")}</p>}
-          </section>}
           {currentJob.explanation && <MatchExplanation explanation={currentJob.explanation} en={en} />}
+          <a className="fit-link" href="/discover?dismissed=1">{tr("Annunci esclusi · ripristina", "Dismissed listings · restore")}</a>
           <section className="workspace-panel">
             <h2>{tr("Coda di riserva", "Up next")} <span className="workspace-chip">{Math.min(queue.length - 1, 3)}</span></h2>
             {queue.slice(1, 4).map(job => <button key={job.id} type="button" className="discover-queue" onClick={() => setDetailJob(job)}>
@@ -280,7 +263,6 @@ export function JobSwiper({ jobs, total = jobs.length }: { jobs: DiscoverJob[]; 
             </button>)}
             {queue.length === 1 && <p className="workspace-muted">{tr("È l'ultimo annuncio della selezione.", "This is the last job in this selection.")}</p>}
           </section>
-          <a className="fit-link" href="/discover?dismissed=1">{tr("Annunci esclusi · ripristina", "Dismissed listings · restore")}</a>
           <section className="workspace-panel">
             <h2>{tr("Affina la ricerca", "Refine your search")}</h2><p className="workspace-muted">{tr("Non pertinente esclude solo questo annuncio dai suggerimenti. Non modifica ruoli, aziende o dati personali. Per escludere altri ruoli, modifica le preferenze.", "Not relevant excludes only this listing from suggestions. It does not change roles, companies or personal data. Edit preferences to exclude other roles.")}</p>
             <p className="workspace-muted">{tr("Il match è una stima dal CV, non una valutazione del recruiter. Rivedi località e retribuzione nelle preferenze.", "Match is a CV-based estimate, not a recruiter assessment. Review location and salary in your preferences.")}</p>
@@ -336,12 +318,16 @@ function SwipeCard({
   job,
   isAnimatingOut,
   animDir,
+  isSaved,
+  onToggleSave,
   onSwipe,
   onTap,
 }: {
   job: DiscoverJob;
   isAnimatingOut: boolean;
   animDir: "left" | "right" | null;
+  isSaved: boolean;
+  onToggleSave: () => void;
   onSwipe: (dir: "left" | "right") => void;
   onTap: () => void;
 }) {
@@ -388,7 +374,7 @@ function SwipeCard({
       transition={{ duration: 0.25, ease: "easeOut" }}
       whileTap={{ cursor: "grabbing" }}
     >
-      <JobCardSurface job={job}>
+      <JobCardSurface job={job} isSaved={isSaved} onToggleSave={onToggleSave}>
         {/* Drag hints: hairline labels, fade in with the drag distance */}
         <motion.div aria-hidden className="discover-stamp is-apply" style={{ opacity: applyOverlayOpacity }}>
           <Send size={13} strokeWidth={2} aria-hidden /> {en ? "Apply" : "Candidati"}
@@ -448,9 +434,15 @@ function relativeDateLabel(d: Date | null | undefined): string | null {
  */
 function JobCardSurface({
   job,
+  compact,
+  isSaved,
+  onToggleSave,
   children,
 }: {
   job: DiscoverJob;
+  compact?: boolean;
+  isSaved?: boolean;
+  onToggleSave?: () => void;
   children?: React.ReactNode;
 }) {
   const en = useLocale() === "en";
@@ -462,14 +454,16 @@ function JobCardSurface({
       <CompanyLogo company={job.company ?? job.title} color={companyColor(job.company ?? job.title)} size={36} rounded={9} />
       <div><strong>{job.company ?? tr("Azienda non indicata", "Company not specified")}</strong><p className="workspace-muted">{job.location ?? tr("Sede non indicata", "Location not specified")}</p></div>
     </div>
-    <h2>{job.title}</h2>
+    {onToggleSave && <button type="button" className="discover-save" aria-pressed={isSaved} aria-label={isSaved ? tr("Rimuovi dai preferiti", "Remove from saved") : tr("Salva nei preferiti", "Save job")}
+      onClick={e => { e.stopPropagation(); onToggleSave(); }} onPointerDown={e => e.stopPropagation()}><Heart size={18} fill={isSaved ? "currentColor" : "none"} /></button>}
+    <div>
+      {job.matchScore != null && <span className="discover-match" title={tr("Stima dal CV, non una valutazione del recruiter", "CV-based estimate, not a recruiter assessment")}><b>{job.matchScore}%</b> {tr("match stimato dal CV", "estimated CV match")}</span>}
+      <h2>{job.title}</h2>
+      <p className={`discover-salary${salary ? "" : " is-missing"}`}>{salary || tr("Retribuzione non indicata", "Salary not specified")}</p>
+    </div>
     {description && <div className="discover-description">{description.length > 420 ? description.slice(0, 420) + "…" : description}</div>}
     {job.ghost && job.ghost.level !== "basso" && <div className="discover-ghost"><GhostBadge result={job.ghost} /></div>}
-    <dl className="discover-facts">
-      <div><dt>{tr("Retribuzione", "Salary")}</dt><dd>{salary || tr("Non indicata", "Not specified")}</dd></div>
-      <div><dt>{tr("Contratto", "Contract")}</dt><dd>{job.contractType === "permanent" ? tr("Indeterminato", "Permanent") : job.contractType || tr("Non indicato", "Not specified")}</dd></div>
-      <div><dt>{tr("Pubblicato", "Posted")}</dt><dd>{job.postedAt ? new Date(job.postedAt).toLocaleDateString(en ? "en-GB" : "it-IT", { day: "numeric", month: "short" }) : "—"}</dd></div>
-    </dl>
+    <div className="discover-facts"><div><small>{tr("Sede", "Location")}</small><strong>{job.location || tr("Non indicata", "Not specified")}</strong></div><div><small>{tr("Contratto", "Contract")}</small><strong>{job.contractType === "permanent" ? tr("Indeterminato", "Permanent") : job.contractType || tr("Non indicato", "Not specified")}</strong></div><div><small>{tr("Pubblicato", "Posted")}</small><strong>{job.postedAt ? new Date(job.postedAt).toLocaleDateString(en ? "en-GB" : "it-IT", { day: "numeric", month: "short" }) : "—"}</strong></div></div>
     {children}
   </article>;
 }

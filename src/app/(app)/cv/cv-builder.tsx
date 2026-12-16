@@ -105,6 +105,9 @@ export function CVBuilder({ initial }: { initial: CVProfile }) {
           <h1 style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.022em", margin: 0 }}>
             Il tuo CV
           </h1>
+          <p style={{ fontSize: 13.5, color: "var(--fg-muted)", marginTop: 4, maxWidth: 560 }}>
+            Il tuo profilo reale — LavorAI lo adatta a ogni annuncio.
+          </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <button

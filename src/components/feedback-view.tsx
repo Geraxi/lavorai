@@ -49,7 +49,7 @@ export function FeedbackView({ locale, standalone = false, pdfEnabled = false }:
   return <section className="feedback-root">
     {!standalone && <AppTopbar title={c.title} />}
     <div className="feedback-page">
-      <header className="feedback-heading"><h1>{c.heading}</h1></header>
+      <header className="feedback-heading"><h1>{c.heading}</h1><p>{c.intro}</p></header>
       <div className="feedback-columns">
         <form className="report-panel feedback-form" onSubmit={submit} aria-label={c.title}>
           <div className="report-scroll">

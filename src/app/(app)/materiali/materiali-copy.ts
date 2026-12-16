@@ -10,6 +10,7 @@ const english: Record<string, string> = {
   "CV per posizione": "CV by position",
   "Documenti personalizzati": "Personalized documents",
   "I tuoi CV su misura": "Your tailored CVs",
+  "Ogni posizione, il suo CV e la sua lettera. Apri un pacchetto per vedere cosa è stato preparato.": "A CV and cover letter for every role. Open a package to see what is ready.",
   "Trova un nuovo ruolo": "Find a new role",
   "pacchetti": "packages",
   "CV disponibili": "Available CVs",

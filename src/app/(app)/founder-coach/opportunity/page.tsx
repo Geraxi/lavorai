@@ -93,6 +93,11 @@ export default function OpportunityAnalyzerPage() {
       <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.022em", margin: 0 }}>
         A · Opportunity Analyzer
       </h1>
+      <p style={{ fontSize: 14.5, color: "var(--fg-muted)", marginTop: 8, lineHeight: 1.55, maxWidth: 720 }}>
+        Incolla tutto quello che hai: job description, email del founder, link
+        Crunchbase. L&apos;analyzer ti ridà: stage, red/green flags, domande da
+        fare, cosa negoziare, score 1-10.
+      </p>
 
       <form
         onSubmit={onSubmit}

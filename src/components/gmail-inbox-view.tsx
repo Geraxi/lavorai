@@ -116,7 +116,7 @@ function ReplyComposer({ message, ownerId, en, initial, onSaved, onDiscarded }: 
       </>}
     />
     <div className="mail-compose-note">{en ? "Sent via LavorAI. Replies return to this application conversation." : "Inviata tramite LavorAI. Le risposte tornano nella conversazione di questa candidatura."}</div>
-    {(notice || (locked && result)) && <p role="status" className="mail-notice">{notice || (result ? statusText(result.status, en) : "")}</p>}
+    {(notice || locked) && result && <p role="status" className="mail-notice">{notice || statusText(result.status, en)}</p>}
   </section>;
 }
 
@@ -199,15 +199,6 @@ export function GmailInboxView({ messages: initialMessages, gmailConnected, user
     catch { setNotice(tr("Couldn't sync Gmail. Please try again.", "Sincronizzazione Gmail non riuscita. Riprova.")); }
     finally { syncInFlight.current = false; setSyncing(false); }
   };
-  const applicationCard = current?.applicationId ? <section className="mail-context-card mail-context-job" aria-label={tr("Linked application", "Candidatura collegata")}>
-    <div className="mail-company"><span className="mail-avatar" aria-hidden="true"><BriefcaseBusiness size={16} strokeWidth={1.75} /></span><div><strong>{current.company}</strong><small>{current.location || tr("Location not specified", "Località non indicata")}</small></div></div>
-    <h3>{current.jobTitle}</h3>
-    <div className="mail-facts">
-      <div><small>{tr("Salary", "Retribuzione")}</small><strong>{current.salaryMin ? `€${current.salaryMin.toLocaleString(locale)}${current.salaryMax ? ` – €${current.salaryMax.toLocaleString(locale)}` : "+"}` : tr("Not listed", "Non indicata")}</strong></div>
-      <div><small>{tr("Work setup", "Modalità")}</small><strong>{current.remote ? tr("Remote", "Da remoto") : tr("See job listing", "Vedi annuncio")}</strong></div>
-    </div>
-    <Link className="mail-context-link" href={`/applications?id=${encodeURIComponent(current.applicationId)}`}>{tr("View application", "Vedi candidatura")} <ChevronRight size={14} /></Link>
-  </section> : null;
   return <div className={`mail-workspace${mobileOpen ? " mail-reading" : ""}`}>
     <GmailConnectModal open={gmailModal} onClose={() => setGmailModal(false)} />
     {notice && <div role="status" className="mail-global-notice">{notice}<button type="button" className="mail-icon" aria-label={tr("Dismiss notice", "Chiudi avviso")} onClick={() => setNotice("")}><X size={15} /></button></div>}
@@ -236,14 +227,14 @@ export function GmailInboxView({ messages: initialMessages, gmailConnected, user
             </div>
           </header>
           <div className="mail-attention-controls">
-            <span className="mail-read-state" data-state={current.read === null ? "unknown" : current.read ? "read" : "unread"}>{current.read === null ? tr("Historical read state unknown", "Lettura storica sconosciuta") : current.read ? tr("Read in LavorAI", "Letto in LavorAI") : tr("Unread", "Non letto")}</span>
+            <span>{current.read === null ? tr("Historical read state unknown", "Lettura storica sconosciuta") : current.read ? tr("Read in LavorAI", "Letto in LavorAI") : tr("Unread", "Non letto")}</span>
             {current.read !== true && <button type="button" disabled={attentionBusy} onClick={() => updateAttention(current.id, "read")}>{tr("Mark read", "Segna come letto")}</button>}
             <button type="button" disabled={attentionBusy} onClick={() => updateAttention(current.id, current.handledAt || current.remindAt ? "reopen" : "handled")}>{current.handledAt || current.remindAt ? tr("Reopen attention", "Riapri attività") : tr("Mark handled", "Segna gestito")}</button>
             {!current.handledAt && <button type="button" disabled={attentionBusy} onClick={() => updateAttention(current.id, "tomorrow")}>{tr("Remind tomorrow", "Ricorda domani")}</button>}
             {current.remindAt && <small>{tr("In-app reminder:", "Promemoria in app:")} {new Date(current.remindAt).toLocaleString(locale)}</small>}
             {current.handledAt && <small>{tr("Marked handled by you; this is not a send receipt.", "Segnato gestito da te; non è una ricevuta di invio.")}</small>}
           </div>
-          <div className="mail-conversation"><h2 className="mail-thread-subject">{current.subject || tr("(no subject)", "(senza oggetto)")}</h2>
+          <div className="mail-conversation"><div className="mail-thread-subject">{current.subject || tr("(no subject)", "(senza oggetto)")}</div>
             {conversation.length > conversationLimit && <button type="button" className="mail-text-button" onClick={() => setConversationLimit(value => value + 20)}>{tr("Show earlier messages", "Mostra messaggi precedenti")} ({conversation.length - conversationLimit})</button>}
             {conversation.slice(-conversationLimit).map(item => <article className={`mail-letter${item.reply ? " mail-letter-outgoing" : ""}`} key={item.reply?.id ?? item.message!.id}>
               <header><span className="mail-avatar" aria-hidden="true">{item.reply ? <Send size={16} /> : senderName(item.message!.from).slice(0,2).toUpperCase()}</span><div><strong>{item.reply ? tr("You", "Tu") : senderName(item.message!.from)}</strong><small>{item.reply ? `${tr("To", "A")} ${item.reply.recipient}` : item.message!.from}</small></div><time>{fmtDate(item.date,en,true)}</time></header>
@@ -251,7 +242,6 @@ export function GmailInboxView({ messages: initialMessages, gmailConnected, user
               <div className="mail-body" data-testid="message-body">{item.reply?.bodyText ?? item.message?.bodyText ?? item.message?.snippet ?? tr("No content", "Nessun contenuto")}</div>
               {item.reply?.failureCode && <p className="mail-notice">{errorText(item.reply.failureCode,en)}</p>}
             </article>)}
-            {applicationCard && <div className="mail-inline-context">{applicationCard}</div>}
           </div>
           {current.source === "application_reply" && <div className="mail-compose-dock"><ReplyComposer key={`${current.id}:${activeOutgoing?.id ?? "reply"}`} message={current} ownerId={ownerId} en={en} initial={draft} onDiscarded={id => { setDiscarded(previous => [...previous,id]); startRefresh(() => router.refresh()); }} onSaved={row => { setLocalOutgoing(previous => ({ ...previous, [row.id]: row })); startRefresh(() => router.refresh()); }} /></div>}
           {current.source === "gmail" && <footer className="mail-reader-footer">{current.gmailMessageId && <a className="mail-reply-button" href={`https://mail.google.com/mail/u/?authuser=${encodeURIComponent(userEmail ?? "")}#all/${encodeURIComponent(current.gmailMessageId)}`} target="_blank" rel="noopener noreferrer"><Reply size={17} />{tr("Reply in Gmail", "Rispondi in Gmail")}</a>}<span>{tr("Gmail is read-only here. Reading this copy does not mark the original as read.", "Gmail è in sola lettura qui. Aprire questa copia non segna l'originale come letto.")}</span></footer>}
@@ -260,9 +250,9 @@ export function GmailInboxView({ messages: initialMessages, gmailConnected, user
       </section>
       <aside className="mail-context" aria-label={tr("Application context", "Contesto candidatura")}>
         <div className="mail-context-title">{tr("Application details", "Dettagli candidatura")}</div>
-        {applicationCard ?? <section className="mail-context-card"><p>{tr("Select a message linked to an application to see its details.", "Seleziona un messaggio collegato a una candidatura per vederne i dettagli.")}</p></section>}
+        {current?.applicationId ? <section className="mail-context-card"><div className="mail-company"><span className="mail-avatar">{current.company?.slice(0,2).toUpperCase()}</span><div><strong>{current.company}</strong><small>{current.location || tr("Location not specified", "Località non indicata")}</small></div></div><h3>{current.jobTitle}</h3><div className="mail-facts"><div><small>{tr("Salary", "Retribuzione")}</small><strong>{current.salaryMin ? `€${current.salaryMin.toLocaleString(locale)}${current.salaryMax ? ` – €${current.salaryMax.toLocaleString(locale)}` : "+"}` : tr("Not listed", "Non indicata")}</strong></div><div><small>{tr("Work setup", "Modalità")}</small><strong>{current.remote ? tr("Remote", "Da remoto") : tr("See job listing", "Vedi annuncio")}</strong></div></div><Link className="mail-context-link" href={`/applications?id=${encodeURIComponent(current.applicationId)}`}>{tr("View application", "Vedi candidatura")} <ChevronRight size={14} /></Link></section> : <section className="mail-context-card"><p>{tr("Select a message linked to an application to see its details.", "Seleziona un messaggio collegato a una candidatura per vederne i dettagli.")}</p></section>}
         {current && <section className="mail-context-card"><h3 className="mail-context-accent"><Mail size={15} />{tr("This conversation", "Questa conversazione")}</h3><dl><div><dt>{tr("Source", "Fonte")}</dt><dd>{current.source === "gmail" ? "Gmail" : "LavorAI"}</dd></div><div><dt>{tr("Messages", "Messaggi")}</dt><dd>{conversation.length}</dd></div><div><dt>{tr("Last received", "Ultima ricevuta")}</dt><dd>{fmtDate(current.date,en)}</dd></div></dl><p>{tr("Message labels are estimates, not confirmation of an interview or an offer.", "Le categorie sono stime: non confermano un colloquio o un'offerta.")}</p></section>}
-        <section className="mail-context-card mail-context-help"><h3>{tr("Keep the conversation going", "Continua la conversazione")}</h3><p>{tr("Reply with your availability or ask about the role. Only messages you choose to send leave your inbox.", "Rispondi con le tue disponibilità o chiedi informazioni sul ruolo. Partono solo i messaggi che scegli di inviare.")}</p><p>{tr("Sent means accepted by the email service. Delivery is confirmed separately.", "Inviata significa accettata dal servizio email. La consegna viene confermata separatamente.")}</p></section>
+        <section className="mail-context-card"><h3 className="mail-context-cyan">{tr("Keep the conversation going", "Continua la conversazione")}</h3><p>{tr("Reply with your availability or ask about the role. Only messages you choose to send leave your inbox.", "Rispondi con le tue disponibilità o chiedi informazioni sul ruolo. Partono solo i messaggi che scegli di inviare.")}</p><p>{tr("Sent means accepted by the email service. Delivery is confirmed separately.", "Inviata significa accettata dal servizio email. La consegna viene confermata separatamente.")}</p></section>
         <div className="mail-gmail-connection"><span className="mail-connected-dot" />{gmailConnected ? tr("Gmail connected", "Gmail collegato") : tr("Gmail optional", "Gmail facoltativo")}<button type="button" className="mail-context-link" disabled={syncing} onClick={gmailConnected ? sync : () => setGmailModal(true)}>{gmailConnected ? syncing ? tr("Syncing…", "Sincronizzazione…") : tr("Sync Gmail", "Sincronizza Gmail") : tr("Connect Gmail", "Collega Gmail")}<RefreshCw size={13} /></button></div>
       </aside>
     </div>

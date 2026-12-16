@@ -17,12 +17,17 @@ export function PostaView({ locale, threads }: { locale: string; threads: Mailbo
     <div className="posta-page">
       <section className="posta-intro">
         <h1>{en ? "Application mailbox" : "Posta candidature"}</h1>
+        <p>
+          {en
+            ? "Inbound mail to your LavorAI application address, grouped by job. We never reply to the employer for you."
+            : "Email arrivate all’indirizzo LavorAI della candidatura, raggruppate per annuncio. Non rispondiamo noi al recruiter."}
+        </p>
       </section>
       {threads.length === 0 ? (
         <div className="posta-empty">{en ? "No application mail yet." : "Nessun messaggio di candidatura per ora."}</div>
       ) : (
         <div className="posta-split">
-          <ol className="posta-list" aria-label={en ? "Incoming messages only" : "Solo messaggi in arrivo"}>
+          <ol className="posta-list">
             {threads.map((thread) => (
               <li key={thread.applicationId}>
                 <button

@@ -924,9 +924,9 @@ button.pm-btn-ghost, button.pm-btn-primary { font: inherit; font-size: 12.5px; f
 .pm-share-scrim { display: none; }
 .pm-share-popover {
   position: absolute; inset-block-end: calc(100% + 8px); inset-inline-end: 0; z-index: 40;
-  width: min(336px, calc(100vw - 32px)); padding: 14px; border-radius: 14px;
+  width: min(320px, calc(100vw - 32px)); padding: 12px; border-radius: 14px;
   border: 1px solid var(--pm-line-strong); background: var(--pm-card); color: var(--pm-fg);
-  box-shadow: 0 16px 36px rgba(0,0,0,.25), 0 4px 10px rgba(0,0,0,.10);
+  box-shadow: 0 16px 40px rgba(0,0,0,0.35);
 }
 .pm-share-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 12px; }
 .pm-share-head h3 { margin: 0; font-size: 14px; font-weight: 700; }

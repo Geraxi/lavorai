@@ -118,7 +118,6 @@ async function testPage(messages: InboxMessage[]) {
     },
     "lucide-react": new Proxy({}, { get: (_t, name) => String(name) }),
     "./inbox.css": {},
-    "@/components/ui-premium/peak-kpi": { PeakKpiCard: "PeakKpiCard" },
   });
   const page = await api.default();
   const find = (node: any, type: unknown): any => {

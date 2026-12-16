@@ -82,6 +82,10 @@ export default function EquityCoachPage() {
       <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.022em", margin: 0 }}>
         C · Equity & Compensation Coach
       </h1>
+      <p style={{ fontSize: 14.5, color: "var(--fg-muted)", marginTop: 8, lineHeight: 1.55, maxWidth: 720 }}>
+        Cosa significa davvero ogni voce di compensation founder-level, quando
+        chiedere cosa, e le frasi pronte da pronunciare in call.
+      </p>
 
       <h2 style={{ fontSize: 20, fontWeight: 700, marginTop: 36, letterSpacing: "-0.015em" }}>
         Cinque tipi di equity (sapere la differenza è il 60% della partita)

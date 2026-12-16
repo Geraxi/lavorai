@@ -89,6 +89,17 @@ export default function ManualApplicationPage() {
       >
         Importa candidatura
       </h1>
+      <p
+        style={{
+          fontSize: 14.5,
+          color: "var(--fg-muted)",
+          lineHeight: 1.55,
+          marginBottom: 28,
+        }}
+      >
+        Hai già candidato fuori da LavorAI? Registralo qui per tenere tutto
+        in un posto e attivare l&apos;Interview Copilot per quel colloquio.
+      </p>
 
       <form
         onSubmit={onSubmit}

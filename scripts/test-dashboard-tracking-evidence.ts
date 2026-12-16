@@ -211,7 +211,7 @@ async function main() {
     "react/jsx-runtime": dependencies["react/jsx-runtime"],
     "next/link": dependencies["next/link"],
     "lucide-react": { ArrowUpRight: "ArrowUpRight" },
-    "./ui-premium/peak-kpi": peakKpi,
+    "./ui-premium/chart-path": load("src/components/ui-premium/chart-path.ts", {}),
   });
   dependencies["@/components/dashboard-stat-tile"] = statTile;
   const dashboard = load("src/app/(app)/dashboard/page.tsx", dependencies);
@@ -232,7 +232,7 @@ async function main() {
       const find = (n: any): any => {
         if (!n || typeof n !== "object") return null;
         if (Array.isArray(n)) { for (const c of n) { const hit = find(c); if (hit) return hit; } return null; }
-        return n.props?.className === "peak-kpi-value" ? n : find(n.props?.children);
+        return n.props?.className === "dash-stat-value" ? n : find(n.props?.children);
       };
       kpis[kpi] = find(node.props.children).props.children;
       kpiLinks[kpi] = node.props.href;
@@ -271,19 +271,17 @@ async function main() {
   assert.doesNotMatch(emptyPeak, /peak-kpi-stroke/);
   const zeroPeak = renderedPeak([0, 0, 0]);
   assert.match(zeroPeak, /Nessun evento nel periodo/);
-  assert.doesNotMatch(zeroPeak, /peak-kpi-stroke|Grafico · 30 giorni/);
-  const constantPeak = renderedPeak([2, 2, 2]);
-  assert.match(constantPeak, /peak-kpi-stroke/);
-  assert.doesNotMatch(constantPeak, /peak-kpi-dot/, "A constant positive series has no unique peak");
-  const renderedTile = (daily: number[] | null) => JSON.stringify(peakKpi.PeakKpiCard(statTile.DashboardStatTile({ ...metric, daily }).props));
+  assert.doesNotMatch(zeroPeak, /peak-kpi-stroke/);
+  const renderedTile = (daily: number[] | null) => JSON.stringify(statTile.DashboardStatTile({ ...metric, daily }));
   const dayBuckets = Array<number>(30).fill(0);
   const tiledWithHistory = renderedTile(dayBuckets.map((n, i) => i === 4 ? 3 : n));
+  // Period copy comes before the spark in the tile DOM.
   assert.match(tiledWithHistory, /3 eventi[\s\S]*30 gg/);
-  assert.match(tiledWithHistory, /peak-kpi-stroke/);
+  assert.match(tiledWithHistory, /dash-stat-spark/);
   assert.match(renderedTile(dayBuckets), /0 eventi.*30 gg/);
-  assert.doesNotMatch(renderedTile(dayBuckets), /peak-kpi-stroke/);
+  assert.doesNotMatch(renderedTile(dayBuckets), /dash-stat-spark/);
   for (const unavailable of [null, [0, 7, 0], dayBuckets.map((n, i) => i ? n : NaN)]) {
-    assert.doesNotMatch(renderedTile(unavailable), /peak-kpi-stroke/);
+    assert.doesNotMatch(renderedTile(unavailable), /dash-stat-history|dash-stat-spark/);
   }
   assert.equal(kpis.confirmed, "1", "Only verified portal receipt / confirmedAt count; Resend delivered is not confirmed");
   assert.equal(kpis.replies, "1", "Recruiter replies come from human, non-security-code source rows");

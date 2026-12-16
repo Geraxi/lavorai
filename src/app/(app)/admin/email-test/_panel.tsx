@@ -144,7 +144,6 @@ export function EmailTestAdminPanel({
 
   return (
     <div className="adm-card-body" style={{ gap: 12 }}>
-      <div className="adm-diagnostic-fields">
       <label style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
         <span style={{ color: "var(--fg-subtle)" }}>Destination</span>
         <input style={inputStyle} value={destination} readOnly />
@@ -158,12 +157,11 @@ export function EmailTestAdminPanel({
           autoComplete="off"
         />
       </label>
-      </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <button type="button" className="adm-btn adm-diagnostic-write" disabled={sendLocked} onClick={() => void sendOnce()}>
+        <button type="button" className="adm-btn primary" disabled={sendLocked} onClick={() => void sendOnce()}>
           Send one test email
         </button>
-        <button type="button" className="adm-btn primary" onClick={() => void checkStatus()}>
+        <button type="button" className="adm-btn" onClick={() => void checkStatus()}>
           Check status
         </button>
         <button type="button" className="adm-btn" onClick={() => void checkReceivingKey()}>

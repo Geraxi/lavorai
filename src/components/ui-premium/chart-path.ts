@@ -73,30 +73,3 @@ export function niceMax(value: number): number {
 function r(n: number): number {
   return Math.round(n * 100) / 100;
 }
-
-/** Steffen interpolation from Louis Studios' supplied Peak Chart, projected
- * onto the short KPI plot. The highlighted point is a real observation. */
-export function peakChartCurve(series: number[]) {
-  if (series.length < 2 || !series.every(Number.isFinite) || series.every(value => value === 0)) return null;
-  let lo = Infinity, hi = -Infinity, peak = 0;
-  series.forEach((value, i) => {
-    lo = Math.min(lo, value);
-    if (value > hi) { hi = value; peak = i; }
-  });
-  const step = 188 / (series.length - 1);
-  const points = series.map((value, i) => ({
-    x: 6 + step * i,
-    y: hi === lo ? 27 : 8 + (1 - (value - lo) / (hi - lo)) * 30,
-  }));
-  const slopes = points.slice(1).map((point, i) => (point.y - points[i].y) / step);
-  const tangents = [slopes[0], ...slopes.slice(1).map((b, i) => {
-    const a = slopes[i];
-    return (Math.sign(a) + Math.sign(b)) * Math.min(Math.abs(a), Math.abs(b), .25 * Math.abs(a + b));
-  }), slopes[slopes.length - 1]];
-  let path = `M${r(points[0].x)},${r(points[0].y)}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const a = points[i], b = points[i + 1], dx = step / 3;
-    path += ` C${r(a.x + dx)},${r(a.y + dx * tangents[i])} ${r(b.x - dx)},${r(b.y - dx * tangents[i + 1])} ${r(b.x)},${r(b.y)}`;
-  }
-  return { path, peak: hi === lo ? null : points[peak] };
-}

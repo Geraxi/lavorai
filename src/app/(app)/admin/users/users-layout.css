@@ -74,19 +74,3 @@
     min-inline-size: 0;
   }
 }
-
-.adm-users-layout .adm-users-list-card { padding: 9px 12px; }
-.adm-users-page .adm-filterbar { margin-block-end: 7px; }
-.adm-users-layout .adm-users-row:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: -2px; }
-.adm-users-layout .adm-users-row:hover { background-color: hsl(var(--primary) / .055); }
-@media (min-width: 1101px) {
-  .adm-users-layout .adm-users-table-scroll {
-    max-block-size: clamp(240px, calc(100dvh - 355px), 540px);
-  }
-  .adm-users-table .adm-users-row { padding-block: 6px; }
-  .adm-users-page .adm-filterbar .adm-pill { padding-block: 6px !important; }
-}
-@container admin-users (max-width: 1259px) {
-  /* Bring a requested user into view without changing which record is selected. */
-  .adm-users-layout.has-explicit-detail .adm-users-details { order: -1; }
-}

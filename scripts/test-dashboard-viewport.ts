@@ -171,7 +171,9 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await page.locator(".dash-stat .peak-kpi-stroke").count(),3,"No synthetic sparklines for totals without history");
     assert.equal(await page.locator(".dash-stat .peak-kpi-field").count(),5,"The original Peak Chart field is restored to all five cards");
     const artwork = await page.locator(".dash-stat .peak-kpi-field").first().evaluate(node => getComputedStyle(node).backgroundImage);
-    assert.ok(artwork.startsWith('url("data:image/png;base64,'),"Original field renderer is baked into the shared skin");
+    assert.match(artwork,/radial-gradient/,"The dashboard uses the live palette for the chart’s field");
+    const darkBackdrop=await page.locator(".lavorai-main").evaluate(el=>getComputedStyle(el).backgroundImage);
+    assert.match(darkBackdrop,/rgba\(0, 239, 160, 0.14\)/,"Preserve the deployed mint radial in dark mode");
     assert.equal(await page.locator(".dash-stat.has-history .peak-kpi-dot").count(),3,"Varying real history gets a peak marker");
     assert.equal(await page.locator(".dash-stat.is-static .peak-kpi-dot").count(),0,"Summary-only metrics never get a fake peak");
     const weekly=page.getByRole("button",{name:/Invii confermati: 10 · Risposte: 4/});
@@ -236,7 +238,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     // KPI tiles + panels share radius; command-jobs is intentionally a mint focal surface.
     const radii=()=>page.locator(".dash-stat, .dash-panel, .dash-command-next").evaluateAll(nodes=>new Set(nodes.map(el=>getComputedStyle(el).borderTopLeftRadius)).size);
     assert.equal(await radii(),1,"Primary cards share one radius in dark mode");
-    assert.equal(await page.locator(".dash-command-jobs").evaluate(el=>getComputedStyle(el).backgroundImage),"none","Matching roles stays on a quiet, solid surface");
+    assert.equal(await page.locator(".dash-command-jobs").evaluate(el=>getComputedStyle(el).backgroundImage),await page.locator(".dash-panel").first().evaluate(el=>getComputedStyle(el).backgroundImage),"Matching roles shares the existing surface instead of introducing a separate highlight");
     const noPanelOverlap = async () => {
       const collisions = await page.locator(".dash-grid").evaluate(grid=>{
         const bounds=grid.getBoundingClientRect();
@@ -302,7 +304,9 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     await assertFullOverview();
     const lightSurface=await page.locator(".dash .dash-stat").first().evaluate(el=>getComputedStyle(el).backgroundImage);
     const lightPanel=await page.locator(".dash .dash-panel").first().evaluate(el=>getComputedStyle(el).backgroundImage);
-    assert.match(lightSurface,/linear-gradient/,"Light theme frosts the KPI surfaces");
+    assert.match(lightSurface,/rgb\(244, 250, 246\)/,"The approved layout uses the current dashboard panel palette");
+    const lightBackdrop=await page.locator(".lavorai-main").evaluate(el=>getComputedStyle(el).backgroundImage);
+    assert.match(lightBackdrop,/rgb\(238, 245, 241\)/,"Preserve the deployed light background");
     assert.equal(lightSurface,lightPanel,"All light overview cards share the same finish");
     assert.equal(await page.locator(".dash-stat .peak-kpi-stroke").count(),3,"Light theme does not invent missing history");
     await page.evaluate(()=>{

@@ -30,6 +30,10 @@ export default function NegotiatePage() {
       <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.022em", margin: 0 }}>
         E · Negotiation Scripts
       </h1>
+      <p style={{ fontSize: 14.5, color: "var(--fg-muted)", marginTop: 8, lineHeight: 1.55, maxWidth: 720 }}>
+        8 scenari pronti con frase principale, varianti follow-up e cosa
+        rispondere se l&apos;altro fa pushback. Tutto italiano professionale.
+      </p>
 
       <div style={{ marginTop: 28, display: "flex", flexDirection: "column", gap: 12 }}>
         {NEGOTIATION_SCRIPTS.map((s) => {

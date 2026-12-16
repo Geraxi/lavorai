@@ -9,8 +9,7 @@ import { globeCopy, regionDisplayName } from "../src/lib/globe-presentation";
 import { pipelineLane } from "../src/lib/application-pipeline";
 import { discoverMatchScore } from "../src/lib/discover-match-score";
 import { deliveryCopy } from "../src/lib/application-presentation";
-import { materialSent } from "../src/app/(app)/materiali/materiali-evidence";
-import type { MaterialItem } from "../src/app/(app)/materiali/materiali-view";
+import { materialSent, type MaterialItem } from "../src/app/(app)/materiali/materiali-view";
 import type { DeliveryView } from "../src/lib/application-delivery-view";
 import type { CVProfile } from "../src/lib/cv-profile-types";
 
@@ -56,15 +55,12 @@ for (const locale of ["it", "en"]) {
   const navigation = workspaceNavigation(locale);
   const routes = [...navigation.work, ...navigation.profile];
   assert.equal(new Set(routes.map(item => item.href)).size, routes.length);
-  assert.equal(routes.filter(item => item.href === "/inbox").length, 1, "Inbox remains the only mail entry in shared navigation");
-  assert.ok(!routes.some(item => item.href === "/posta"), "Hide the redundant mailbox entry in both languages");
   for (const item of routes) {
     assert.ok(existsSync(`src/app/(app)${item.href}/page.tsx`) || (item.href === "/feedback" && existsSync("src/app/(support)/feedback/page.tsx")), `${item.href} must resolve`);
     assert.equal(isWorkspaceRouteActive(item.href, item.href), true);
     assert.equal(isWorkspaceRouteActive(`${item.href}-unrelated`, item.href), false);
   }
 }
-assert.ok(existsSync("src/app/(app)/posta/page.tsx"), "Existing direct mailbox links still resolve");
 assert.equal(isWorkspaceRouteActive("/admin/reports", "/admin"), false);
 assert.equal(isWorkspaceRouteActive("/admin/reports", "/admin/reports"), true);
 assert.equal(isWorkspaceRouteActive("/applications/new", "/applications"), true);

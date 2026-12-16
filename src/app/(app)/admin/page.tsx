@@ -43,9 +43,9 @@ export const dynamic = "force-dynamic";
 const H = 3600_000;
 
 /**
- * /admin — Panoramica compatta: indicatori e controlli sopra, tabelle nel normale flusso.
+ * /admin — Panoramica, layout viewport-fisso (nessuno scroll di pagina).
  * Righe: header · 5 KPI · [Andamento 2/3 | Stato piattaforma 1/3]
- *        · [Funnel conversione | Funnel candidature | Per stato | Crediti AI] · [Attività recenti | Alert].
+ *        · [Funnel | Per stato | Crediti AI] · [Attività recenti | Alert].
  * Tutti i numeri da Prisma; MRR = paganti × prezzo tier; capacità AI =
  * somma cap mensili dei tier attivi.
  */
@@ -301,14 +301,15 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
   const nInfo = alerts.filter((a) => a.tone === "info").length;
 
   return (
-    <div className="adm-page adm-overview">
+    <div className="adm-page">
       <PageTitle
         title="Panoramica"
+        sub="Controlla lo stato della piattaforma, monitora le performance e gestisci le operazioni."
         actions={<AdminRangeSelect value={DAYS} />}
       />
 
       {/* Row 1 · 5 KPI */}
-      <div className="adm-overview-kpis">
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0,1fr))", gap: 12 }}>
         <KpiTrendCard label="Utenti totali" value={realTotal.toLocaleString("it-IT")} sub={`+${sum(usersSeries)} nuovi (${rangeLabel(DAYS)})`} delta={delta(sum(usersSeries), usersPrev14)} series={usersSeries} color="hsl(var(--primary))" icon={<Users size={15} />} />
         <KpiTrendCard label="Candidature totali" value={compactNumber(apps28dCount + apps14dRows.length)} sub={`+${apps14dRows.length.toLocaleString("it-IT")} (${rangeLabel(DAYS)})`} delta={delta(apps14dRows.length, apps28dCount)} series={appsSeries} color="#60a5fa" icon={<FileText size={15} />} />
         <KpiTrendCard label="Aziende attive" value={compactNumber(distinctCompanies)} sub={`+${sum(companiesSeries)} con candidature (${rangeLabel(DAYS)})`} series={companiesSeries} color="#a78bfa" icon={<Building2 size={15} />} />
@@ -317,21 +318,21 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
       </div>
 
       {/* Row 2 · Andamento + Stato piattaforma */}
-      <div className="adm-overview-primary">
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,2fr) minmax(0,1fr)", gap: 12, minHeight: 0 }}>
         <div className="adm-card">
           <div className="adm-card-head">
             <div>
               <div className="adm-card-title">Andamento attività</div>
               <div className="adm-card-sub">Utenti, candidature, aziende e visite negli ultimi {DAYS} giorni.</div>
             </div>
-            <div className="adm-overview-chart-tools">
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
               <ChartLegend items={[{ label: "Utenti", color: "hsl(var(--primary))" }, { label: "Candidature", color: "#60a5fa" }, { label: "Aziende", color: "#a78bfa" }, { label: "Visite", color: "#fbbf24" }]} />
               <FakeSelect label="Giorno" />
             </div>
           </div>
           <div className="adm-card-body">
             <LineChart
-              height={129}
+              fill
               legend={false}
               labels={chartLabels}
               series={[
@@ -361,7 +362,7 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
       </div>
 
       {/* Row 3 · Funnel + Per stato + Crediti AI */}
-      <div className="adm-overview-breakdown">
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.15fr) minmax(0,1.15fr) minmax(0,1.35fr) minmax(0,1.1fr)", gap: 12, minHeight: 0 }}>
         <div className="adm-card">
           <div className="adm-card-head">
             <div>
@@ -400,13 +401,13 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
           <div className="adm-card-head">
             <div className="adm-card-title">Candidature per stato</div>
           </div>
-          <div className="adm-card-body adm-overview-donut">
-            <Donut segments={donutSegments.filter((s) => s.value > 0)} center={{ top: donutTotal.toLocaleString("it-IT"), bottom: "Totali" }} size={82} thickness={11} />
+          <div className="adm-card-body" style={{ flexDirection: "row", alignItems: "center", gap: 18 }}>
+            <Donut segments={donutSegments.filter((s) => s.value > 0)} center={{ top: donutTotal.toLocaleString("it-IT"), bottom: "Totali" }} size={132} thickness={18} />
             <div style={{ flex: 1, minWidth: 0, display: "grid", gap: 7, fontSize: 12 }}>
               {donutSegments.map((s) => (
                 <div key={s.label} style={{ display: "grid", gridTemplateColumns: "10px 1fr auto 38px", gap: 8, alignItems: "center" }}>
                   <span style={{ width: 8, height: 8, borderRadius: 999, background: s.color }} />
-                  <span className="adm-overview-legend-label" style={{ color: "var(--fg-muted)" }}>{s.label}</span>
+                  <span className="adm-ellipsis" style={{ color: "var(--fg-muted)" }}>{s.label}</span>
                   <span className="adm-num" style={{ color: "var(--fg)", fontWeight: 700 }}>{s.value.toLocaleString("it-IT")}</span>
                   <span className="adm-num" style={{ color: "var(--fg-subtle)", textAlign: "right" }}>{donutTotal > 0 ? `${Math.round((s.value / donutTotal) * 100)}%` : "—"}</span>
                 </div>
@@ -420,21 +421,21 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
             <div className="adm-card-title">Crediti AI</div>
             <Link href="/admin/jobs" className="adm-link">Vedi dettagli →</Link>
           </div>
-          <div className="adm-card-body adm-overview-donut">
+          <div className="adm-card-body" style={{ flexDirection: "row", alignItems: "center", gap: 18 }}>
             <Donut
               segments={[
                 { label: "Usati", value: aiUsed, color: "hsl(var(--primary))" },
                 { label: "Disponibili", value: Math.max(0, aiCapacity - aiUsed), color: "var(--bg-sunken)" },
               ]}
               center={{ top: `${aiPct}%`, bottom: `${compactNumber(aiUsed)} / ${compactNumber(aiCapacity)}` }}
-              size={82}
-              thickness={11}
+              size={150}
+              thickness={20}
             />
             <div style={{ flex: 1, minWidth: 0, display: "grid", gap: 8, fontSize: 12 }}>
               {aiSegments.map((s) => (
                 <div key={s.label} style={{ display: "grid", gridTemplateColumns: "10px 1fr auto", gap: 8, alignItems: "center" }}>
                   <span style={{ width: 8, height: 8, borderRadius: 999, background: s.color }} />
-                  <span className="adm-overview-legend-label" style={{ color: "var(--fg-muted)" }}>{s.label}</span>
+                  <span className="adm-ellipsis" style={{ color: "var(--fg-muted)" }}>{s.label}</span>
                   <span className="adm-num" style={{ color: "var(--fg)", fontWeight: 700 }}>{compactNumber(s.value)}</span>
                 </div>
               ))}
@@ -444,7 +445,7 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
       </div>
 
       {/* Row 4 · Attività recenti + Alert */}
-      <div className="adm-overview-operations">
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.4fr) minmax(0,1fr)", gap: 12, minHeight: 0 }}>
         <div className="adm-card">
           <div className="adm-card-head" style={{ alignItems: "center", marginBottom: 6 }}>
             <div className="adm-card-title">Attività recenti</div>
@@ -493,7 +494,7 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
                   <div style={{ width: 24, height: 24, borderRadius: 999, background: `color-mix(in srgb, ${c} 18%, transparent)`, color: c, display: "grid", placeItems: "center" }}>{a.icon}</div>
                   <div className="adm-ellipsis">
                     <div style={{ color: "var(--fg)", fontWeight: 600, fontSize: 12.5 }}>{a.title}</div>
-                    <div className="adm-overview-alert-detail" style={{ color: "var(--fg-subtle)", fontSize: 11.5 }}>{a.detail}</div>
+                    <div className="adm-ellipsis" style={{ color: "var(--fg-subtle)", fontSize: 11.5 }}>{a.detail}</div>
                   </div>
                   <div style={{ color: "var(--fg-subtle)", fontSize: 11, whiteSpace: "nowrap" }}>{a.when}</div>
                 </div>

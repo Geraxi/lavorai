@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
 import { BriefcaseBusiness, MapPin } from "lucide-react";
 import { CardFanCarousel, type CardFanItem } from "@/components/ui/card-fan-carousel";
 import styles from "./landing-homepage.module.css";
@@ -9,30 +8,9 @@ type Label = (italian: string, english: string) => string;
 
 export type ShowcaseJob = { title: string; company: string; location: string; type: string; tags: string[]; mark: string };
 
-function DocumentFrame({ children }: { children: ReactNode }) {
-  const frame = useRef<HTMLDivElement>(null);
-  const sheet = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const container = frame.current;
-    const document = sheet.current;
-    if (!container || !document) return;
-    const fit = () => {
-      const scale = Math.min(container.clientWidth / document.offsetWidth, (container.clientHeight - 8) / document.offsetHeight);
-      if (Number.isFinite(scale) && scale > 0) container.style.setProperty("--showcase-document-scale", String(scale));
-    };
-    fit();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(fit);
-    observer.observe(container);
-    observer.observe(document);
-    return () => observer.disconnect();
-  }, []);
-  return <div ref={frame} className={styles.docFrame} data-ui=""><article ref={sheet} className={`${styles.cvSheet} ${styles.docScaled}`}>{children}</article></div>;
-}
-
 /** The full sample CV (fictional profile), drawn at print width and scaled into the card. */
 function CvDocument({ l }: { l: Label }) {
-  return <DocumentFrame>
+  return <div className={styles.docFrame} data-ui=""><article className={`${styles.cvSheet} ${styles.docScaled}`}>
     <span className={styles.cvExample}>{l("ESEMPIO · PROFILO FITTIZIO", "SAMPLE · FICTIONAL PROFILE")}</span>
     <div className={styles.cvIdentity}>
       <div className={styles.cvTop}>Giulia Rossi</div>
@@ -65,12 +43,12 @@ function CvDocument({ l }: { l: Label }) {
       <p><strong>{l("Laurea in Design della comunicazione", "BA in Communication Design")}</strong><br />{l("Percorso universitario · 2021", "University studies · 2021")}</p>
     </section>
     <p className={styles.cvSampleNote}>{l("Nome, aziende ed esperienze sono inventati a scopo illustrativo.", "Name, companies and experience are fictional and for illustration only.")}</p>
-  </DocumentFrame>;
+  </article></div>;
 }
 
 /** Cover-letter mockup in the cv-mockup paper style; body lines are skeletons, not copy. */
 function CoverLetterDocument({ l, job }: { l: Label; job: ShowcaseJob }) {
-  return <DocumentFrame>
+  return <div className={styles.docFrame} data-ui=""><article className={`${styles.cvSheet} ${styles.docScaled}`}>
     <span className={styles.cvExample}>{l("ESEMPIO · PROFILO FITTIZIO", "SAMPLE · FICTIONAL PROFILE")}</span>
     <div className={styles.cvIdentity}>
       <div className={styles.cvTop}>Giulia Rossi</div>
@@ -82,7 +60,7 @@ function CoverLetterDocument({ l, job }: { l: Label; job: ShowcaseJob }) {
     </div>
     <div className={styles.cvSkills}>{job.tags.map(tag => <span key={tag}>{tag}</span>)}</div>
     <p className={styles.cvSampleNote}>{l("Nome, aziende ed esperienze sono inventati a scopo illustrativo.", "Name, companies and experience are fictional and for illustration only.")}</p>
-  </DocumentFrame>;
+  </article></div>;
 }
 
 function JobMock({ l, job }: { l: Label; job: ShowcaseJob }) {

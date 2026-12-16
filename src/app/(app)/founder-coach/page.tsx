@@ -104,6 +104,20 @@ export default function FounderCoachHomePage() {
             ti serve un advisor, non un coach generico.
           </span>
         </h1>
+        <p
+          style={{
+            fontSize: 16,
+            color: "var(--fg-muted)",
+            lineHeight: 1.6,
+            marginTop: 16,
+            maxWidth: 720,
+          }}
+        >
+          7 strumenti per opportunità CTO, Tech Co-Founder, AI Builder e
+          Venture Studio. Analisi opportunità, equity coaching, script
+          negoziali e domande di interview con risposte modello —
+          tutto in italiano professionale, founder-tone.
+        </p>
       </div>
 
       <div

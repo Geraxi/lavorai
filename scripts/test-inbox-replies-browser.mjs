@@ -6,8 +6,7 @@ import { resolve, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
-import chromiumPackage from '@sparticuz/chromium';
-const out = resolve(process.env.INBOX_SCREENSHOTS || 'output/playwright/inbox'); await mkdir(out, { recursive: true });
+const out = resolve('output/playwright/inbox'); await mkdir(out, { recursive: true });
 const stubs = {
   'next/navigation': `const router={refresh(){window.__refreshes++}}; const params=new URLSearchParams(location.search); export const useRouter=()=>router; export const useSearchParams=()=>params; export const usePathname=()=>'/inbox';`,
   'next/link': `import React from 'react'; export default function Link({prefetch,...props}){return React.createElement('a',props)}`,
@@ -17,16 +16,13 @@ const stubs = {
 const entry = `
 import React from 'react'; import {createRoot} from 'react-dom/client';
 import {NextIntlClientProvider} from 'next-intl'; import {SWRConfig} from 'swr';
-import {AppShell} from './src/components/design/app-shell'; import {AppTopbar} from './src/components/design/topbar'; import {GmailInboxView} from './src/components/gmail-inbox-view';
-import {PeakKpiCard} from './src/components/ui-premium/peak-kpi';
-import './src/components/ui-premium/peak-kpi.css';
-import './src/app/(app)/inbox/inbox.css';
+import {AppShell} from './src/components/design/app-shell'; import {GmailInboxView} from './src/components/gmail-inbox-view';
 import it from './messages/it.json'; import en from './messages/en.json';
 const locale = new URLSearchParams(location.search).get('locale') || 'it';
 const base={source:'application_reply',from:'Sara Bianchi <sara@example.test>',subject:'Disponibilità per un colloquio · Senior Frontend Engineer',snippet:'Ci piacerebbe conoscerti. Sei disponibile per una breve call questa settimana?',bodyText:'Ciao Alex,\\n\\nAbbiamo esaminato il tuo portfolio e la candidatura per il ruolo di Senior Frontend Engineer. Ci ha colpito la tua esperienza con React e design system.\\n\\nSei disponibile per una call conoscitiva di 30 minuti questa settimana?\\n\\nGrazie,\\nSara',date:'2026-10-15T10:30:00Z',kind:'colloquio',label:'Possible interview',read:null,applicationId:'fixture-app',applicationStatus:null,company:'Example Studio',jobTitle:'Senior Frontend Engineer',jobRelated:true,location:'Milano · Italia',remote:true,salaryMin:60000,salaryMax:80000};
 const names=['Marco Rossi','Elena Conti','Julian Martin','Chiara Verdi'];
 const companies=['Sample Labs','Demo Cloud','Example Works','Sample Design'];
-const messages=[{...base,id:'application_reply:first'},...Array.from({length:54},(_,i)=>({...base,id:'application_reply:fixture-'+i,applicationId:'fixture-app-'+i,from:names[i%4]+' <recruiter'+i+'@example.test>',company:companies[i%4],date:new Date(Date.parse('2026-10-14T10:00:00Z')-i*3600000).toISOString(),read:i%3!==0,kind:i%3===0?'colloquio':'risposta',subject:['Aggiornamento sulla tua candidatura','Un primo incontro con il team','La tua esperienza con React','Informazioni sul ruolo'][i%4]})),{...base,id:'gmail:fixture',source:'gmail',gmailMessageId:'fixture-gmail',applicationId:'gmail-app',subject:'Gmail original fixture',date:'2026-09-10T10:00:00Z'}];
+const messages=[{...base,id:'application_reply:first'},...Array.from({length:54},(_,i)=>({...base,id:'application_reply:fixture-'+i,applicationId:'fixture-app-'+i,from:names[i%4]+' <recruiter'+i+'@example.test>',company:companies[i%4],date:new Date(Date.parse('2026-10-14T10:00:00Z')-i*3600000).toISOString(),kind:i%3===0?'colloquio':'risposta',subject:['Aggiornamento sulla tua candidatura','Un primo incontro con il team','La tua esperienza con React','Informazioni sul ruolo'][i%4]})),{...base,id:'gmail:fixture',source:'gmail',gmailMessageId:'fixture-gmail',applicationId:'gmail-app',subject:'Gmail original fixture',date:'2026-09-10T10:00:00Z'}];
 const outgoing=[{id:'00000000-0000-4000-8000-000000000099',parentReplyId:'application_reply:first',applicationId:'fixture-app',bodyText:'Ciao Sara, grazie per avermi contattato. Sono disponibile giovedì mattina o venerdì pomeriggio. Possiamo organizzare una call conoscitiva.\\n\\nA presto,\\nAlex',recipient:'sara@example.test',subject:'Re: Disponibilità per un colloquio',status:'delivered',failureCode:null,date:'2026-10-15T10:36:00Z',updatedAt:'2026-10-15T10:37:00Z'}];
 window.__requests=[];window.__refreshes=0;window.__replyMode='quota';
 window.fetch=async(url,options={})=>{
@@ -40,11 +36,7 @@ window.fetch=async(url,options={})=>{
  return Response.json({applications:56,inbox:3,matches:12,questions:0});
 };
 function Preview(){const[rows,setRows]=React.useState(messages);window.__long=()=>setRows([{...base,id:'application_reply:long',bodyText:('Long untrusted message <img src="https://tracker.invalid/pixel"><script>alert(1)</script> '+ 'https://evil.invalid ').repeat(1000)},...messages]);window.__empty=()=>setRows([]);return <GmailInboxView messages={rows} outgoing={outgoing} ownerId="fixture-owner" gmailConnected={true} userEmail="alex@example.test" locale={locale}/>;}
-createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={locale==='it'?it:en}><SWRConfig value={{provider:()=>new Map(),dedupingInterval:999999}}><AppShell sidebarProps={{userName:'Alex Example',userPlan:'Piano Pro',isAdmin:false}}><AppTopbar title="Inbox" breadcrumb="Lavoro"/><div className="inbox-page"><section className="inbox-stats" aria-label="Inbox summary">
-<div className="inbox-stat"><PeakKpiCard id="inbox-replies" label="Risposte recruiter" value={54} hint="Candidature con almeno una risposta" accent="cyan"/></div>
-<div className="inbox-stat"><PeakKpiCard id="inbox-unread" label="Da leggere" value={18} hint="Messaggi di lavoro non ancora aperti" accent="mint"/></div>
-<div className="inbox-stat"><PeakKpiCard id="inbox-drafts" label="Bozze" value={0} hint="Risposte salvate, non inviate" accent="violet"/></div>
-</section><Preview/></div></AppShell></SWRConfig></NextIntlClientProvider>);
+createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={locale==='it'?it:en}><SWRConfig value={{provider:()=>new Map(),dedupingInterval:999999}}><AppShell sidebarProps={{userName:'Alex Example',userPlan:'Piano Pro',isAdmin:false}}><div style={{display:'flex',flex:1,minHeight:0}}><Preview/></div></AppShell></SWRConfig></NextIntlClientProvider>);
 `;
 await build({stdin:{contents:entry,resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'browser',format:'iife',jsx:'automatic',outfile:join(out,'preview.js'),plugins:[{name:'fixture-boundaries',setup(builder){builder.onResolve({filter:/.*/},args=>args.path in stubs?{path:args.path,namespace:'stub'}:undefined);builder.onLoad({filter:/.*/,namespace:'stub'},args=>({contents:stubs[args.path],loader:'tsx',resolveDir:process.cwd()}));}}]});
 execFileSync(process.execPath,['node_modules/tailwindcss/lib/cli.js','-i','src/app/globals.css','-o',join(out,'global.css')],{stdio:'pipe'});
@@ -53,26 +45,16 @@ const server=createServer(async(req,res)=>{const file=['/preview.js','/preview.c
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=server.address().port;
 let browser;
 try{
- chromiumPackage.setGraphicsMode=false;browser=await chromium.launch({executablePath:await chromiumPackage.executablePath(),args:chromiumPackage.args,headless:true});const page=await browser.newPage({viewport:{width:1440,height:900}});const errors=[],external=[];
+ browser=await chromium.launch({channel:'chrome',headless:true});const page=await browser.newPage({viewport:{width:1440,height:900}});const errors=[],external=[];
  page.on('pageerror',err=>errors.push(err.message)); await page.route('**/*',route=>{if(!route.request().url().startsWith('http://127.0.0.1:'+port+'/')){external.push(route.request().url());return route.abort()}return route.continue()});
  await page.goto('http://127.0.0.1:'+port+'/inbox');await page.getByRole('textbox',{name:'Testo risposta'}).waitFor();
  await page.waitForFunction(()=>document.querySelector('.mail-recipient')?.textContent.includes('sara@example.test'));
  assert.equal(await page.locator('.mail-row').count(),20);
  assert.equal(await page.locator('select').count(),0);
- assert.equal(await page.locator('.peak-kpi-card').count(),3);
- assert.equal(await page.locator('.peak-kpi-plot').count(),0);
- const selected=await page.locator('.mail-row[aria-pressed="true"]').evaluate(n=>getComputedStyle(n).backgroundColor);
- const unread=await page.locator('.mail-row[data-unread=true]:not([aria-pressed=true])').first().evaluate(n=>({row:getComputedStyle(n).backgroundColor,dot:getComputedStyle(n,'::before').backgroundColor}));
- assert.notEqual(selected,unread.row);
- assert.notEqual(unread.dot,'rgba(0, 0, 0, 0)');
- assert.equal(await page.locator('.mail-context .mail-context-job').isVisible(),true);
  const bounds=await page.evaluate(()=>({body:document.body.scrollHeight,width:document.body.scrollWidth,h:innerHeight,w:innerWidth}));assert.ok(bounds.body<=bounds.h+2,JSON.stringify(bounds));assert.ok(bounds.width<=bounds.w);
  await page.screenshot({path:join(out,'inbox-target-revised-1440.png'),fullPage:false});
  await page.setViewportSize({width:1366,height:768});await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await page.screenshot({path:join(out,'inbox-target-revised-1366.png'),fullPage:false});
  assert.ok(await page.evaluate(()=>document.body.scrollHeight<=innerHeight+2));
- await page.evaluate(()=>document.documentElement.dataset.theme='light');
- await page.screenshot({path:join(out,'inbox-light-1366.png'),fullPage:false});
- await page.evaluate(()=>document.documentElement.dataset.theme='dark');
  await page.getByRole('button',{name:'Pagina successiva',exact:true}).click();assert.match(await page.locator('.mail-pagination').innerText(),/21–40/);assert.equal(await page.locator('.mail-row').count(),20);await page.getByRole('button',{name:'Pagina precedente',exact:true}).click();
  await page.getByRole('textbox',{name:'Testo risposta'}).fill('Grazie Sara, giovedì mattina sono disponibile.');
  await page.getByRole('button',{name:'Invia risposta',exact:true}).click();await page.getByRole('status').filter({hasText:'Limite di invio'}).waitFor();assert.equal(await page.getByRole('textbox',{name:'Testo risposta'}).inputValue(),'Grazie Sara, giovedì mattina sono disponibile.');
@@ -88,12 +70,6 @@ try{
  await page.screenshot({path:join(out,'inbox-long-message.png'),fullPage:false});
  await page.goto('http://127.0.0.1:'+port+'/inbox?locale=en');await page.setViewportSize({width:390,height:844});await page.locator('.mail-row').first().waitFor();await page.screenshot({path:join(out,'inbox-mobile-list.png'),fullPage:false});
  assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));await page.locator('.mail-row').first().click();await page.getByRole('textbox',{name:'Reply message'}).waitFor();await page.screenshot({path:join(out,'inbox-mobile-conversation.png'),fullPage:false});assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
- assert.equal(await page.locator('.mail-inline-context .mail-context-job').isVisible(),true);
- for(const width of [320,820,1100]){
-   await page.setViewportSize({width,height:844});
-   assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),'No horizontal overflow at '+width);
- }
- await page.setViewportSize({width:390,height:844});
  await page.getByRole('button',{name:'Back to messages'}).click();await page.locator('.mail-row').first().waitFor();
  assert.deepEqual(external,[]);assert.deepEqual(errors,[]);console.log('[inbox-browser] PASS: 56-message pagination, desktop viewport bounds, mobile list/reader, no dropdowns, quota draft retention, send identity, Gmail fallback, safe text/zero external requests. '+out);
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

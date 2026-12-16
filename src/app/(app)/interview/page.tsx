@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
-import { workspaceMockHref } from "@/lib/interview-mock-context";
 import { Icon } from "@/components/design/icon";
 import { CompanyLogo, companyColor } from "@/components/design/company-logo";
 
@@ -80,6 +79,19 @@ export default async function InterviewHubPage() {
           Preparati al{" "}
           <span style={{ color: "hsl(var(--primary))" }}>colloquio</span>
         </h1>
+        <p
+          style={{
+            fontSize: 15.5,
+            color: "var(--fg-muted)",
+            lineHeight: 1.6,
+            marginTop: 14,
+            maxWidth: 720,
+          }}
+        >
+          Allenati con il Mock Interview: domande simulate dall&apos;AI sul tuo
+          CV e sul ruolo, con feedback turn-by-turn. Il Copilot live durante la
+          call (teleprompter + audio capture) è in arrivo.
+        </p>
       </div>
 
       {/* TWO MODE CARDS */}
@@ -96,9 +108,9 @@ export default async function InterviewHubPage() {
           highlight
           letter="MOCK"
           title="Pratica con domande simulate"
-          blurb="5 domande generate dall'AI in base all’annuncio e al ruolo: behavioral STAR + 1 deep technical. Risposta libera, feedback su sostanza, struttura, chiarezza."
+          blurb="5 domande generate dall'AI in base al tuo CV e al ruolo: behavioral STAR + 1 deep technical. Risposta libera, feedback su sostanza, struttura, chiarezza."
           ctaLabel="Inizia un mock"
-          ctaHref={workspaceMockHref()}
+          ctaHref="/interview-buddy"
         />
         <ModeCard
           letter="LIVE"
@@ -379,9 +391,9 @@ function ApplicationCard({
       </div>
       <div style={{ display: "flex", gap: 8 }}>
         {/* Il Copilot live per-candidatura è in arrivo. Per ora la card
-            precompila il Mock Interview con l’annuncio selezionato. */}
+            porta al Mock Interview generico (funzionante). */}
         <Link
-          href={workspaceMockHref(app.id)}
+          href="/interview-buddy"
           className="ds-btn ds-btn-primary"
           style={{
             flex: 1,

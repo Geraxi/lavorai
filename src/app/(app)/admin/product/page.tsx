@@ -1,18 +1,17 @@
 import { loadActivationEvidence } from "@/lib/activation-evidence";
 import { ActivationEvidence } from "@/components/activation-evidence";
 import { adminPeriod, loadAdminGrowthMetrics } from "@/lib/admin-growth-metrics";
-import { GrowthHeader } from "../_growth-ui";
+import { DataNotice, GrowthHeader } from "../_growth-ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/session";
 import { isAdmin } from "@/lib/admin";
 import { loadAdminPreferenceReport } from "@/lib/admin-preference-report";
 import { AdminPreferenceKpis } from "./_preference-kpis";
-import "./product.css";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Admin · Product", robots: { index: false } };
-export default async function ProductPage({ searchParams }: { searchParams?: Promise<{ range?: string; from?: string; to?: string; includeTest?: string; rolesPage?: string; areasPage?: string }> }) {
+export default async function ProductPage({ searchParams }: { searchParams?: Promise<{ range?: string; from?: string; to?: string; includeTest?: string }> }) {
  const viewer = await getCurrentUser();
  if (!isAdmin(viewer?.email)) notFound();
  const query = (await searchParams) ?? {};
@@ -21,27 +20,11 @@ export default async function ProductPage({ searchParams }: { searchParams?: Pro
  const preferenceQuery = new URLSearchParams();
  for (const [key, value] of Object.entries(query)) if (value !== undefined) preferenceQuery.set(key, value);
  if (includeTest) preferenceQuery.delete("includeTest"); else preferenceQuery.set("includeTest", "1");
- preferenceQuery.delete("rolesPage");
- preferenceQuery.delete("areasPage");
  const preferenceToggleHref = `/admin/product?${preferenceQuery.toString()}#preferenze`;
- return (
-  <div className="adm-page product-page">
-    <GrowthHeader title="Product" query={query} />
-    <div className="product-overview">
-      <div className="product-activation"><ActivationEvidence metrics={activation} compact /></div>
-      <section className="adm-card product-status" aria-labelledby="adm-product-status">
-        <div className="product-section-heading">
-          <span className="product-eyebrow">Nel periodo</span>
-          <h2 className="adm-card-title" id="adm-product-status">Stati delle candidature</h2>
-        </div>
-        {m.appByStatus.length ? <dl className="product-status-list">{m.appByStatus.map(([status, n]) => (
-          <div key={status}><dt>{status}</dt><dd className="adm-num">{n.toLocaleString("it-IT")}</dd></div>
-        ))}</dl> : <p className="adm-card-sub">Nessuna candidatura creata nel periodo.</p>}
-        <p className="product-note">Tailoring per candidatura, ritorni, visualizzazioni e ricerche non ancora misurati qui.</p>
-      </section>
-    </div>
-    <AdminPreferenceKpis metrics={preferences} includeTest={includeTest} query={query}
-      actions={<Link href={preferenceToggleHref} className="adm-btn">{includeTest ? "Preferenze: solo reali" : "Preferenze: includi test"}</Link>} />
-  </div>
- );
+ return <div className="adm-page"><GrowthHeader title="Product" sub="Attivazione, utilizzo e affidabilità dell&apos;esperienza." active="/admin/product" query={query} />
+  <ActivationEvidence metrics={activation} />
+  <section className="adm-card"><div className="adm-card-head"><div className="adm-card-title">Candidature create nel periodo · stati operativi</div></div>{m.appByStatus.map(([status, n]) => <div className="adm-tr" key={status} style={{gridTemplateColumns:"1fr auto"}}><span>{status}</span><b>{n}</b></div>)}</section>
+  <DataNotice>CV tailoring per candidatura, ritorni ripetuti, job view e ricerca sono i prossimi eventi di prodotto: questa pagina non mostra proxy al loro posto.</DataNotice>
+  <AdminPreferenceKpis metrics={preferences} includeTest={includeTest} actions={<Link href={preferenceToggleHref} className="adm-btn">{includeTest ? "Preferenze: solo reali" : "Preferenze: includi test"}</Link>} />
+ </div>;
 }

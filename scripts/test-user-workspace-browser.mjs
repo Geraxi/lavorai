@@ -14,7 +14,6 @@ const fontFile = process.env.WORKSPACE_FONT_FILE;
 const fontCss = fontFile ? '@font-face{font-family:WorkspaceInter;font-style:normal;font-weight:100 900;font-display:block;src:url(data:font/woff2;base64,'+(await readFile(fontFile)).toString('base64')+') format("woff2");}' : '';
 const fixtureFont = fontFile ? 'WorkspaceInter' : 'Arial';
 const stub = {
-  'node:crypto': `const unsupported=()=>{throw new Error('Server-only crypto is disabled in this browser fixture');}; export const createHash=unsupported; export const randomBytes=unsupported;`,
   'next/navigation': `export const notFound=()=>{throw Error('Fixture access denied')}; export const usePathname = () => location.pathname; const router = { refresh() { window.__refreshes++; }, push(url) { window.__navigation = url; } }; export const useRouter = () => router; const params = new URLSearchParams(location.search); export const useSearchParams = () => params;`,
   'next/link': `import React from 'react'; export default function Link({ prefetch, ...props }) { return React.createElement('a', props); }`,
   'next/dynamic': `import React from 'react'; export default function dynamic(loader) { const Component = React.lazy(() => loader().then(component => ({default: component.default ?? component}))); return props => <React.Suspense fallback={<div>Loading map…</div>}><Component {...props} /></React.Suspense>; }`,
@@ -56,7 +55,6 @@ import {explainMatch} from './src/lib/match-explanation';
 import {EMPTY_PROFILE} from './src/lib/cv-profile-types';
 import { MaterialiView } from './src/app/(app)/materiali/materiali-view';
 import './src/app/(app)/materiali/materiali.css';
-import './src/app/(app)/discover/discover.css';
 import it from './messages/it.json'; import en from './messages/en.json';
 window.__locale = new URLSearchParams(location.search).get('locale') || 'it';
 window.__messages = window.__locale === 'en' ? en : it;
@@ -152,12 +150,12 @@ async function main() {
  else if(location.pathname==='/inbox') content=<GmailInboxView messages={messages} gmailConnected={false} userEmail="alex@example.test" locale={window.__locale} />;
  else if(location.pathname==='/applications') content=<ApplicationsPage />;
  else if(location.pathname==='/materiali') content=<MaterialiView items={materials} total={materials.length} />;
- else content=<><AppTopbar title="Discover" /><div className="workspace-page workspace-discover pm-discover"><DiscoverHeading /><JobSwiper jobs={window.__empty?[]:jobs} /></div></>;
+ else content=<><AppTopbar title="Discover" /><div className="workspace-page workspace-discover"><DiscoverHeading count={window.__empty?0:jobs.length} /><JobSwiper jobs={window.__empty?[]:jobs} /></div></>;
  createRoot(document.getElementById('root')).render(<React.StrictMode><NextIntlClientProvider locale={window.__locale} messages={window.__messages}><SWRConfig value={{provider:()=>new Map(),dedupingInterval:0,shouldRetryOnError:false}}><AppShell sidebarProps={{userName:'Alex Example',userPlan:'Local fixture',isAdmin:false}}>{content}</AppShell><Toaster /></SWRConfig></NextIntlClientProvider></React.StrictMode>);
 }
 main();
 `;
-await build({ stdin:{contents:entry,resolveDir:process.cwd(),loader:'tsx'}, bundle:true,platform:'browser',format:'iife',jsx:'automatic',loader:{'.ttf':'dataurl'},outfile:join(out,'workspace.js'),plugins:[{name:'local-boundaries',setup(b){
+await build({ stdin:{contents:entry,resolveDir:process.cwd(),loader:'tsx'}, bundle:true,platform:'browser',format:'iife',jsx:'automatic',outfile:join(out,'workspace.js'),plugins:[{name:'local-boundaries',setup(b){
   b.onResolve({filter:/.*/},args=>{const path=args.path==='./company-logo-image'?'@/components/design/company-logo-image':args.path;return path in stub?{path,namespace:'fixture'}:undefined;});
   if(process.env.WORKSPACE_PAGINATION_BASELINE) b.onLoad({filter:/src\/app\/\(app\)\/applications\/page\.tsx$/},args=>({contents:execFileSync('git',['show','9b308d57a373e8662a52237ebdb48f54bd7efd38:'+relative(process.cwd(),args.path)],{encoding:'utf8'}),loader:'tsx',resolveDir:dirname(args.path)}));
   b.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:stub[args.path],loader:'tsx',resolveDir:process.cwd()}));
@@ -176,7 +174,7 @@ await writeFile(join(out,'preview-url.txt'),base);
 if(process.argv.includes('--serve')) { console.log(base); await new Promise(()=>{}); }
 let browser;
 try {
-  browser=await chromium.launch({...(process.env.WORKSPACE_CHROMIUM ? {executablePath:process.env.WORKSPACE_CHROMIUM} : {channel:'chrome'}),headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:"reduce"});
   const errors=[]; const external=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -191,42 +189,6 @@ try {
   if (process.argv.includes('--request-evidence-check')) {
     await verifyPendingRequest();assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
     console.log('PASS a pending-consent application request does not claim submission; one mocked user-requested API call, no external requests.');
-  } else if (process.argv.includes('--discover-layout-checks')) {
-    await page.goto(base+'/discover?locale=en');
-    await page.getByRole('heading',{name:'Senior React Engineer'}).waitFor();
-    assert.equal(await page.locator('.discover-affinity').count(),0,'No invented score');
-    assert.equal(await page.locator('.discover-actions button').count(),4);
-    await page.getByRole('button',{name:'Save job',exact:true}).focus();
-    await page.keyboard.press('Enter');
-    assert.equal(await page.getByRole('button',{name:'Remove from saved',exact:true}).getAttribute('aria-pressed'),'true');
-    await page.getByRole('button',{name:'Details',exact:true}).click();
-    const closeDetails=page.getByRole('button',{name:'Close',exact:true});
-    await closeDetails.click();
-    await closeDetails.waitFor({state:'hidden'});
-    assert.equal(await page.evaluate(()=>window.__requests.filter(r=>r.url==='/api/applications/apply').length),0);
-    await page.getByRole('button',{name:'Not relevant',exact:true}).click();
-    await page.locator('.discover-card').getByRole('heading',{name:'Product Designer',exact:true}).waitFor();
-    assert.equal(await page.getByRole('progressbar').getAttribute('value'),'87');
-    assert.ok(await page.getByText('The score estimates text overlap', {exact:false}).isVisible());
-    await page.getByText('Listing dismissed. Restore it from Dismissed listings.',{exact:true}).waitFor({state:'hidden',timeout:8500});
-    await page.evaluate(()=>document.documentElement.removeAttribute('data-theme'));
-    for(const [w,h] of [[1440,900],[1366,768],[390,844],[320,740]]){
-      await page.setViewportSize({width:w,height:h});
-      const geometry=await page.locator('.discover-layout').evaluate(root=>{
-        const card=root.querySelector('.discover-card').getBoundingClientRect();
-        const facts=root.querySelector('.discover-facts').getBoundingClientRect();
-        const buttons=[...root.querySelectorAll('.discover-actions button')].map(e=>e.getBoundingClientRect());
-        const main=document.querySelector('.lavorai-main');
-        return {factsFit:facts.bottom<=card.bottom+1, overflow:Math.max(document.documentElement.scrollWidth-innerWidth,main.scrollWidth-main.clientWidth),
-          controlsFit:buttons.every(b=> b.width>0 && b.left>=0 && b.right<=innerWidth && b.top>=card.bottom), actionBottom:buttons.at(-1).bottom};
-      });
-      assert.ok(geometry.factsFit && geometry.controlsFit && geometry.overflow<=1,JSON.stringify({w,h,geometry}));
-      if(w>=1366) assert.ok(geometry.actionBottom<=h,JSON.stringify({w,h,geometry}));
-      if(w===1366||w===390) await page.screenshot({path:join(out,`scopri-${w}.png`),animations:'disabled'});
-    }
-    await verifyPendingRequest();
-    assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-    console.log('PASS Scopri: responsive card and action rail, genuine score only, keyboard save, details, dismiss and mocked request status.');
   } else if (process.argv.includes('--attention-checks')) {
     const geometry=[];
     const go=async path=>{await page.goto(base+path);await page.waitForFunction(()=>document.getElementById('root').children.length>0);await page.evaluate(()=>document.fonts.ready);};
