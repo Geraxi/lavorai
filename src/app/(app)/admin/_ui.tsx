@@ -808,9 +808,9 @@ export function DeliveryFunnel({ steps }: { steps: Array<{ label: string; value:
     return { d, color: colors[i % colors.length], x0, xm, cy, h0 };
   });
   return (
-    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-      <div style={{ flex: 1, minHeight: 120, position: "relative" }}>
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} aria-hidden="true">
+    <div className="adm-delivery-funnel">
+      <div className="adm-delivery-funnel-plot">
+        <svg className="adm-delivery-funnel-art" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} aria-hidden="true">
           <defs>
             {bands.map((b, i) => (
               <linearGradient key={i} id={`fg${i}`} x1="0" x2="1" y1="0" y2="0">
@@ -828,28 +828,28 @@ export function DeliveryFunnel({ steps }: { steps: Array<{ label: string; value:
           ))}
         </svg>
         {/* valori dentro/sopra ogni fascia */}
-        <div style={{ position: "absolute", inset: 0, display: "grid", gridTemplateColumns: `repeat(${n}, minmax(0,1fr))`, padding: `0 ${PAD}px` }}>
+        <div className="adm-delivery-funnel-values" style={{ gridTemplateColumns: `repeat(${n}, minmax(0,1fr))` }}>
           {steps.map((s, i) => (
-            <div key={s.label} style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", paddingLeft: 12, minWidth: 0 }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 2, background: "rgba(5,13,25,0.55)", backdropFilter: "blur(4px)", padding: "6px 10px", borderRadius: 10, border: "1px solid var(--border-ds)" }}>
+            <div key={s.label} className="adm-delivery-funnel-value">
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, background: "var(--bg-sunken)", padding: "5px 8px", borderRadius: 8, border: "1px solid var(--border-ds)" }}>
                 <div className="adm-num" style={{ fontSize: 20, fontWeight: 700, color: "var(--fg)", letterSpacing: "-0.02em", lineHeight: 1 }}>{s.value.toLocaleString("it-IT")}</div>
-                <div style={{ fontSize: 11, color: "var(--fg-muted)", whiteSpace: "nowrap" }}>{s.label} · <span className="adm-num" style={{ color: bands[i].color, fontWeight: 700 }}>{((s.value / base) * 100).toFixed(s.value / base < 0.1 ? 1 : 0)}%</span></div>
+                <div style={{ fontSize: 11, color: "var(--fg-muted)", overflowWrap: "anywhere" }}>{s.label} · <span className="adm-num" style={{ color: bands[i].color, fontWeight: 700 }}>{((s.value / base) * 100).toFixed(s.value / base < 0.1 ? 1 : 0)}%</span></div>
               </div>
             </div>
           ))}
         </div>
       </div>
       {/* cali tra una fase e la successiva */}
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${n}, minmax(0,1fr))`, padding: `0 ${PAD}px`, flexShrink: 0 }}>
+      <div className="adm-delivery-funnel-drops" style={{ gridTemplateColumns: `repeat(${n}, minmax(0,1fr))` }}>
         {steps.map((s, i) => {
-          if (i === 0) return <div key={s.label} style={{ fontSize: 11, color: "var(--fg-subtle)", paddingLeft: 12 }}>Base del funnel</div>;
+          if (i === 0) return <div key={s.label} style={{ fontSize: 11, color: "var(--fg-subtle)", paddingLeft: 4 }}>Base del funnel</div>;
           const prev = steps[i - 1].value;
           const kept = prev > 0 ? (s.value / prev) * 100 : 0;
           const lost = prev - s.value;
           return (
-            <div key={s.label} style={{ fontSize: 11, color: "var(--fg-subtle)", paddingLeft: 12, display: "flex", gap: 6, alignItems: "baseline", minWidth: 0 }}>
+            <div key={s.label} style={{ fontSize: 11, color: "var(--fg-subtle)", paddingLeft: 4, display: "flex", gap: 6, alignItems: "baseline", minWidth: 0 }}>
               <span className="adm-num" style={{ color: kept >= 50 ? "var(--fg-muted)" : "#f87171", fontWeight: 700 }}>−{lost.toLocaleString("it-IT")}</span>
-              <span className="adm-ellipsis">{steps[i - 1].label.toLowerCase()} → {s.label.toLowerCase()} · trattenute {kept.toFixed(kept < 10 ? 1 : 0)}%</span>
+              <span className="adm-delivery-wrap">{steps[i - 1].label.toLowerCase()} → {s.label.toLowerCase()} · trattenute {kept.toFixed(kept < 10 ? 1 : 0)}%</span>
             </div>
           );
         })}

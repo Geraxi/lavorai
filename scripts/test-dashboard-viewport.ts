@@ -95,11 +95,15 @@ function moduleAt(input:string):any {
   cache.set(full,exportsObj);
   const code=ts.transpileModule(readFileSync(full,"utf8"),{compilerOptions:{esModuleInterop:true,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
   const local=createRequire(full);
-  runInNewContext(code,{exports:exportsObj,Date,URLSearchParams,console,process,require:(id:string)=>{
+  runInNewContext(code,{exports:exportsObj,Date,URL,URLSearchParams,console,process,require:(id:string)=>{
     if(fixtures.has(id))return fixtures.get(id);
     if(id.endsWith(".css"))return {};
     if(id.startsWith("@/"))return moduleAt(resolve("src",id.slice(2)));
-    if(id.startsWith("."))return moduleAt(resolve(dirname(full),id));
+    if(id.startsWith(".")){
+      const target=resolve(dirname(full),id);
+      if(fixtures.has(target+".tsx"))return fixtures.get(target+".tsx");
+      return moduleAt(target);
+    }
     return local(id);
   }},{filename:full});
   return exportsObj;
@@ -441,6 +445,145 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
       }
       await page.evaluate(()=>delete document.documentElement.dataset.theme);
       if(width===1366&&process.env.ADMIN_DENSITY_SCREENSHOT)await page.screenshot({path:process.env.ADMIN_DENSITY_SCREENSHOT});
+    }
+    const fixtureGrowth = {
+      period:{days:30,label:"Ultimi 30 giorni"}, users:[fakeUser],currentUsers:[fakeUser],previousSignups:2,
+      activePaid:[fakeUser],activationRate:32,activationUsers:[fakeUser],mrr:19.99,
+      funnel:["Visite","Iscritti","Email verificate","CV caricati","Setup completato","Candidatura creata","Candidatura confermata","Checkout","Abbonamenti"].map((label,i)=>({label,value:90-i*9,href:`/admin/users?segment=fixture-${i}`})),
+      drops:[{label:"CV caricati",drop:9}],
+      upgradeReady:Array.from({length:8},(_,i)=>({id:`synthetic-${i}`,email:`demo-long-illustrative-${i}@example.invalid`,applications:12,score:61,completed:["Email verificata","CV caricato"]})),
+      sourceRows:[["Google",12],["Diretto",3],["Community",1]],
+      landingRows:[["/",12],["/candidature/come-funziona",2],["/offerte",1]],
+      events:[], delivered:12, confirmed:10, appByStatus:[["awaiting_consent",3],["success",12],["needs_answers",5],["queued",1],["failed",2]],
+    };
+    fixtures.set("@/lib/admin-growth-metrics",{loadAdminGrowthMetrics:async()=>fixtureGrowth,adminPeriod:()=>fixtureGrowth.period});
+    fixtures.set("@/lib/editorial",{nextEditorialTopic:()=>null});
+    fixtures.set("@/components/admin-editorial-studio",{AdminEditorialStudio:()=>h("section",{className:"adm-card"},"Studio editoriale (fixture)")});
+    fixtures.set("@/components/admin-period-picker",{AdminPeriodPicker:()=>h("select",{"aria-label":"Periodo"},h("option",null,"Ultimi 30 giorni"))});
+    const renderAdminRoute=async (name:string, component:any) => {
+      fixturePath=`/admin/${name}`;
+      const html=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await AdminLayout({children:await component({})})));
+      await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}${densityCss}</style><body>${html}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
+    };
+    const Growth=moduleAt(resolve("src/app/(app)/admin/growth/page.tsx")).default;
+    await renderAdminRoute("growth",Growth);
+    for(const [width,height] of [[1366,768],[1024,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.locator(".adm-growth-stage").count(),9);
+      assert.equal(await page.locator(".adm-growth-ready-row").count(),8);
+      assert.equal(await page.locator(".adm-growth-attribution-row").count(),6);
+      assert.equal(await page.locator(".adm-growth-stage").first().getAttribute("href"),"/admin/users?segment=fixture-0");
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Growth ${width}: no horizontal overflow`);
+      if(width>=1366) {
+        if(process.env.ADMIN_GROWTH_SCREENSHOT)await page.screenshot({path:process.env.ADMIN_GROWTH_SCREENSHOT});
+        const bottom=await page.locator(".adm-growth-attribution").evaluate(el=>el.getBoundingClientRect().bottom);
+        assert.ok(bottom<=height,`Growth acquisition and landing-page cards end at ${bottom}px in ${height}px`);
+        assert.ok(await page.locator(".adm-growth-upgrade").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Growth full existing upgrade teaser fits at 768px");
+      }
+    }
+    const Revenue=moduleAt(resolve("src/app/(app)/admin/revenue/page.tsx")).default;
+    await renderAdminRoute("revenue",Revenue);
+    for(const [width,height] of [[1366,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.locator(".adm-revenue-kpis .peak-kpi-card").count(),4);
+      assert.deepEqual(await page.locator(".adm-revenue-steps dd").allTextContents(),["0","0","1"]);
+      assert.equal(await page.locator(".adm-growth-ready-row").count(),8);
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Revenue ${width}: no horizontal overflow`);
+      if(width>=1366) assert.ok(await page.locator(".adm-revenue-workspace").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Revenue account counts and upgrade list fit at 768px");
+    }
+    const Outcomes=moduleAt(resolve("src/app/(app)/admin/outcomes/page.tsx")).default;
+    await renderAdminRoute("outcomes",Outcomes);
+    for(const [width,height] of [[1366,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.locator(".adm-revenue-kpis .peak-kpi-card").count(),4);
+      assert.deepEqual(await page.locator(".adm-outcomes-steps dd").allTextContents(),["12","10"]);
+      assert.equal(await page.getByText("In raccolta",{exact:true}).count(),2,"Unmeasured outcomes remain labelled and unestimated");
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Outcomes ${width}: no horizontal overflow`);
+      if(width>=1366) assert.ok(await page.locator(".adm-page").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Outcomes view fits 768px");
+    }
+    fixtures.set("@/lib/activation-evidence",{loadActivationEvidence:async()=>({
+      cohort:48, stages:Array.from({length:5},(_,index)=>({index,completed:48-index*7,entering:48,withoutEvidence:index*7})),
+      firstConfirmed:12,recruiterResponse:4,unverifiedLegacy:0,observations:{card:5,googleStarts:9,googleFailures:null},
+    })});
+    fixtures.set("@/lib/admin-preference-report",{loadAdminPreferenceReport:async()=>({
+      totalUsers:48, realUsers:48, internalUsers:0, excludedInternalUsers:0, coveragePercent:40, withRoles:19, withoutRoles:29,
+      classificationPercent:0, classifiedUsers:0, sectors:{missingUsers:48}, roles:[], areas:[], missingPreferences:29, emptyRoles:0, invalidWithoutRoles:0,
+      invalidRoleData:0, unclassifiedUsers:19, unclassifiedOnlyUsers:19, unclassifiedPairs:19,
+    })});
+    const Product = moduleAt(resolve("src/app/(app)/admin/product/page.tsx")).default;
+    await renderAdminRoute("product",Product);
+    for(const [width,height] of [[1366,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.locator(".activation-evidence-table tbody tr").count(),5);
+      assert.equal(await page.locator(".adm-product-status-list dt").count(),5);
+      assert.equal(await page.getByRole("link",{name:"Preferenze: includi test"}).getAttribute("href"),"/admin/product?includeTest=1#preferenze");
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Product ${width}: no horizontal overflow`);
+      if(width>=1366) assert.ok(await page.locator("#preferenze").evaluate(el=>el.getBoundingClientRect().top<=innerHeight),"Product preference section is in view below the activation and status panels");
+    }
+    fixtures.set("@/lib/db",{prisma:{user:{count:async()=>4},pageView:{
+      findMany:async()=>[{ts:now,sessionId:"example"}],
+      groupBy:async({by}:{by:string[]})=> by[0]==="path"? [{path:"/",_count:{_all:12}},{path:"/test/example-long-landing-label",_count:{_all:3}}] :
+        by[0]==="referrer"? [{referrer:"https://example.invalid",_count:{_all:7}}] :
+        by[0]==="country"? [{country:"IT",_count:{_all:10}}] : [],
+    }}});
+    // The WebGL widget is unchanged. Size its real wrapper with stable synthetic contents.
+    fixtures.set("@/components/admin-traffic-map",{
+      AdminTrafficMap:()=>h("div",{className:"adm-tmap",style:{height:"100%",display:"grid"}},
+        h("div",{className:"adm-tmap-head"},"Traffico globale"),
+        h("div",{className:"adm-tmap-list"},"Paesi · fixture"),
+        h("div",{className:"adm-tmap-main",style:{height:"100%",display:"grid",placeItems:"center"}},"Globo · fixture")),
+    });
+    const { AdminTraffic } = moduleAt(resolve("src/components/admin-traffic.tsx"));
+    await renderAdminRoute("traffic",()=>AdminTraffic({days:7}));
+    for(const [width,height] of [[1366,768],[1024,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.locator(".adm-revenue-kpis .peak-kpi-card").count(),4);
+      assert.equal(await page.locator(".adm-traffic-ranking-row").count(),3);
+      assert.equal(await page.getByRole("link",{name:"Esporta CSV"}).getAttribute("href"),"/api/admin/traffic-export?range=7");
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Traffico ${width}: no horizontal overflow`);
+      if(width>=1366) assert.ok(await page.locator(".adm-traffic-workspace").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Traffic map and short ranked lists share the first view");
+    }
+    fixtures.set("@/lib/db",{prisma:{userAnswer:{groupBy:async()=>[]},application:{
+      count:async()=>0,findMany:async({where}:{where:{status?:string}})=>where.status==="failed"?[]:[
+        {createdAt:now,status:"success",portal:"greenhouse",submitConfirmation:"DETECTED_OK",errorMessage:null,canaryLog:null},
+        {createdAt:now,status:"success",portal:"lever",submitConfirmation:null,errorMessage:null,canaryLog:null},
+      ],
+    }}});
+    fixtures.set("@/lib/test-accounts",{testAccountUserIds:async()=>[]});
+    fixtures.set(resolve("src/app/(app)/admin/_retry-captcha-button.tsx"),{RetryCaptchaButton:()=>h("button",{type:"button"},"Controllo azione · fixture")});
+    const Delivery=moduleAt(resolve("src/app/(app)/admin/delivery/page.tsx")).default;
+    await renderAdminRoute("delivery",Delivery);
+    for(const [width,height] of [[1366,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.locator(".adm-revenue-kpis .peak-kpi-card").count(),4);
+      assert.equal(await page.locator(".adm-delivery-funnel-value").count(),4);
+      assert.equal(await page.locator(".adm-delivery-portal-row").count(),2);
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Consegna ${width}: no horizontal overflow`);
+      if(width>=1366) assert.ok(await page.locator(".adm-delivery-grid").last().evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Delivery summary and trend fit 768px");
+    }
+    const fakeJob = { title:"Ruolo esempio", company:"Azienda esempio", source:"greenhouse", location:"Milano", cachedAt:now, postedAt:now };
+    fixtures.set("@/lib/db",{prisma:{
+      job:{count:async()=>14,findMany:async()=>[fakeJob],findFirst:async()=>fakeJob,groupBy:async()=>[{source:"greenhouse",_count:{_all:14}}]},
+      userPreferences:{count:async()=>5},application:{count:async()=>2,findMany:async()=>[{createdAt:now,status:"success",portal:"greenhouse"}]},
+    }});
+    for(const [path,name] of [["admin-sync-button","AdminSyncButton"],["admin-retry-credit-button","AdminRetryCreditButton"],["admin-autoapply-button","AdminAutoApplyButton"],["admin-upgrade-nudges-button","AdminUpgradeNudgesButton"],["admin-reparse-cv-button","AdminReparseCvButton"]]) fixtures.set(`@/components/${path}`,{[name]:()=>h("button",{type:"button"},"Controllo · fixture")});
+    fixtures.set(resolve("src/app/(app)/admin/_client-buttons.tsx"),{SyncJobsButton:({label}:{label:string})=>h("button",{type:"button"},label),CopyTargetButton:()=>null});
+    const Jobs=moduleAt(resolve("src/app/(app)/admin/jobs/page.tsx")).default;
+    await renderAdminRoute("jobs",Jobs);
+    for(const [width,height] of [[1366,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.locator(".adm-overview-kpis .peak-kpi-card").count(),5);
+      assert.equal(await page.locator(".adm-tr.adm-jobs-sources").count(),8);
+      assert.equal(await page.locator(".adm-tr.adm-jobs-recent").count(),1);
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Job pool ${width}: no horizontal overflow`);
+      if(width>=1366) assert.ok(await page.locator(".adm-tr.adm-jobs-sources").last().evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Job pool discovery trend and sources fit the first view");
     }
     console.log("PASS dashboard browser fixture: compact mobile top, KPIs early, clear bottom nav, readable CV modal");
   }finally{await browser.close();}
