@@ -111,15 +111,21 @@ async function main() {
     const restarted=durableBrowserFence({enabled:true,databaseUrl:url.href});
     assert.equal(await restarted.beforeSubmit(browserId,browserId,lease,'portal_recruitee'),false);
     assert.equal(await restarted.reserve(browserId,browserId),null);
-    assert.equal(await db.applicationSubmissionReservation.count({where:{applicationId:browserId}}),1);
+    // Recheck appends one reservation per UTC budget day. A run that crosses
+    // midnight therefore has two rows for the same attempt; same-day runs have one.
+    const reserved=await db.applicationSubmissionReservation.findMany({where:{applicationId:browserId}});
+    const budgetDays=new Set(reserved.map(row=>+row.budgetDay));
+    assert.equal(reserved.length,budgetDays.size);
+    assert.ok(reserved.length===1||reserved.length===2,`unexpected reservation count ${reserved.length}`);
     assert.equal(posts(),0,'durable gate test never executes a provider request');
     const expiredId=await fixture('expired-browser');const expiredLease=await fence.reserve(expiredId,expiredId);assert.ok(expiredLease);
     await db.application.update({where:{id:expiredId},data:{leaseExpiresAt:new Date(Date.now()-1000)}});
     assert.equal(await fence.beforeData(expiredId,expiredId,expiredLease,'portal_recruitee'),false);
     const cappedId=await fixture('capped-browser');const cappedLease=await fence.reserve(cappedId,cappedId);assert.ok(cappedLease);
     process.env.APPLY_GLOBAL_DAILY_CAP='1';
+    const reservationsBeforeCap=await db.applicationSubmissionReservation.count();
     assert.equal(await fence.beforeData(cappedId,cappedId,cappedLease,'portal_recruitee'),false);
-    assert.equal(await db.applicationSubmissionReservation.count(),1);
+    assert.equal(await db.applicationSubmissionReservation.count(),reservationsBeforeCap);
     await fence.close();await restarted.close();
     console.log('PASS durable browser seam: real ordinary gates/quota, concurrent claim, restart no repeat, zero provider POST');
   } finally { restore(); await fake.close(); await db.$disconnect(); }

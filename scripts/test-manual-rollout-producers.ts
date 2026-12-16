@@ -76,6 +76,14 @@ function load(path: string, extra: Record<string, any> = {}) {
         || (row.submitConfirmation && !["NOT_SUBMITTED", "DRY_RUN", "JOB_CLOSED"].includes(row.submitConfirmation))),
       handOffNeedsAnswersMissingProof: async () => 0,
     },
+    "@/lib/recruitee-form-capability": extra["@/lib/recruitee-form-capability"] ?? {
+      inspectRecruiteeOffer: async () => ({ at: new Date(), capability: null }),
+      shouldResetRecruiteeCatalogueEvidence: () => false,
+    },
+    "@/lib/recruitee-catalogue-refresh": extra["@/lib/recruitee-catalogue-refresh"] ?? {
+      maybeRefreshRecruiteeCatalogue: async () => null,
+      persistRecruiteeObservation: async () => "transient",
+    },
     zod: { z }, ...extra,
   };
   const module = { exports: {} as Record<string, any> };

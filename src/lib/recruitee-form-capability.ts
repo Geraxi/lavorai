@@ -33,3 +33,82 @@ export function canonicalRecruiteeOffer(raw: string): string | null {
     return u.origin + u.pathname.replace(/\/$/, '');
   } catch { return null; }
 }
+
+/** GET-only offer schema observation. Never POSTs or submits. */
+export type RecruiteeOfferObservation = {
+  at: Date;
+  capability: FormCapability | null;
+  providerId?: string;
+};
+
+/**
+ * Fetch the public Recruitee offer JSON and classify the form.
+ * Used by catalogue refresh and by lazy admission probes when capability is null.
+ */
+export async function inspectRecruiteeOffer(
+  url: string,
+  fetcher: typeof fetch = fetch,
+  at = new Date(),
+): Promise<RecruiteeOfferObservation> {
+  const canonical = canonicalRecruiteeOffer(url);
+  if (!canonical) return { at, capability: "unknown" };
+  const u = new URL(canonical);
+  try {
+    const response = await fetcher(
+      `${u.origin}/api/offers/${encodeURIComponent(u.pathname.split("/")[2])}`,
+      {
+        method: "GET",
+        redirect: "error",
+        signal: AbortSignal.timeout(12_000),
+        headers: { Accept: "application/json" },
+      },
+    );
+    if (response.status === 404 || response.status === 410) return { at, capability: "closed" };
+    if (!response.ok || !response.body) return { at, capability: null };
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > 1_000_000) {
+        await reader.cancel();
+        return { at, capability: null };
+      }
+      chunks.push(value);
+    }
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (!body.offer || typeof body.offer !== "object") return { at, capability: "unknown" };
+    const offer = body.offer as Record<string, unknown>;
+    return {
+      at,
+      capability: offer.id == null ? "unknown" : classifyRecruiteeForm(offer),
+      providerId: offer.id == null ? undefined : String(offer.id),
+    };
+  } catch {
+    return { at, capability: null };
+  }
+}
+
+/**
+ * Board sync must not wipe a live standard/questions classification on every
+ * upsert. Reset only when the offer identity changed, the row was closed, or
+ * the stored capability is already unusable (closed/unknown).
+ */
+export function shouldResetRecruiteeCatalogueEvidence(
+  existing: {
+    url: string;
+    applicationFormCapability: string | null;
+    closedAt: Date | null;
+  } | null | undefined,
+  incomingUrl: string,
+): boolean {
+  if (!existing) return false;
+  const previous = canonicalRecruiteeOffer(existing.url);
+  const next = canonicalRecruiteeOffer(incomingUrl);
+  if (!previous || !next || previous !== next) return true;
+  if (existing.closedAt) return true;
+  const capability = existing.applicationFormCapability;
+  return capability === "closed" || capability === "unknown";
+}
