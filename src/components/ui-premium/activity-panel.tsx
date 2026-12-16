@@ -36,7 +36,7 @@ export function ActivityPanel({
   items: ActivityFeedItem[];
   labels: {
     title: string;
-    newBadge: (count: number) => string;
+    newBadgeTemplate: string;
     tabs: Record<TabId, string>;
     empty: string;
     unread: string;
@@ -55,7 +55,7 @@ export function ActivityPanel({
       <header className="pm-activity-head">
         <h2 id="pm-activity-title">{labels.title}</h2>
         {unreadCount > 0 ? (
-          <span className="pm-activity-badge">{labels.newBadge(unreadCount)}</span>
+          <span className="pm-activity-badge">{labels.newBadgeTemplate.replace("{count}", String(unreadCount))}</span>
         ) : null}
       </header>
 

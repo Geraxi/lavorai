@@ -54,7 +54,7 @@ function Demo() {
     <div className="lavorai-app-shell pm-scope product-workspace" style={{ minHeight: '100vh', background: 'var(--pm-page)', color: 'var(--pm-fg)', padding: 24, fontFamily: 'Inter, system-ui, sans-serif' }}>
       <div style={{ display: 'grid', gap: 28, maxWidth: 920, margin: '0 auto' }}>
         <section data-shot="activity" className="pm-card" style={{ overflow: 'hidden' }}>
-          <ActivityPanel items={items} labels={{ title: 'Activity', newBadge: (n) => n + ' new', tabs: { all: 'All', reply: 'Replies', needs_action: 'Needs action', delivered: 'Delivered' }, empty: 'Empty', unread: 'Unread' }} />
+          <ActivityPanel items={items} labels={{ title: 'Activity', newBadgeTemplate: '{count} new', tabs: { all: 'All', reply: 'Replies', needs_action: 'Needs action', delivered: 'Delivered' }, empty: 'Empty', unread: 'Unread' }} />
         </section>
         <section data-shot="composer" className="pm-card" style={{ padding: 16 }}>
           <h2 style={{ margin: '0 0 12px', fontSize: 14 }}>Inbox reply composer</h2>

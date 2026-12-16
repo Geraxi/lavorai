@@ -185,7 +185,7 @@ export default async function DashboardPage() {
                   items={activityItems}
                   labels={{
                     title: tr("Attività", "Activity"),
-                    newBadge: (count) => en ? `${count} new` : `${count} nuove`,
+                    newBadgeTemplate: tr("{count} nuove", "{count} new"),
                     tabs: {
                       all: tr("Tutte", "All"),
                       reply: tr("Risposte", "Replies"),
