@@ -171,7 +171,6 @@ export function MaterialiView({ items, total }: { items: MaterialItem[]; total: 
       <header className="mat-header">
         <div>
           <h1>{tr("I tuoi CV su misura")}</h1>
-          <p>{tr("Ogni posizione, il suo CV e la sua lettera. Apri un pacchetto per vedere cosa è stato preparato.")}</p>
         </div>
         <Link className="mat-primary mat-new" href="/discover"><Plus size={18} aria-hidden /> {tr("Trova un nuovo ruolo")}</Link>
       </header>

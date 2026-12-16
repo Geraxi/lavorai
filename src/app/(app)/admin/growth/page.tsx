@@ -15,7 +15,7 @@ export default async function AdminGrowthPage({ searchParams }: { searchParams?:
   ]);
   const nextTopic = nextEditorialTopic(editorialArticles.map((article) => article.slug));
   return <div className="adm-page">
-    <GrowthHeader title="Growth" sub="Acquisizione, conversione e utenti più vicini al valore." active="/admin/growth" query={query} />
+    <GrowthHeader title="Growth" query={query} />
     <OverviewKpis metrics={metrics} />
     <div className="adm-growth-workspace">
       <div className="adm-growth-funnel"><Funnel metrics={metrics} /></div>

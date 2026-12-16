@@ -16,7 +16,6 @@ export default async function FounderCoachLayout({ children }: { children: React
           <header className="pm-page-head">
             <div>
               <h1>Founder Coach</h1>
-              <p className="pm-muted">Preparazione ai colloqui per ruoli da founder, CTO e AI builder.</p>
             </div>
           </header>
           <PremiumGate feature="founder_coach" isLoggedIn={!!gate.user} />

@@ -18,9 +18,9 @@ export default function CustomerRolloutPage(){
  }
  return (
   <div className="adm-page adm-diagnostic-page">
-    <PageTitle title="Customer rollout status" sub="This page cannot activate sending." />
+    <PageTitle title="Customer rollout status" />
     <section className="adm-card" aria-label="Rollout controls">
-      <p className="adm-card-sub">Stop prevents further submissions at their next safety check; an already accepted application cannot be recalled.</p>
+      <p className="adm-card-sub">This page cannot activate sending. Stop prevents further submissions at their next safety check; an already accepted application cannot be recalled.</p>
       <div className="adm-diagnostic-actions">
         <button type="button" disabled={busy} onClick={()=>request()} className="adm-btn primary">Read current status</button>
         <button type="button" disabled={busy||!result?.batchId||result?.stopped===true} onClick={()=>request(true)} className="adm-btn adm-diagnostic-write">Stop this batch</button>

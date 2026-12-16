@@ -150,7 +150,7 @@ async function main() {
  else if(location.pathname==='/inbox') content=<GmailInboxView messages={messages} gmailConnected={false} userEmail="alex@example.test" locale={window.__locale} />;
  else if(location.pathname==='/applications') content=<ApplicationsPage />;
  else if(location.pathname==='/materiali') content=<MaterialiView items={materials} total={materials.length} />;
- else content=<><AppTopbar title="Discover" /><div className="workspace-page workspace-discover"><DiscoverHeading count={window.__empty?0:jobs.length} /><JobSwiper jobs={window.__empty?[]:jobs} /></div></>;
+ else content=<><AppTopbar title="Discover" /><div className="workspace-page workspace-discover"><DiscoverHeading /><JobSwiper jobs={window.__empty?[]:jobs} /></div></>;
  createRoot(document.getElementById('root')).render(<React.StrictMode><NextIntlClientProvider locale={window.__locale} messages={window.__messages}><SWRConfig value={{provider:()=>new Map(),dedupingInterval:0,shouldRetryOnError:false}}><AppShell sidebarProps={{userName:'Alex Example',userPlan:'Local fixture',isAdmin:false}}>{content}</AppShell><Toaster /></SWRConfig></NextIntlClientProvider></React.StrictMode>);
 }
 main();

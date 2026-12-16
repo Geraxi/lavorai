@@ -13,7 +13,7 @@ export default async function OutcomesPage({ searchParams }: { searchParams?: Pr
   const confirmed = m.confirmed;
   return (
     <div className="adm-page">
-      <GrowthHeader title="Outcomes" sub="Dalla candidatura consegnata ai risultati che contano." active="/admin/outcomes" query={q} />
+      <GrowthHeader title="Outcomes" query={q} />
       <div className="adm-revenue-kpis">
         <Kpi label="Candidature consegnate" value={sent} sub={m.period.label} icon={<BriefcaseBusiness size={15} />} />
         <Kpi label="Confermate sul portale" value={confirmed} sub="Con ricevuta del portale" tone="good" icon={<BadgeCheck size={15} />} />

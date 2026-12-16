@@ -67,12 +67,12 @@ function portalOf(url: string): string {
 
 type DiscoverJob = JobRow & { matchScore?: number | null; explanation?: Explanation };
 
-export function DiscoverHeading({ count, shown = count }: { count: number; shown?: number }) {
+export function DiscoverHeading() {
   const t = useTranslations("discoverPage");
-  return <header className="pm-page-head"><div><h1>{t("heading")}</h1><p className="pm-muted">{shown < count ? t("subtitleCapped", { count, shown }) : t("subtitle", { count })}</p></div></header>;
+  return <header className="pm-page-head"><div><h1>{t("heading")}</h1></div></header>;
 }
 
-export function JobSwiper({ jobs }: { jobs: DiscoverJob[] }) {
+export function JobSwiper({ jobs, total = jobs.length }: { jobs: DiscoverJob[]; total?: number }) {
   const en = useLocale() === "en";
   const tr = (it: string, english: string) => en ? english : it;
   const [remoteOnly, setRemoteOnly] = useState(false);
@@ -233,7 +233,7 @@ export function JobSwiper({ jobs }: { jobs: DiscoverJob[] }) {
           <button type="button" aria-pressed={remoteOnly} onClick={() => setRemoteOnly(true)}>{tr("Solo remoto", "Remote only")} <span className="discover-seg-count">{jobs.filter(j => j.remote).length}</span></button>
         </div>
         <a className="pm-btn-ghost" href="/preferences"><Icon name="filter" size={13} /> {tr("Preferenze di ricerca", "Search preferences")}</a>
-        <div className="discover-selection"><span>{t("queueRemaining", { count: queue.length })}</span><span>{jobs.filter(j => saved.has(j.id)).length} {tr("salvati su questo dispositivo", "saved on this device")}</span></div>
+        <div className="discover-selection">{total > jobs.length && <span>{tr(`${jobs.length} di ${total} offerte`, `${jobs.length} of ${total} roles`)}</span>}<span>{t("queueRemaining", { count: queue.length })}</span><span>{jobs.filter(j => saved.has(j.id)).length} {tr("salvati su questo dispositivo", "saved on this device")}</span></div>
       </div>
       <div className="discover-layout">
         <div className="discover-main">

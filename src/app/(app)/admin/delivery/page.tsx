@@ -184,7 +184,6 @@ export default async function AdminDeliveryPage({ searchParams }: { searchParams
     <div className="adm-page adm-delivery-page">
       <PageTitle
         title="Consegna"
-        sub="Monitora la consegna delle candidature e verifica il corretto invio su tutti i portali."
         actions={
           <>
             <AdminRangeSelect value={DAYS} />

@@ -13,14 +13,13 @@ export default function AdminAtsTestPage() {
       <PageTitle
         crumb="ATS test"
         title="ATS test"
-        sub="Restricted Recruitee diagnostic. Pause stays on. One row per destination. Visible only to admins."
       />
       <section className="adm-card">
         <div className="adm-card-head">
           <div>
             <div className="adm-card-title">Restricted ATS apply</div>
             <div className="adm-card-sub">
-              Dedicated test user only. Dry run never POSTs. Real submit is one-time and needs ATS_TEST_REAL_SUBMIT=true.
+              Pause stays on. One row per destination. Dedicated test user only. Dry run never POSTs. Real submit is one-time and needs ATS_TEST_REAL_SUBMIT=true.
             </div>
           </div>
         </div>
