@@ -38,13 +38,12 @@ export function AdminReportsView({ locale }: { locale: string }) {
       <div>
         <div className="admin-report-kicker">Admin <span aria-hidden>·</span> {c.title}</div>
         <h1>{c.adminTitle}</h1>
-        <p>{c.adminIntro}</p>
       </div>
     </header>
     <div className={`admin-report-grid${selected ? " admin-report-grid--selected" : ""}`}>
       <section className="admin-report-surface admin-report-list" aria-labelledby="admin-report-list-title" tabIndex={-1} ref={listSection}>
         <header className="admin-report-toolbar">
-          <div className="admin-report-toolbar-title"><h2 id="admin-report-list-title">{en ? "Inbox" : "In arrivo"}</h2><p>{en ? "Open a report to view details." : "Apri una segnalazione per vedere i dettagli."}</p></div>
+          <div className="admin-report-toolbar-title"><h2 id="admin-report-list-title">{en ? "Inbox" : "In arrivo"}</h2></div>
           <div className="report-filters admin-report-filters">
             <label>{en ? "Type" : "Tipo"}<span className="admin-report-select-control"><select value={category} onChange={e => { setCategory(e.target.value); setPage(1); }}><option value="">{c.all}</option><option value="bug">{en ? "Bugs" : "Bug"}</option><option value="feedback">Feedback</option></select><ChevronDown size={14} aria-hidden /></span></label>
             <label>{c.status}<span className="admin-report-select-control"><select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="">{c.all}</option>{REPORT_STATUSES.map(value => <option key={value} value={value}>{c.statuses[value]}</option>)}</select><ChevronDown size={14} aria-hidden /></span></label>
