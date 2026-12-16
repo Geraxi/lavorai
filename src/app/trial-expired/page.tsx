@@ -91,6 +91,9 @@ export default async function TrialExpiredPage({ searchParams }: { searchParams:
         <div className="border-t border-border px-8 py-7 sm:px-10">
           <TrialExpiredActions confirming={confirming} />
           <SupportLink />
+          <p className="mt-3 text-center text-sm text-muted-foreground">
+            <Link href="/account-data" className="underline underline-offset-4">Esporta i dati o cancella l’account</Link>
+          </p>
         </div>
       </section>
     </main>
