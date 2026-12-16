@@ -45,7 +45,7 @@ const fixtures=new Map<string,unknown>([
     const dictionary=(itMessages as Record<string,unknown>)[namespace] as Record<string,string> | undefined;
     return (key:string)=>dictionary?.[key]??key;
   }}],
-  ["next/navigation",{usePathname:()=>fixturePath}],
+  ["next/navigation",{usePathname:()=>fixturePath, redirect:(to:string)=>{throw new Error(`Fixture redirect: ${to}`);},notFound:()=>{throw new Error("Fixture route denied");}}],
   ["next-auth/react",{signOut:()=>{throw new Error("No auth in fixture");}}],
   ["swr",{__esModule:true,default:()=>({})}],
   ["@/components/use-application-list",{useApplicationList:()=>({data:{
@@ -269,6 +269,12 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
       assert.equal(bounds.length, 4, "All four panels remain in the document");
       for (const {name,bottom,viewport} of bounds) assert.ok(bottom<=viewport,`${name} ends at ${bottom}px in a ${viewport}px viewport`);
       assert.ok(await page.locator(".dash .pm-activity-row, .dash .dash-app-row, .dash .dash-cv-trigger").count() >= 8,"All current rows and the CV button remain on the overview");
+      const unclipped = await page.locator(".dash .pm-activity-row, .dash .dash-app-row, .dash .dash-cv-trigger, .dash .pm-activity-pagination button").evaluateAll(controls=>controls.every(control=>{
+        const item=control.getBoundingClientRect();
+        const panel=control.closest(".dash-panel")!.getBoundingClientRect();
+        return item.width>0 && item.height>0 && item.top>=panel.top && item.bottom<=panel.bottom+1 && item.bottom<=innerHeight+1;
+      }));
+      assert.ok(unclipped,"Rows, activity pager, and CV control are inside the actual panels and first viewport");
     };
     await assertFullOverview();
     const [barBottom,greetingTop] = await page.locator(".workspace-topbar, .dash-greeting").evaluateAll(nodes=>[nodes[0].getBoundingClientRect().bottom,nodes[1].getBoundingClientRect().top]);
@@ -584,6 +590,127 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
       assert.equal(await page.locator(".adm-tr.adm-jobs-recent").count(),1);
       assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Job pool ${width}: no horizontal overflow`);
       if(width>=1366) assert.ok(await page.locator(".adm-tr.adm-jobs-sources").last().evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Job pool discovery trend and sources fit the first view");
+    }
+    fixtures.set("@/lib/db",{prisma:new Proxy({}, {get:()=>({count:async()=>4,findMany:async()=>[{createdAt:now,status:"success",canaryLog:null}]})})});
+    for(const [path,name] of [["admin-test-apply","AdminTestApply"],["admin-nudges","AdminNudges"],["admin-checkout-feedback","AdminCheckoutFeedback"],["admin-popups","AdminPopups"],["admin-assistant","AdminAssistant"]])fixtures.set(`@/components/${path}`,{[name]:()=>h("button",{type:"button"},"Controllo · fixture")});
+    const Automation=moduleAt(resolve("src/app/(app)/admin/automation/page.tsx")).default;
+    await renderAdminRoute("automation",Automation);
+    await page.addStyleTag({content:readFileSync("src/app/(app)/admin/automation/automation.css","utf8")});
+    for(const [width,height] of [[1366,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.locator(".adm-automation-kpis .peak-kpi-card").count(),4);
+      assert.equal(await page.locator(".adm-automation-card").count(),8);
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Automazione ${width}: no horizontal overflow`);
+      if(width>=1366) assert.ok(await page.getByRole("region",{name:"Azioni operative"}).evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Automation primary card headers and synthetic control surfaces fit the first view");
+    }
+    fixtures.set("@/lib/reliability-metrics",{loadReliabilityMetrics:async()=>({
+      delivery:{confirmedRate:.50,unverifiedRate:.2,failedRate:.3,byStatus:{confirmed_submitted:10,submitted_unverified:4,failed:6,needs_manual:1},outcomes:20,created:21,
+        byChannel:[["email_recruiter",{confirmed:3,unverified:2,failed:1}],["portal_greenhouse",{confirmed:7,unverified:2,failed:5}]],
+        failureReasons:[["motivo_diagnostico_di_esempio_con_etichetta_lunga",6]],manualReasons:[["completamento manuale",1]]},
+      cohort:{signups:35}, activation:{rate:.2,activated:7},timeToFirstUseful:{medianHours:11,users:10,medianHoursToFirstPrepared:6},
+      retention:{d7:{rate:.55,eligible:10},d30:{rate:.31,eligible:4}},
+      monetization:{paidConversionRate:.1,cohortPaid:4,payingNow:10,cancellations:0,pendingCancellation:1},
+      aiCost:{estimatedUsdPerCompleted:null,available:true,calls:0},
+      outcomes:{sent:10,replied:3,replyRate:.3,interviews:1},
+    })});
+    const Reliability=moduleAt(resolve("src/app/(app)/admin/reliability/page.tsx")).default;
+    await renderAdminRoute("reliability",Reliability);
+    for(const [width,height] of [[1366,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.locator(".adm-reliability-page .peak-kpi-card").count(),8);
+      assert.equal(await page.locator(".adm-reliability-reports .adm-card").count(),4);
+      assert.equal(await page.getByRole("link",{name:"30g"}).getAttribute("aria-current"),"page");
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Affidabilità ${width}: no horizontal overflow`);
+      if(width>=1366) assert.ok(await page.locator(".adm-reliability-reports").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Reliability representative panels fit with both KPI rows");
+    }
+    const System=moduleAt(resolve("src/app/(app)/admin/system/page.tsx")).default;
+    assert.throws(()=>System(), /Fixture redirect: \/admin\/jobs/);
+    fixtures.set("@/lib/db-diagnostics",{getDbDiagnostics:async()=>({
+      sameDatabase:false,
+      database:{target:{label:"DATABASE_URL",host:"database-fixture.example.invalid",sourcePresent:true},ok:true,users:[],googleAccounts:[],totals:{count:"48",max:null}},
+      direct:{target:{label:"DIRECT_URL",host:null,sourcePresent:false},ok:false,error:"not_configured"}
+    })});
+    const DbHealth=moduleAt(resolve("src/app/(app)/admin/db-health/page.tsx")).default;
+    await renderAdminRoute("db-health",DbHealth);
+    for(const [width,height] of [[1366,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.locator(".adm-db-checks .peak-kpi-card").count(),3);
+      assert.deepEqual(await page.locator(".adm-db-checks .peak-kpi-value").allTextContents(),["Operativo","Non configurato","Non confermati"]);
+      assert.match(await page.locator(".adm-db-json").innerText(),/not_configured/);
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`DB health ${width}: no horizontal overflow`);
+      if(width>=1366) assert.ok(await page.locator(".adm-db-checks").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Database summary fits with warnings and title");
+    }
+    fixtures.set("@/lib/release-email-canary",{RELEASE_CANARY:{replyTo:"fixture-long-diagnostic-destination@example.invalid"}});
+    const EmailTest=moduleAt(resolve("src/app/(app)/admin/email-test/page.tsx")).default;
+    await renderAdminRoute("email-test",EmailTest);
+    for(const [width,height] of [[1366,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.getByLabel("Destination").getAttribute("readonly"),"");
+      assert.equal(await page.getByRole("button",{name:"Send one test email"}).count(),1);
+      assert.equal(await page.getByRole("button",{name:"Check status"}).count(),1);
+      assert.equal(await page.getByRole("button",{name:"Check receiving key"}).count(),1);
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Email test ${width}: no horizontal overflow`);
+      assert.ok(await page.locator(".adm-diagnostic-page").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Email controls accessible without scroll");
+    }
+    fixtures.set("@/lib/ats-test-capability",{
+      parseAtsTestDestinations:()=>[{host:"fixture.example.invalid",slug:"synthetic",url:"https://fixture.example.invalid/o/synthetic"}],
+      atsTestRealSubmitEnabled:()=>false,atsTestCandidateEmailState:()=>({configured:false,masked:null,reason:"unset"}),
+    });
+    const AtsTest=moduleAt(resolve("src/app/(app)/admin/ats-test/page.tsx")).default;
+    await renderAdminRoute("ats-test",AtsTest);
+    for(const [width,height] of [[1366,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.getByLabel("Allowlisted destination").getAttribute("readonly"),"");
+      assert.equal(await page.getByRole("button",{name:"Dry run (no submission)"}).isEnabled(),true);
+      assert.equal(await page.getByRole("button",{name:"Real submit (one-time)"}).isDisabled(),true);
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`ATS test ${width}: no horizontal overflow`);
+      assert.ok(await page.locator(".adm-diagnostic-page").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"ATS diagnostic controls fit without scroll");
+    }
+    const CustomerRollout=moduleAt(resolve("src/app/(app)/admin/customer-rollout/page.tsx")).default;
+    await renderAdminRoute("customer-rollout",()=>h(CustomerRollout));
+    for(const [width,height] of [[1366,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.getByRole("button",{name:"Read current status"}).isEnabled(),true);
+      assert.equal(await page.getByRole("button",{name:"Stop this batch"}).isDisabled(),true);
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Rollout ${width}: no horizontal overflow`);
+      assert.ok(await page.locator(".adm-diagnostic-page").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Rollout warnings and controls fit without scroll");
+    }
+    const Ordinary=moduleAt(resolve("src/app/(app)/admin/ordinary-validation/page.tsx")).default;
+    await renderAdminRoute("ordinary-validation",Ordinary);
+    for(const [width,height] of [[1366,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.getByRole("button",{name:"Refresh status — read only"}).isEnabled(),true);
+      assert.equal(await page.getByRole("button",{name:/Prepare fixture/}).isDisabled(),true);
+      assert.equal(await page.getByRole("button",{name:/Submit once through ordinary worker/}).isDisabled(),true);
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Ordinary fixture ${width}: no horizontal overflow`);
+      if(width>=1366) assert.ok(await page.getByRole("button",{name:/Prepare fixture/}).evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Ordinary prep and warnings fit first desktop view");
+    }
+    fixtures.set("@/lib/ordinary-main-validation-scope",{MAIN_VALIDATION_USER:"fixture-approved-owner",MAIN_VALIDATION_EMAIL:"fixture@example.invalid"});
+    let ownerFixture={id:"wrong-owner",email:"fixture@example.invalid"};
+    fixtures.set("@/lib/session",{getCurrentUser:async()=>ownerFixture});
+    const OrdinaryMain=moduleAt(resolve("src/app/(app)/admin/ordinary-validation/main/page.tsx")).default;
+    await assert.rejects(()=>OrdinaryMain(),/Fixture route denied/);
+    ownerFixture={id:"fixture-approved-owner",email:"fixture@example.invalid"};
+    await renderAdminRoute("ordinary-validation/main",OrdinaryMain);
+    for(const [width,height] of [[1366,768],[390,844],[320,720]]){
+      await page.setViewportSize({width,height});
+      await painted();
+      assert.equal(await page.getByRole("button",{name:"Read current status — no changes"}).isEnabled(),true);
+      assert.equal(await page.getByRole("button",{name:/Prepare one application/}).isDisabled(),true);
+      assert.equal(await page.getByRole("button",{name:"Submit once"}).isDisabled(),true);
+      assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Ordinary owner ${width}: no horizontal overflow`);
+      if(width>=1366) assert.ok(await page.getByRole("button",{name:/Prepare one application/}).evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Owner prep and warnings fit first desktop view");
+    }
+    for (const route of ["assistant","nudges","popups","test"]) {
+      const Legacy = moduleAt(resolve(`src/app/(app)/admin/${route}/page.tsx`)).default;
+      assert.throws(()=>Legacy(), /Fixture redirect: \/admin\/automation/);
     }
     console.log("PASS dashboard browser fixture: compact mobile top, KPIs early, clear bottom nav, readable CV modal");
   }finally{await browser.close();}

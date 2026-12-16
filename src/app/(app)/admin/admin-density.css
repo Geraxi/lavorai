@@ -204,3 +204,41 @@
   .adm-root .adm-jobs-sources > :first-child, .adm-root .adm-jobs-recent > :first-child { grid-column: 1 / -1; }
   .adm-root .adm-jobs-sources .adm-pill { justify-self: start; }
 }
+
+.adm-reliability-period { display: flex; flex-wrap: wrap; gap: 4px; }
+.adm-reliability-period .adm-btn[aria-current="page"] { color: hsl(var(--primary)); border-color: hsl(var(--primary) / .4); background: hsl(var(--primary) / .10); }
+.adm-reliability-reports { display: grid; align-items: start; gap: 9px; min-inline-size: 0; }
+.adm-root .adm-reliability-row { grid-template-columns: minmax(0, 1fr) max-content !important; min-inline-size: 0; padding-block: 4px; gap: 6px; }
+.adm-reliability-row > span { overflow-wrap: anywhere; min-inline-size: 0; }
+@media (min-width: 760px) {
+  .adm-reliability-reports { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1250px) {
+  .adm-reliability-reports { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.adm-db-checks { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
+.adm-db-json { margin: 4px 0 0; padding: 9px; border-radius: 8px; background: var(--bg-sunken); color: var(--fg); font-size: 12px; line-height: 1.48; white-space: pre-wrap; overflow-wrap: anywhere; min-inline-size: 0; }
+@media (max-width: 640px) {
+  .adm-db-checks { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+
+.adm-diagnostic-page { max-inline-size: 64rem; inline-size: 100%; }
+.adm-diagnostic-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.adm-root .adm-diagnostic-page :is(input:not([type="checkbox"]), select, textarea) { min-inline-size: 0; max-inline-size: 100%; }
+.adm-diagnostic-page :is(p, dd, dt) { overflow-wrap: anywhere; min-inline-size: 0; }
+.adm-root .adm-diagnostic-page .adm-btn { min-block-size: 34px; }
+.adm-root .adm-diagnostic-page .adm-btn:disabled { opacity: .58; cursor: not-allowed; }
+.adm-root .adm-diagnostic-page :is(input, select, textarea, button, a):focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: 2px; }
+.adm-root .adm-btn.adm-diagnostic-write,
+.adm-root .adm-btn.adm-diagnostic-write:hover { background: color-mix(in srgb, #f3ae5e 10%, var(--bg-elev)); border-color: #e6a65280; color: var(--fg); }
+@media (max-width: 640px) {
+  .adm-diagnostic-fields { grid-template-columns: minmax(0,1fr); }
+  .adm-root .adm-diagnostic-page .adm-btn { min-block-size: 44px; }
+}
+.adm-diagnostic-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-block: 8px 0; }
+.adm-root .adm-validation-card { display: grid; align-items: start; justify-items: start; gap: 7px; padding: 11px 13px; }
+.adm-validation-card > p, .adm-validation-card > label { margin: 0; line-height: 1.4; font-size: 13px; }
+.adm-validation-card > label { inline-size: min(100%, 53rem); }
+.adm-validation-card :is(input:not([type="checkbox"]), textarea) { border: 1px solid var(--border-ds); border-radius: 7px; padding: 5px 7px; }
+.adm-validation-card textarea { display: block; inline-size: min(100%, 30rem); }

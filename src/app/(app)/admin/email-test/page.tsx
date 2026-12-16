@@ -11,7 +11,7 @@ const DEFAULT_RUN_KEY = "20261025-owned-inbound-1";
 
 export default function AdminEmailTestPage() {
   return (
-    <div className="adm-page">
+    <div className="adm-page adm-diagnostic-page">
       <PageTitle
         crumb="Email test"
         title="Email test"
