@@ -428,7 +428,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     const AdminLayout = moduleAt(resolve("src/app/(app)/admin/layout.tsx")).default;
     fixturePath="/admin";
     const adminMarkup = renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await AdminLayout({children:await AdminOverview({})})));
-    const densityCss = readFileSync("src/app/(app)/admin/admin-density.css","utf8");
+    const densityCss = readFileSync("src/app/(app)/admin/admin-density.css","utf8") + "\n" + readFileSync("src/app/(app)/admin/product/product.css","utf8");
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}${densityCss}</style><body>${adminMarkup}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
     for (const [width,height] of [[1440,900],[1366,768],[1101,768],[900,768],[390,844],[320,720]]) {
       await page.setViewportSize({width,height});
@@ -531,8 +531,8 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     for(const [width,height] of [[1366,768],[390,844],[320,720]]){
       await page.setViewportSize({width,height});
       await painted();
-      assert.equal(await page.locator(".activation-evidence-table tbody tr").count(),5);
-      assert.equal(await page.locator(".adm-product-status-list dt").count(),5);
+      assert.equal(await page.locator(".product-evidence tbody tr").count(),5);
+      assert.equal(await page.locator(".product-status-list dt").count(),5);
       assert.equal(await page.getByRole("link",{name:"Preferenze: includi test"}).getAttribute("href"),"/admin/product?includeTest=1#preferenze");
       assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Product ${width}: no horizontal overflow`);
       if(width>=1366) assert.ok(await page.locator("#preferenze").evaluate(el=>el.getBoundingClientRect().top<=innerHeight),"Product preference section is in view below the activation and status panels");
