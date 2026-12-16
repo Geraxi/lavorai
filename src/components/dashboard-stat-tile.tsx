@@ -31,14 +31,17 @@ export function DashboardStatTile({ id, label, value, hint, href, icon, accent, 
   const eventCount = en ? `${number.format(total)} ${total === 1 ? "event" : "events"}` : `${number.format(total)} ${total === 1 ? "evento" : "eventi"}`;
   return (
     <Link href={href} className={`dash-stat accent-${accent}`} data-kpi={id}>
-      <span className="dash-stat-icon" aria-hidden>
-        <span className="dash-stat-dot" />
-        {icon}
+      <span className="dash-stat-heading">
+        <span className="dash-stat-label">{label}</span>
+        <span className="dash-stat-icon" aria-hidden>
+          <span className="dash-stat-dot" />
+          {icon}
+        </span>
       </span>
-      <span className="dash-stat-total">{en ? "All time" : "Totale"}</span>
-      <ArrowUpRight className="dash-stat-arrow" size={13} aria-hidden />
-      <span className="dash-stat-label">{label}</span>
-      <strong className="dash-stat-value">{number.format(value)}</strong>
+      <span className="dash-stat-figure">
+        <strong className="dash-stat-value">{number.format(value)}</strong>
+        <span className="dash-stat-total">{en ? "All time" : "Totale"}<ArrowUpRight className="dash-stat-arrow" size={13} aria-hidden /></span>
+      </span>
       <span className="dash-stat-hint">{hint}</span>
       {values ? (
         <span className="dash-stat-history">

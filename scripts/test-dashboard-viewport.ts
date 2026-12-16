@@ -90,6 +90,7 @@ function moduleAt(input:string):any {
 }
 const cssFiles=["src/app/globals.css","src/components/design/user-workspace.css","src/components/design/product-workspace.css","src/components/design/company-logo.css","src/components/ui-premium/premium.css","src/components/ui-premium/shell.css","src/components/ui-premium/legacy.css","src/app/(app)/dashboard/dashboard.css"];
 const fixtureCss=`
+:root { --font-inter: system-ui; }
 [data-fixture-label] { position: fixed; inset: auto auto 6px 12px; z-index: 90; padding: 2px 6px; border-radius: 4px; background: var(--bg); color: var(--fg-muted); font: 9px system-ui; pointer-events: none; }
 `;
 async function main(){
@@ -115,7 +116,10 @@ async function main(){
   const {AppShell}=moduleAt(resolve("src/components/design/app-shell.tsx"));
   const rendered=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await dashboard()));
   assert.ok(checkedActivityProps, "The dashboard fixture renders the populated activity panel");
-  const compiledCss=buildDashboardFixtureCss(cssFiles);
+  const font = readFileSync("src/components/landing/fonts/InstrumentSerif-Regular.ttf").toString("base64");
+  const compiledCss=buildDashboardFixtureCss(cssFiles).replace(
+    /url\(["']?[^)"']*InstrumentSerif-Regular\.ttf["']?\)/, `url("data:font/ttf;base64,${font}")`,
+  );
   const client=await build({stdin:{contents:`import React from "react";import {createRoot,hydrateRoot} from "react-dom/client";
 import {DashboardActivityChart} from "./src/components/dashboard-activity-chart";
 import {ActivityPanel} from "./src/components/ui-premium/activity-panel";
@@ -203,9 +207,19 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     // KPI tiles + panels share radius; command-jobs is intentionally a mint focal surface.
     const radii=()=>page.locator(".dash-stat, .dash-panel, .dash-command-next").evaluateAll(nodes=>new Set(nodes.map(el=>getComputedStyle(el).borderTopLeftRadius)).size);
     assert.equal(await radii(),1,"Primary cards share one radius in dark mode");
-    assert.ok(await page.locator(".dash-command-jobs").evaluate(el=>{
-      const bg=getComputedStyle(el).backgroundImage;return bg.includes("gradient");
-    }),"Matching roles tile keeps a textured mint treatment");
+    assert.equal(await page.locator(".dash-command-jobs").evaluate(el=>getComputedStyle(el).backgroundImage),"none","Matching roles stays on a quiet, solid surface");
+    const noPanelOverlap = async () => {
+      const collisions = await page.locator(".dash-grid").evaluate(grid=>{
+        const bounds=grid.getBoundingClientRect();
+        const panels=Array.from(grid.querySelectorAll(":scope > section"), section=>section.getBoundingClientRect());
+        const outside=panels.some(panel=>panel.left < bounds.left - 1 || panel.right > bounds.right + 1);
+        return outside || panels.some((a,i)=>panels.slice(i + 1).some(b=>a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1));
+      });
+      assert.equal(collisions,false,"Dashboard panels stay inside the grid without overlap");
+    };
+    await noPanelOverlap();
+    const [trendTop,feedTop] = await page.locator(".dash-trend, .dash-feed").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
+    assert.ok(Math.abs(trendTop-feedTop)<=1,"Desktop shows the trend and activity together");
     const opportunitiesTile=page.locator("a.dash-command-jobs");
     assert.equal(await opportunitiesTile.getAttribute("href"),"/discover");
     assert.match(await opportunitiesTile.innerText(),/24/);
@@ -217,11 +231,19 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     // First screen: greeting + KPIs + command rows must fit above the fold on 1440×900.
     const firstScreenBottom=await page.locator(".dash-command").evaluate(el=>el.getBoundingClientRect().bottom);
     assert.ok(firstScreenBottom<=520,`KPIs and command rows should stay high on desktop: ${firstScreenBottom}`);
+    const resetDashboardScroll = () => page.evaluate(() => {
+      for (let el: HTMLElement | null = document.querySelector(".dash"); el; el=el.parentElement) el.scrollTop=0;
+      window.scrollTo(0, 0);
+    });
+    await resetDashboardScroll();
+    const [barBottom,greetingTop] = await page.locator(".workspace-topbar, .dash-greeting").evaluateAll(nodes=>[nodes[0].getBoundingClientRect().bottom,nodes[1].getBoundingClientRect().top]);
+    assert.ok(greetingTop >= barBottom - 1,"The dashboard greeting clears the desktop top bar");
     if(process.env.DASHBOARD_FIXTURE_SCREENSHOT){await preview.blur();await page.screenshot({path:process.env.DASHBOARD_FIXTURE_SCREENSHOT,fullPage:true});}
     const painted=()=>page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     await page.setViewportSize({width:1280,height:800});
     await painted();
     assert.equal(await desktopRows(),1,"Laptop KPIs share one row");
+    await noPanelOverlap();
     assert.ok(await page.locator(".dash-command").evaluate(el=>el.getBoundingClientRect().bottom<=480),"Laptop KPIs + command stay high");
     await page.locator(".workspace-topbar").hover();
     await page.evaluate(()=>document.documentElement.dataset.theme="light");
@@ -232,6 +254,9 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     await page.evaluate(()=>delete document.documentElement.dataset.theme);
     await page.setViewportSize({width:390,height:844});
     await painted();
+    await noPanelOverlap();
+    await resetDashboardScroll();
+    if(process.env.DASHBOARD_FIXTURE_MOBILE_SCREENSHOT)await page.screenshot({path:process.env.DASHBOARD_FIXTURE_MOBILE_SCREENSHOT,fullPage:true});
     // Mobile first screen: KPIs visible early; command rows compact; bottom nav clearance.
     const mobileLayout=await page.evaluate(()=>{
       const greeting=document.querySelector(".dash-greeting")?.getBoundingClientRect();

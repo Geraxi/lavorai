@@ -178,171 +178,167 @@ export default async function DashboardPage() {
         ) : null}
 
         <div className="dash-grid">
-          <div className="dash-column dash-primary">
-            <section className="pm-card dash-panel dash-feed" aria-label={tr("Attività", "Activity")}>
-              {activityItems.length > 0 ? (
-                <ActivityPanel
-                  items={activityItems}
-                  labels={{
-                    title: tr("Attività", "Activity"),
-                    newBadgeTemplate: tr("{count} nuove", "{count} new"),
-                    tabs: {
-                      all: tr("Tutte", "All"),
-                      reply: tr("Risposte", "Replies"),
-                      needs_action: tr("Da fare", "Needs action"),
-                      delivered: tr("Consegnate", "Delivered"),
-                    },
-                    empty: tr("Nessuna attività in questa selezione.", "No activity in this selection."),
-                    unread: tr("Non letto", "Unread"),
-                    pagination: {
-                      label: tr("Pagine attività", "Activity pages"),
-                      previous: tr("Pagina precedente", "Previous page"),
-                      next: tr("Pagina successiva", "Next page"),
-                      pageTemplate: tr("Pagina {page} di {pages}", "Page {page} of {pages}"),
-                    },
-                  }}
-                />
-              ) : (
-                <>
-                  <header className="pm-card-head">
-                    <h2><Inbox size={16} aria-hidden /> {tr("Attività", "Activity")}</h2>
-                  </header>
-                  <EmptyState
-                    icon={Inbox}
-                    title={tr("Nessuna attività ancora", "No activity yet")}
-                    text={tr("Risposte, azioni richieste e invii consegnati compariranno qui.", "Replies, needed actions and delivered sends will show up here.")}
-                    cta={{ href: "/discover", label: tr("Trova offerte", "Find roles") }}
-                    secondary={{ href: "/inbox", label: tr("Apri inbox", "Open inbox") }}
-                  />
-                </>
-              )}
-            </section>
+          <section aria-labelledby="dash-trend-title" className="pm-card dash-panel dash-trend">
+            <header className="pm-card-head">
+              <h2 id="dash-trend-title"><TrendingUp size={16} aria-hidden /> {tr("Andamento", "Activity trend")}</h2>
+              <Link href="/analytics" className="pm-link">{tr("Analisi", "Analytics")} <ChevronRight size={14} aria-hidden /></Link>
+            </header>
+            {series && trendHasData ? (
+              <div className="pm-pad">
+                <DashboardActivityChart weeks={series.weeks} locale={locale} />
+              </div>
+            ) : (
+              <EmptyState
+                icon={TrendingUp}
+                title={series ? tr("Ancora nessun andamento", "No trend yet") : tr("Andamento non disponibile", "Trend unavailable")}
+                text={series
+                  ? tr("Gli invii e le risposte compariranno qui man mano che candidi.", "Sends and replies will appear here as you apply.")
+                  : tr("Non è stato possibile caricare la serie temporale.", "The time series could not be loaded.")}
+                cta={series ? { href: "/discover", label: tr("Inizia a candidarti", "Start applying") } : undefined}
+              />
+            )}
+          </section>
 
-            <section aria-labelledby="dash-trend-title" className="pm-card dash-panel dash-trend">
-              <header className="pm-card-head">
-                <h2 id="dash-trend-title"><TrendingUp size={16} aria-hidden /> {tr("Andamento", "Activity trend")}</h2>
-                <Link href="/analytics" className="pm-link">{tr("Analisi", "Analytics")} <ChevronRight size={14} aria-hidden /></Link>
-              </header>
-              {series && trendHasData ? (
-                <div className="pm-pad">
-                  <DashboardActivityChart weeks={series.weeks} locale={locale} />
-                </div>
-              ) : (
+          <section className="pm-card dash-panel dash-feed" aria-label={tr("Attività", "Activity")}>
+            {activityItems.length > 0 ? (
+              <ActivityPanel
+                items={activityItems}
+                labels={{
+                  title: tr("Attività", "Activity"),
+                  newBadgeTemplate: tr("{count} nuove", "{count} new"),
+                  tabs: {
+                    all: tr("Tutte", "All"),
+                    reply: tr("Risposte", "Replies"),
+                    needs_action: tr("Da fare", "Needs action"),
+                    delivered: tr("Consegnate", "Delivered"),
+                  },
+                  empty: tr("Nessuna attività in questa selezione.", "No activity in this selection."),
+                  unread: tr("Non letto", "Unread"),
+                  pagination: {
+                    label: tr("Pagine attività", "Activity pages"),
+                    previous: tr("Pagina precedente", "Previous page"),
+                    next: tr("Pagina successiva", "Next page"),
+                    pageTemplate: tr("Pagina {page} di {pages}", "Page {page} of {pages}"),
+                  },
+                }}
+              />
+            ) : (
+              <>
+                <header className="pm-card-head">
+                  <h2><Inbox size={16} aria-hidden /> {tr("Attività", "Activity")}</h2>
+                </header>
                 <EmptyState
-                  icon={TrendingUp}
-                  title={series ? tr("Ancora nessun andamento", "No trend yet") : tr("Andamento non disponibile", "Trend unavailable")}
-                  text={series
-                    ? tr("Gli invii e le risposte compariranno qui man mano che candidi.", "Sends and replies will appear here as you apply.")
-                    : tr("Non è stato possibile caricare la serie temporale.", "The time series could not be loaded.")}
-                  cta={series ? { href: "/discover", label: tr("Inizia a candidarti", "Start applying") } : undefined}
+                  icon={Inbox}
+                  title={tr("Nessuna attività ancora", "No activity yet")}
+                  text={tr("Risposte, azioni richieste e invii consegnati compariranno qui.", "Replies, needed actions and delivered sends will show up here.")}
+                  cta={{ href: "/discover", label: tr("Trova offerte", "Find roles") }}
+                  secondary={{ href: "/inbox", label: tr("Apri inbox", "Open inbox") }}
                 />
-              )}
-            </section>
-          </div>
+              </>
+            )}
+          </section>
 
-          <div className="dash-column dash-side">
-            <section className="pm-card dash-panel dash-activity" aria-labelledby="dash-activity-title">
-              <header className="pm-card-head">
-                <h2 id="dash-activity-title"><Briefcase size={16} aria-hidden /> {tr("Ultime candidature", "Recent applications")}</h2>
-                <Link href="/applications" className="pm-link">{tr("Vedi tutte", "View all")} <ChevronRight size={14} aria-hidden /></Link>
-              </header>
-              {recentApps.length > 0 ? (
-                <ol className="pm-list">
-                  {recentApps.map(app => {
-                    const stage = applicationStage(app);
-                    const company = app.job.company?.trim() || "—";
-                    return (
-                      <li key={app.id}>
-                        <Link href={`/applications/${app.id}`} className="pm-row dash-app-row">
-                          <span className="dash-app-logo">
-                            <CompanyLogo company={company} color={companyColor(company)} size={36} rounded={999} url={app.job.url} />
-                          </span>
-                          <span className="pm-row-text">
-                            <strong>{app.job.title}</strong>
-                            {app.job.company && <small>{app.job.company}</small>}
-                          </span>
-                          {stage && (
-                            <span className="dash-app-status" title={STAGE_LABEL[stage][lang]}>
-                              <Pill tone={STAGE_TONE[stage]}>{shortStage[stage][en ? 1 : 0]}</Pill>
-                            </span>
-                          )}
-                          <ChevronRight className="dash-app-go" size={14} aria-hidden />
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ol>
-              ) : (
-                <EmptyState
-                  icon={Briefcase}
-                  title={tr("Nessuna candidatura per ora", "No applications yet")}
-                  text={tr("Quando invii o prepari una candidatura, la trovi qui.", "When you send or prepare an application, it shows up here.")}
-                  cta={{ href: "/discover", label: tr("Trova la prossima offerta", "Find your next role") }}
-                />
-              )}
-            </section>
-
-            <section className="pm-card dash-panel dash-cv-panel" aria-labelledby="dash-cv-title">
-              <header className="pm-card-head">
-                <h2 id="dash-cv-title"><FileText size={16} aria-hidden /> {tr("Il tuo CV", "Your CV")}</h2>
-                {(cvProfile || latestCv) && <Link href="/cv" className="pm-link">{tr("Gestisci CV", "Manage CV")} <ChevronRight size={14} aria-hidden /></Link>}
-              </header>
-              {cvProfile || cvText ? (
-                <div className="pm-pad dash-cv-summary-card">
-                  <DashboardCvPreview lang={lang} plainText={!cvProfile} summary={<>
-                      <span className="dash-cv-summary-layout">
-                        <span className="dash-cv-thumb" aria-hidden>
-                          <span className="dash-cv-thumb-paper">
-                            {cvName ? <span className="dash-cv-thumb-name">{cvName}</span> : null}
-                            {cvRole ? <span className="dash-cv-thumb-role">{cvRole}</span> : null}
-                            {firstExperience?.company ? (
-                              <span className="dash-cv-thumb-line">{firstExperience.role || firstExperience.company}</span>
-                            ) : cvProfile?.summary ? (
-                              <span className="dash-cv-thumb-line">{cvProfile.summary.slice(0, 72)}</span>
-                            ) : null}
-                          </span>
+          <section className="pm-card dash-panel dash-activity" aria-labelledby="dash-activity-title">
+            <header className="pm-card-head">
+              <h2 id="dash-activity-title"><Briefcase size={16} aria-hidden /> {tr("Ultime candidature", "Recent applications")}</h2>
+              <Link href="/applications" className="pm-link">{tr("Vedi tutte", "View all")} <ChevronRight size={14} aria-hidden /></Link>
+            </header>
+            {recentApps.length > 0 ? (
+              <ol className="pm-list">
+                {recentApps.map(app => {
+                  const stage = applicationStage(app);
+                  const company = app.job.company?.trim() || "—";
+                  return (
+                    <li key={app.id}>
+                      <Link href={`/applications/${app.id}`} className="pm-row dash-app-row">
+                        <span className="dash-app-logo">
+                          <CompanyLogo company={company} color={companyColor(company)} size={36} rounded={999} url={app.job.url} />
                         </span>
-                        <span className="dash-cv-identity-text">
-                          <strong>{cvName || tr("Curriculum", "Résumé")}</strong>
-                          {(cvRole || (!cvProfile && latestCv)) && (
-                            <span>{cvRole || latestCv?.originalFilename}</span>
-                          )}
-                          {cvProfile ? (
-                            <span className="dash-cv-count">
-                              {[
-                                experienceCount > 0
-                                  ? `${experienceCount} ${experienceCount === 1 ? tr("esperienza", "role") : tr("esperienze", "roles")}`
-                                  : null,
-                                skillCount > 0
-                                  ? `${skillCount} ${skillCount === 1 ? tr("competenza", "skill") : tr("competenze", "skills")}`
-                                  : null,
-                              ].filter(Boolean).join(" · ") || tr("Profilo CV", "CV profile")}
-                            </span>
+                        <span className="pm-row-text">
+                          <strong>{app.job.title}</strong>
+                          {app.job.company && <small>{app.job.company}</small>}
+                        </span>
+                        {stage && (
+                          <span className="dash-app-status" title={STAGE_LABEL[stage][lang]}>
+                            <Pill tone={STAGE_TONE[stage]}>{shortStage[stage][en ? 1 : 0]}</Pill>
+                          </span>
+                        )}
+                        <ChevronRight className="dash-app-go" size={14} aria-hidden />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <EmptyState
+                icon={Briefcase}
+                title={tr("Nessuna candidatura per ora", "No applications yet")}
+                text={tr("Quando invii o prepari una candidatura, la trovi qui.", "When you send or prepare an application, it shows up here.")}
+                cta={{ href: "/discover", label: tr("Trova la prossima offerta", "Find your next role") }}
+              />
+            )}
+          </section>
+
+          <section className="pm-card dash-panel dash-cv-panel" aria-labelledby="dash-cv-title">
+            <header className="pm-card-head">
+              <h2 id="dash-cv-title"><FileText size={16} aria-hidden /> {tr("Il tuo CV", "Your CV")}</h2>
+              {(cvProfile || latestCv) && <Link href="/cv" className="pm-link">{tr("Gestisci CV", "Manage CV")} <ChevronRight size={14} aria-hidden /></Link>}
+            </header>
+            {cvProfile || cvText ? (
+              <div className="pm-pad dash-cv-summary-card">
+                <DashboardCvPreview lang={lang} plainText={!cvProfile} summary={<>
+                    <span className="dash-cv-summary-layout">
+                      <span className="dash-cv-thumb" aria-hidden>
+                        <span className="dash-cv-thumb-paper">
+                          {cvName ? <span className="dash-cv-thumb-name">{cvName}</span> : null}
+                          {cvRole ? <span className="dash-cv-thumb-role">{cvRole}</span> : null}
+                          {firstExperience?.company ? (
+                            <span className="dash-cv-thumb-line">{firstExperience.role || firstExperience.company}</span>
+                          ) : cvProfile?.summary ? (
+                            <span className="dash-cv-thumb-line">{cvProfile.summary.slice(0, 72)}</span>
                           ) : null}
                         </span>
                       </span>
-                  </>}>
-                    {cvProfile ? <DashboardCvPaper profile={cvProfile} name={cvName} lang={lang} />
-                      : <div className="dash-cv-paper dash-cv-extracted"><p>{cvText}</p></div>}
-                  </DashboardCvPreview>
-                </div>
-              ) : latestCv ? (
-                <EmptyState
-                  icon={FileText}
-                  title={tr("Anteprima non disponibile", "Preview unavailable")}
-                  text={tr("Completa il profilo CV per vedere l’anteprima qui.", "Complete your CV profile to see a preview here.")}
-                  cta={{ href: "/cv", label: tr("Completa profilo", "Complete profile") }}
-                />
-              ) : (
-                <EmptyState
-                  icon={FileText}
-                  title={tr("Nessun CV caricato", "No CV uploaded")}
-                  text={tr("Carica il CV per personalizzare candidature e anteprima.", "Upload a CV to personalize applications and this preview.")}
-                  cta={{ href: "/cv", label: tr("Carica il CV", "Upload your CV") }}
-                />
-              )}
-            </section>
-          </div>
+                      <span className="dash-cv-identity-text">
+                        <strong>{cvName || tr("Curriculum", "Résumé")}</strong>
+                        {(cvRole || (!cvProfile && latestCv)) && (
+                          <span>{cvRole || latestCv?.originalFilename}</span>
+                        )}
+                        {cvProfile ? (
+                          <span className="dash-cv-count">
+                            {[
+                              experienceCount > 0
+                                ? `${experienceCount} ${experienceCount === 1 ? tr("esperienza", "role") : tr("esperienze", "roles")}`
+                                : null,
+                              skillCount > 0
+                                ? `${skillCount} ${skillCount === 1 ? tr("competenza", "skill") : tr("competenze", "skills")}`
+                                : null,
+                            ].filter(Boolean).join(" · ") || tr("Profilo CV", "CV profile")}
+                          </span>
+                        ) : null}
+                      </span>
+                    </span>
+                </>}>
+                  {cvProfile ? <DashboardCvPaper profile={cvProfile} name={cvName} lang={lang} />
+                    : <div className="dash-cv-paper dash-cv-extracted"><p>{cvText}</p></div>}
+                </DashboardCvPreview>
+              </div>
+            ) : latestCv ? (
+              <EmptyState
+                icon={FileText}
+                title={tr("Anteprima non disponibile", "Preview unavailable")}
+                text={tr("Completa il profilo CV per vedere l’anteprima qui.", "Complete your CV profile to see a preview here.")}
+                cta={{ href: "/cv", label: tr("Completa profilo", "Complete profile") }}
+              />
+            ) : (
+              <EmptyState
+                icon={FileText}
+                title={tr("Nessun CV caricato", "No CV uploaded")}
+                text={tr("Carica il CV per personalizzare candidature e anteprima.", "Upload a CV to personalize applications and this preview.")}
+                cta={{ href: "/cv", label: tr("Carica il CV", "Upload your CV") }}
+              />
+            )}
+          </section>
         </div>
       </div>
     </>
