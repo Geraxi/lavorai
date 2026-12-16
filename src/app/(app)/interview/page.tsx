@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { workspaceMockHref } from "@/lib/interview-mock-context";
 import { Icon } from "@/components/design/icon";
 import { CompanyLogo, companyColor } from "@/components/design/company-logo";
 
@@ -95,9 +96,9 @@ export default async function InterviewHubPage() {
           highlight
           letter="MOCK"
           title="Pratica con domande simulate"
-          blurb="5 domande generate dall'AI in base al tuo CV e al ruolo: behavioral STAR + 1 deep technical. Risposta libera, feedback su sostanza, struttura, chiarezza."
+          blurb="5 domande generate dall'AI in base all’annuncio e al ruolo: behavioral STAR + 1 deep technical. Risposta libera, feedback su sostanza, struttura, chiarezza."
           ctaLabel="Inizia un mock"
-          ctaHref="/interview-buddy"
+          ctaHref={workspaceMockHref()}
         />
         <ModeCard
           letter="LIVE"
@@ -378,9 +379,9 @@ function ApplicationCard({
       </div>
       <div style={{ display: "flex", gap: 8 }}>
         {/* Il Copilot live per-candidatura è in arrivo. Per ora la card
-            porta al Mock Interview generico (funzionante). */}
+            precompila il Mock Interview con l’annuncio selezionato. */}
         <Link
-          href="/interview-buddy"
+          href={workspaceMockHref(app.id)}
           className="ds-btn ds-btn-primary"
           style={{
             flex: 1,

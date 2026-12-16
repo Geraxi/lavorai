@@ -1,27 +1,6 @@
-import { checkPremiumPage } from "@/lib/premium-gate";
-import { PremiumGate } from "@/components/premium-gate";
-import { AppTopbar } from "@/components/design/topbar";
+import { redirect } from "next/navigation";
 
-/**
- * Founder Coach layout — gate Pro+ centralizzato per tutto il modulo.
- * Se l'utente non è Pro+ vede la presentazione del modulo e il paywall.
- */
-export default async function FounderCoachLayout({ children }: { children: React.ReactNode }) {
-  const gate = await checkPremiumPage("founder_coach");
-  if (!gate.allowed) {
-    return (
-      <>
-        <AppTopbar title="Founder Coach" breadcrumb="Lavoro" />
-        <div className="pm-page">
-          <header className="pm-page-head">
-            <div>
-              <h1>Founder Coach</h1>
-            </div>
-          </header>
-          <PremiumGate feature="founder_coach" isLoggedIn={!!gate.user} />
-        </div>
-      </>
-    );
-  }
-  return <>{children}</>;
+/** Pause the module without deleting its pages or user data. */
+export default function FounderCoachLayout() {
+  redirect("/dashboard");
 }
