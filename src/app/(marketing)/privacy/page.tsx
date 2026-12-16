@@ -213,7 +213,7 @@ export default function PrivacyPage() {
               <li>Rettificarli (art. 16)</li>
               <li>
                 Cancellarli — diritto all&apos;oblio (art. 17), anche in
-                autonomia dalle Impostazioni: la cancellazione dell&apos;account
+                autonomia dalla pagina <a href="/account-data" className="underline">Dati e account</a>, anche senza abbonamento: la cancellazione dell&apos;account
                 elimina profilo, CV, file e candidature
               </li>
               <li>Limitarne il trattamento (art. 18)</li>
