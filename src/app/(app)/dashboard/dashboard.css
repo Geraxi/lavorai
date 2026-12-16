@@ -508,3 +508,121 @@
   .dash-command :is(.dash-command-next, .dash-command-jobs) { min-block-size: 46px; padding-block: 4px; }
   .dash-feed .pm-activity-row { padding-block: 3px; }
 }
+
+/* Premium finish, scoped to this overview: saturated accents on useful controls,
+   not brighter body text or extra ornamental panels. */
+:root:not([data-theme="light"]) .lavorai-app-shell:has(.dash) {
+  --dash-ink: #071321;
+  --pm-sidebar: #0a1626;
+}
+:root:not([data-theme="light"]) .lavorai-app-shell .lavorai-main:has(> .dash) {
+  background:
+    radial-gradient(68% 58% at 92% -16%, #144365 0%, transparent 76%),
+    radial-gradient(48% 55% at -16% 78%, #103d3c 0%, transparent 74%),
+    var(--dash-ink) !important;
+}
+:root:not([data-theme="light"]) .lavorai-main:has(.dash) .pm-topbar {
+  background: color-mix(in srgb, #0b1c2d 93%, transparent) !important;
+}
+:root:not([data-theme="light"]) .dash {
+  --pm-fg: #f3fbff;
+  --pm-fg-2: #d3e2f0;
+  --pm-muted: #a7bdd3;
+  --pm-card: #102339;
+  --pm-inset: #0c1a2c;
+  --pm-line: #b6d6f029;
+  --pm-line-strong: #b6d6f04a;
+  --pm-highlight: inset 0 1px 0 #d9eaff0b, 0 8px 26px #020c1790;
+}
+:root:not([data-theme="light"]) .dash .dash-panel {
+  background:
+    radial-gradient(90% 64% at 9% 0%, #36547b35 0%, transparent 88%),
+    linear-gradient(160deg, var(--dash-surface), var(--pm-inset));
+}
+.dash .dash-greeting-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--pm-fg-2);
+}
+.dash-greeting-mark svg { color: var(--pm-green); }
+.dash .peak-kpi-icon {
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  background: linear-gradient(145deg, color-mix(in srgb, currentColor 19%, transparent), transparent);
+  box-shadow: inset 0 1px 0 #ffffff17;
+}
+.dash .peak-kpi-value { font-weight: 710; }
+.dash .peak-kpi-card:hover .peak-kpi-icon { background-color: color-mix(in srgb, currentColor 12%, transparent); }
+.dash .pm-card-head h2 svg { color: var(--pm-green); }
+.dash .dash-feed .pm-activity-tabs button.is-active {
+  color: var(--pm-fg);
+  background: color-mix(in srgb, var(--pm-green) 14%, var(--pm-inset));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pm-green) 37%, var(--pm-line));
+}
+.dash .dash-feed .pm-activity-tabs button:not(.is-active):hover,
+.dash .dash-feed .pm-activity-pagination button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--pm-green) 9%, var(--pm-inset));
+}
+.dash .pm-activity-badge {
+  color: var(--pm-green);
+  background: color-mix(in srgb, var(--pm-green) 9%, var(--pm-inset));
+  border-color: color-mix(in srgb, var(--pm-green) 24%, var(--pm-line));
+}
+.dash .dash-command-jobs {
+  color: var(--pm-fg);
+  border-color: color-mix(in srgb, var(--pm-green) 42%, var(--dash-border));
+  background: color-mix(in srgb, var(--pm-green) 7%, var(--dash-surface));
+}
+.dash .dash-command-jobs strong {
+  border-color: color-mix(in srgb, var(--pm-green) 44%, transparent);
+  background: color-mix(in srgb, var(--pm-green) 13%, var(--pm-inset));
+}
+.dash .dash-command-icon {
+  inline-size: 24px;
+  block-size: 24px;
+  flex: none;
+  margin-inline-start: auto;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  border: 1px solid var(--dash-border);
+  color: var(--pm-green);
+  background: color-mix(in srgb, var(--pm-green) 8%, transparent);
+}
+.dash .dash-command-icon svg { margin: 0; opacity: 1; }
+.dash .dash-command .pm-btn-primary {
+  color: #042419;
+  border: 1px solid #a1ffdb8f;
+  border-radius: 9px;
+  background: linear-gradient(155deg, #a5ffda 0%, #4af8b9 48%, #16d997 100%);
+  box-shadow: inset 0 1px 0 #e7fff0a8, 0 4px 12px #00e9a43c;
+}
+.dash .dash-command .pm-btn-primary:hover {
+  background: linear-gradient(155deg, #c0ffe8, #67ffcb 48%, #2ce5a9);
+}
+.dash .dash-cv-trigger {
+  border-color: color-mix(in srgb, var(--pm-green) 22%, var(--dash-border));
+  background: linear-gradient(145deg, color-mix(in srgb, var(--pm-green) 8%, var(--pm-card)), var(--pm-inset) 64%);
+}
+.dash .dash-cv-action svg { color: var(--pm-green); stroke-width: 2; }
+:root:not([data-theme="light"]) .dash .dash-chart .is-replies {
+  background: linear-gradient(180deg, #92c4ff, #4b79be);
+}
+
+/* The shared topbar uses important outline tokens; preserve the outline
+   hierarchy while matching the dashboard's tint, and do not affect other pages. */
+.lavorai-app-shell.product-workspace .lavorai-main:has(.dash) .pm-topbar .pm-topbar-btn.ds-btn:not(.ds-btn-primary):not(.ds-btn-accent) {
+  border-color: color-mix(in srgb, #00efa0 37%, var(--pm-line)) !important;
+  color: var(--pm-fg) !important;
+  background: linear-gradient(160deg, color-mix(in srgb, #00efa0 12%, var(--pm-inset)), var(--pm-inset)) !important;
+  box-shadow: inset 0 1px 0 #ffffff17 !important;
+  gap: 6px;
+  font-weight: 630;
+}
+.lavorai-app-shell.product-workspace .lavorai-main:has(.dash) .pm-topbar .pm-topbar-btn.ds-btn:hover {
+  border-color: var(--pm-green) !important;
+}
+.lavorai-main:has(.dash) .pm-topbar-btn svg {
+  color: var(--pm-green);
+  stroke-width: 2;
+}

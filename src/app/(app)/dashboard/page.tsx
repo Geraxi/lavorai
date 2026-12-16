@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getLocale } from "next-intl/server";
-import { ArrowRight, Briefcase, CalendarCheck, ChevronRight, CircleAlert, FileText, Inbox, MessageSquare, Send, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Briefcase, CalendarCheck, ChevronRight, CircleAlert, FileText, Inbox, LayoutGrid, MessageSquare, Send, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
 import { AppTopbar } from "@/components/design/topbar";
 import { WelcomeModal } from "@/components/welcome-modal";
 import { DashboardLiveRefresh } from "@/components/dashboard-live-refresh";
@@ -121,9 +121,9 @@ export default async function DashboardPage() {
   const kpis: { key: string; label: string; hint: string; value: number; href: string; icon: LucideIcon; daily: number[] | null; accent: PeakKpiAccent }[] = [
     { key: "confirmed", label: tr("Invii confermati", "Confirmed sends"), hint: tr("Con ricevuta ATS", "With ATS receipt"), value: stageData.stages.sent, href: "/applications?filter=sent", icon: Send, accent: "mint", daily: series?.daily.confirmed ?? null },
     { key: "sent_unverified", label: tr("Invii senza conferma", "Unconfirmed sends"), hint: tr("Senza ricevuta verificabile", "No verifiable receipt"), value: stageData.stages.sent_unverified, href: "/applications?filter=sent_unverified", icon: CircleAlert, accent: "amber", daily: null },
-    { key: "replies", label: tr("Risposte recruiter", "Recruiter replies"), hint: tr("Candidature con risposta", "Applications with replies"), value: replies, href: "/inbox", icon: MessageSquare, accent: "mint", daily: series?.daily.replies ?? null },
-    { key: "interviews", label: tr("Colloqui", "Interviews"), hint: tr("Da invito o segnati da te", "Invited or marked by you"), value: interviews, href: "/interview", icon: CalendarCheck, accent: "mint", daily: series?.daily.interviews ?? null },
-    { key: "offers", label: tr("Offerte", "Offers"), hint: tr("Segnate da te", "Marked by you"), value: offers, href: "/applications?filter=offerta", icon: Trophy, accent: "mint", daily: null },
+    { key: "replies", label: tr("Risposte recruiter", "Recruiter replies"), hint: tr("Candidature con risposta", "Applications with replies"), value: replies, href: "/inbox", icon: MessageSquare, accent: "cyan", daily: series?.daily.replies ?? null },
+    { key: "interviews", label: tr("Colloqui", "Interviews"), hint: tr("Da invito o segnati da te", "Invited or marked by you"), value: interviews, href: "/interview", icon: CalendarCheck, accent: "violet", daily: series?.daily.interviews ?? null },
+    { key: "offers", label: tr("Offerte", "Offers"), hint: tr("Segnate da te", "Marked by you"), value: offers, href: "/applications?filter=offerta", icon: Trophy, accent: "blue", daily: null },
   ];
   const trendHasData = !!series && series.weeks.some(w => w.sent > 0 || w.replies > 0);
   const experienceCount = cvProfile?.experiences.length ?? 0;
@@ -138,7 +138,7 @@ export default async function DashboardPage() {
       <AppTopbar title="Dashboard" actions={<NewSearchButton locale={locale} />} />
       <div className="dash">
         <header className="dash-greeting" aria-labelledby="dash-hero-title">
-          <span className="pm-eyebrow">{tr("Panoramica", "Overview")}</span>
+          <span className="pm-eyebrow dash-greeting-mark"><LayoutGrid size={12} strokeWidth={2} aria-hidden />{tr("Panoramica", "Overview")}</span>
           <h1 id="dash-hero-title">{greeting}</h1>
         </header>
 
@@ -162,7 +162,7 @@ export default async function DashboardPage() {
           <Link className="dash-command-jobs" href="/discover">
             <strong>{opportunities.toLocaleString(en ? "en-GB" : "it-IT")}</strong>
             <span>{tr("Offerte compatibili", "Matching roles")}</span>
-            <ChevronRight size={16} aria-hidden />
+            <span className="dash-command-icon" aria-hidden><ArrowUpRight size={14} strokeWidth={2} /></span>
           </Link>
         </section>
 

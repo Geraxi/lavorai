@@ -81,7 +81,7 @@ const fixtures=new Map<string,unknown>([
       weeks,
     }),
   }],
-  ["@/components/new-search-button",{NewSearchButton:()=>h("a",{href:"/discover",className:"pm-btn-primary"},"Nuova ricerca")}],
+  ["@/components/new-search-button",{NewSearchButton:()=>h("a",{href:"/discover",className:"ds-btn pm-topbar-btn"},h("svg",{"aria-hidden":true,width:14,height:14,viewBox:"0 0 24 24"},h("path",{d:"M12 5v14M5 12h14",fill:"none",stroke:"currentColor"})),"Nuova ricerca")}],
   ["@/components/welcome-modal",{WelcomeModal:()=>null}],
   ["@/components/dashboard-live-refresh",{DashboardLiveRefresh:()=>null}],
   ["@/components/post-login-checkout",{PostLoginCheckout:()=>null}],
@@ -161,6 +161,9 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     await page.addScriptTag({content:client.outputFiles![0].text});
     await page.getByRole("button",{name:"Anteprima CV"}).waitFor();
     assert.equal(await page.locator(".dash [data-kpi]").count(),5);
+    assert.match(await page.locator(".dash-command-next .pm-btn-primary").evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient/);
+    assert.match(await page.locator(".pm-topbar-btn").evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient/);
+    assert.equal(await page.locator(".dash .peak-kpi-icon").count(),5);
     assert.equal(await page.locator(".dash-stat .peak-kpi-stroke").count(),3,"No synthetic sparklines for totals without history");
     const weekly=page.getByRole("button",{name:/Invii confermati: 10 · Risposte: 4/});
     assert.equal(await page.locator(".dash-chart-week").count(),8);
