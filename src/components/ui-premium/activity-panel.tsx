@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { AtSign, CheckCircle2, CircleAlert, MessageCircle } from "lucide-react";
+import { AtSign, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, MessageCircle } from "lucide-react";
 import { Avatar } from "@/components/ui-premium/avatar";
 
 export type ActivityKind = "reply" | "needs_action" | "delivered";
@@ -22,6 +22,7 @@ export type ActivityFeedItem = {
 };
 
 type TabId = "all" | ActivityKind;
+const ITEMS_PER_PAGE = 4;
 
 const KIND_ICON = {
   reply: MessageCircle,
@@ -40,14 +41,25 @@ export function ActivityPanel({
     tabs: Record<TabId, string>;
     empty: string;
     unread: string;
+    pagination: {
+      label: string;
+      previous: string;
+      next: string;
+      pageTemplate: string;
+    };
   };
 }) {
-  const [tab, setTab] = useState<TabId>("all");
+  const [{ tab, page }, setView] = useState<{ tab: TabId; page: number }>({ tab: "all", page: 0 });
+  const selectTab = (next: TabId) => setView({ tab: next, page: 0 });
   const unreadCount = useMemo(() => items.filter((item) => item.unread).length, [items]);
   const visible = useMemo(
     () => (tab === "all" ? items : items.filter((item) => item.kind === tab)),
     [items, tab],
   );
+  const lastPage = Math.max(0, Math.ceil(visible.length / ITEMS_PER_PAGE) - 1);
+  const currentPage = Math.min(page, lastPage);
+  const pageItems = visible.slice(currentPage * ITEMS_PER_PAGE, (currentPage + 1) * ITEMS_PER_PAGE);
+  const panelId = `pm-activity-panel-${tab}`;
   const tabs: TabId[] = ["all", "reply", "needs_action", "delivered"];
 
   return (
@@ -70,7 +82,7 @@ export function ActivityPanel({
             aria-controls={`pm-activity-panel-${id}`}
             tabIndex={tab === id ? 0 : -1}
             className={tab === id ? "is-active" : undefined}
-            onClick={() => setTab(id)}
+            onClick={() => selectTab(id)}
             onKeyDown={(event) => {
               const index = tabs.indexOf(id);
               const next =
@@ -81,7 +93,7 @@ export function ActivityPanel({
                 : null;
               if (!next) return;
               event.preventDefault();
-              setTab(next);
+              selectTab(next);
               document.getElementById(`pm-activity-tab-${next}`)?.focus();
             }}
           >
@@ -92,7 +104,7 @@ export function ActivityPanel({
 
       <div
         role="tabpanel"
-        id={`pm-activity-panel-${tab}`}
+        id={panelId}
         aria-labelledby={`pm-activity-tab-${tab}`}
         className="pm-activity-body"
       >
@@ -100,7 +112,7 @@ export function ActivityPanel({
           <p className="pm-muted pm-pad">{labels.empty}</p>
         ) : (
           <ul className="pm-activity-list">
-            {visible.map((item) => {
+            {pageItems.map((item) => {
               const Icon = KIND_ICON[item.kind] ?? AtSign;
               const hasActor = Boolean(item.actor?.trim());
               const hasRole = Boolean(item.role?.trim());
@@ -147,6 +159,33 @@ export function ActivityPanel({
           </ul>
         )}
       </div>
+      {lastPage > 0 ? (
+        <nav className="pm-activity-pagination" aria-label={labels.pagination.label}>
+          <button
+            type="button"
+            aria-label={labels.pagination.previous}
+            aria-controls={panelId}
+            disabled={currentPage === 0}
+            onClick={() => setView({ tab, page: currentPage - 1 })}
+          >
+            <ChevronLeft size={17} aria-hidden />
+          </button>
+          <span className="pm-activity-page-number" role="status">
+            {labels.pagination.pageTemplate
+              .replace("{page}", String(currentPage + 1))
+              .replace("{pages}", String(lastPage + 1))}
+          </span>
+          <button
+            type="button"
+            aria-label={labels.pagination.next}
+            aria-controls={panelId}
+            disabled={currentPage === lastPage}
+            onClick={() => setView({ tab, page: currentPage + 1 })}
+          >
+            <ChevronRight size={17} aria-hidden />
+          </button>
+        </nav>
+      ) : null}
     </section>
   );
 }

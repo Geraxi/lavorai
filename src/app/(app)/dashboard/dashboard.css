@@ -358,7 +358,7 @@
 .dash-side { align-content: start; }
 .dash-feed .pm-activity-head,
 .dash-grid .pm-card-head { flex-wrap: wrap; padding: 11px 15px; gap: 6px 13px; }
-/* Show whole activity rows — never clip mid-letter. Page scroll handles long feeds. */
+/* Keep the four activity rows fully visible; older entries use the pager. */
 .dash-feed .pm-activity-body {
   max-block-size: none;
   overflow: visible;

@@ -97,6 +97,7 @@ async function main(){
   const activityPath = "@/components/ui-premium/activity-panel";
   const { ActivityPanel } = moduleAt(resolve("src/components/ui-premium/activity-panel"));
   let checkedActivityProps = false;
+  let activityProps: React.ComponentProps<typeof ActivityPanel> | undefined;
   fixtures.set(activityPath, {
     ActivityPanel: (props: React.ComponentProps<typeof ActivityPanel>) => {
       // Static React rendering alone does not enforce the Next.js RSC boundary.
@@ -106,7 +107,8 @@ async function main(){
         return value;
       });
       checkedActivityProps = true;
-      return h(ActivityPanel, props);
+      activityProps = props;
+      return h("div", { id: "activity-root" }, h(ActivityPanel, props));
     },
   });
   const {default:dashboard}=moduleAt(resolve("src/app/(app)/dashboard/page.tsx"));
@@ -116,15 +118,22 @@ async function main(){
   const compiledCss=buildDashboardFixtureCss(cssFiles);
   const client=await build({stdin:{contents:`import React from "react";import {createRoot,hydrateRoot} from "react-dom/client";
 import {DashboardActivityChart} from "./src/components/dashboard-activity-chart";
+import {ActivityPanel} from "./src/components/ui-premium/activity-panel";
+hydrateRoot(document.getElementById("activity-root"), <ActivityPanel {...${JSON.stringify(activityProps)}} />);
 hydrateRoot(document.querySelector(".dash-trend .pm-pad"),<DashboardActivityChart weeks={${JSON.stringify(weeks)}} locale="it" />);
 import {DashboardCvPreview} from "./src/components/dashboard-cv-preview";
 import {DashboardCvPaper} from "./src/components/dashboard-cv-paper";
 createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPreview lang="it" summary={<span className="dash-cv-identity"><strong>Sofia Marini</strong></span>}><DashboardCvPaper profile={${JSON.stringify(profile)}} name="Sofia Marini" lang="it" /></DashboardCvPreview>);`,
-    resolveDir:process.cwd(),loader:"tsx"},bundle:true,jsx:"automatic",write:false,define:{"process.env.NODE_ENV":'"production"'}});
+    resolveDir:process.cwd(),loader:"tsx"},bundle:true,jsx:"automatic",write:false,define:{"process.env.NODE_ENV":'"production"'},
+    plugins:[{name:"fixture-next-link",setup(build){
+      build.onResolve({filter:/^next\/link$/},()=>({path:"next-link",namespace:"fixture"}));
+      build.onLoad({filter:/.*/,namespace:"fixture"},()=>({contents:'import React from "react"; export default function Link(props) { return React.createElement("a", props); }',resolveDir:process.cwd()}));
+    }}]});
   const pkg=(await import("@sparticuz/chromium")).default; pkg.setGraphicsMode=false;
   const browser=await chromium.launch({executablePath:await pkg.executablePath(),args:pkg.args,headless:true});
   try {
     const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,hasTouch:true,reducedMotion:"reduce"});
+    page.on("pageerror",error=>console.error(error.message));
     await page.route("**/*",route=>route.abort());
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}</style>
 <body>${rendered}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
@@ -145,6 +154,27 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await weekly.getAttribute("aria-pressed"),"false");
     assert.equal(await page.locator(".dash-chart-key b").count(),0);
     await weekly.blur();
+    const feed = page.locator(".dash-feed");
+    const rows = feed.locator(".pm-activity-list > li > a");
+    const nextActivity = feed.getByRole("button", { name: "Pagina successiva" });
+    const previousActivity = feed.getByRole("button", { name: "Pagina precedente" });
+    assert.equal(await rows.count(), 4, "Only four activity rows appear above the pager");
+    assert.ok(await previousActivity.isDisabled());
+    const firstPage = await rows.evaluateAll(links => links.map(link => link.getAttribute("href")));
+    await nextActivity.click();
+    await feed.getByRole("status").filter({hasText: /Pagina 2 di/}).waitFor();
+    assert.ok(await rows.count() > 0 && await rows.count() <= 4);
+    const secondPage = await rows.evaluateAll(links => links.map(link => link.getAttribute("href")));
+    assert.ok(secondPage.every(href => !firstPage.includes(href)), "Next page exposes older rows");
+    await previousActivity.click();
+    await feed.getByRole("status").filter({hasText: /Pagina 1 di/}).waitFor();
+    assert.deepEqual(await rows.evaluateAll(links => links.map(link => link.getAttribute("href"))), firstPage);
+    await nextActivity.click();
+    await feed.getByRole("status").filter({hasText: /Pagina 2 di/}).waitFor();
+    await feed.getByRole("tab", {name: "Da fare"}).click();
+    await feed.getByRole("tab", {name: "Tutte"}).click();
+    await feed.getByRole("status").filter({hasText: /Pagina 1 di/}).waitFor();
+    assert.deepEqual(await rows.evaluateAll(links => links.map(link => link.getAttribute("href"))), firstPage);
     assert.equal(await page.locator(".dash-activity .pm-row").count(),3,"Home shows just three most recent items");
     assert.equal(await page.locator(".dash-progress, .dash-todo, .dash-interviews").count(),0,"No duplicate overview panels");
     assert.equal(await page.locator(".dash-activity .pm-link").getAttribute("href"),"/applications");

@@ -693,6 +693,35 @@ button.pm-btn-ghost, button.pm-btn-primary { font: inherit; font-size: 12.5px; f
 }
 .pm-activity-tabs button:focus-visible { outline: 2px solid var(--pm-green); outline-offset: 1px; }
 .pm-activity-body { min-block-size: 0; }
+.pm-activity-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--pm-line);
+}
+.pm-activity-pagination button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-inline-size: 36px;
+  min-block-size: 36px;
+  border: 1px solid var(--pm-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pm-fg);
+  cursor: pointer;
+}
+.pm-activity-pagination button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--pm-fg) 6%, transparent);
+}
+.pm-activity-pagination button:focus-visible {
+  outline: 2px solid var(--pm-green);
+  outline-offset: 2px;
+}
+.pm-activity-pagination button:disabled { opacity: .4; cursor: default; }
+.pm-activity-page-number { color: var(--pm-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .pm-activity-list { list-style: none; margin: 0; padding: 4px 0 8px; }
 .pm-activity-list > li + li { border-top: 1px solid var(--pm-line); }
 .pm-activity-row {
