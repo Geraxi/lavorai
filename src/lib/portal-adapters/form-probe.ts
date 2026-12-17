@@ -69,9 +69,9 @@ function greenhouseJobUrl(raw: string): { url: URL; board: string; id: string } 
   try {
     const url = new URL(raw);
     if (url.protocol !== "https:" || url.port || url.username || url.password || !GREENHOUSE_FORM_HOSTS.has(url.hostname)) return null;
-    const match = url.pathname.match(/^\/(?:(?<board>[a-z0-9-]+)\/)?jobs\/(?<id>[0-9]+)(?:\/apply)?\/?$/i);
-    if (!match?.groups) return null;
-    return { url, board: match.groups.board?.toLowerCase() ?? "", id: match.groups.id };
+    const match = url.pathname.match(/^\/(?:([a-z0-9-]+)\/)?jobs\/([0-9]+)(?:\/apply)?\/?$/i);
+    if (!match) return null;
+    return { url, board: match[1]?.toLowerCase() ?? "", id: match[2] };
   } catch {
     return null;
   }
