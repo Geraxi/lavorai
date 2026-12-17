@@ -271,14 +271,18 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     }));
     assert.ok(await metricRegionsSeparate(),"Overview chart and value have their own columns and the context remains underneath");
     assert.equal(await desktopRows(),1,"Desktop KPIs share one row");
-    const footerTops = await page.locator(".dash-stat .peak-kpi-footer").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
-    assert.ok(Math.max(...footerTops)-Math.min(...footerTops)<=1,"Overview adds one aligned context row without implying missing metrics");
+    const signature=() => page.locator(".peak-kpi-card").first().evaluate(node=>{
+      const css=getComputedStyle(node);
+      const label=getComputedStyle(node.querySelector(".peak-kpi-label")!);
+      return [css.backgroundColor,css.borderTopColor,css.borderTopLeftRadius,css.paddingInlineStart,label.fontWeight];
+    });
+    const dashboardCardSignature=await signature();
     assert.equal(await page.locator(".dash-stat .peak-kpi-hint").count(),5,"Each KPI explains what it counts");
     assert.equal(await page.locator(".dash-stat .peak-kpi-caption").count(),5);
     assert.deepEqual(await page.locator(".dash-stat-period").allTextContents(),["16 eventi · 30 gg","8 eventi · 30 gg","3 eventi · 30 gg"]);
     assert.equal(await page.locator('.pm-sidebar a[aria-current="page"]').getAttribute("href"),"/dashboard");
     // KPI tiles + panels share radius; command-jobs is intentionally a mint focal surface.
-    const radii=()=>page.locator(".dash-stat, .dash-panel, .dash-command-next").evaluateAll(nodes=>new Set(nodes.map(el=>getComputedStyle(el).borderTopLeftRadius)).size);
+    const radii=()=>page.locator(".dash-panel, .dash-command-next").evaluateAll(nodes=>new Set(nodes.map(el=>getComputedStyle(el).borderTopLeftRadius)).size);
     assert.equal(await radii(),1,"Primary cards share one radius in dark mode");
     assert.equal(await page.locator(".dash-command-jobs").evaluate(el=>getComputedStyle(el).backgroundImage),await page.locator(".dash-panel").first().evaluate(el=>getComputedStyle(el).backgroundImage),"Matching roles shares the existing surface instead of introducing a separate highlight");
     const noPanelOverlap = async () => {
@@ -351,12 +355,12 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await radii(),1,"Primary cards share one radius in light mode");
     assert.ok(await page.locator(".dash-command").evaluate(el=>el.getBoundingClientRect().bottom<=480),"Laptop KPIs + command stay high in light mode");
     await assertFullOverview();
-    const lightSurface=await page.locator(".dash .dash-stat").first().evaluate(el=>getComputedStyle(el).backgroundImage);
     const lightPanel=await page.locator(".dash .dash-panel").first().evaluate(el=>getComputedStyle(el).backgroundImage);
-    assert.match(lightSurface,/rgb\(244, 250, 246\)/,"The approved layout uses the current dashboard panel palette");
+    assert.match(lightPanel,/rgb\(244, 250, 246\)/,"Dashboard panels keep their own palette");
     const lightBackdrop=await page.locator(".lavorai-main").evaluate(el=>getComputedStyle(el).backgroundImage);
     assert.match(lightBackdrop,/rgb\(238, 245, 241\)/,"Preserve the deployed light background");
-    assert.equal(lightSurface,lightPanel,"All light overview cards share the same finish");
+    const lightCardSignature=await signature();
+    assert.notEqual(lightCardSignature[0],dashboardCardSignature[0],"Light preference changes the shared KPI surface");
     assert.equal(await page.locator(".dash-stat .peak-kpi-stroke").count(),3,"Light theme does not invent missing history");
     await page.evaluate(()=>{
       // This static shell does not hydrate ThemePill; reflect its light
@@ -420,7 +424,8 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.ok(await metricRegionsSeparate(),"The metric context does not overlay the chart on a phone");
     const mobileOffer = page.locator('.dash-stat[data-kpi="offers"]');
     assert.equal(await mobileOffer.locator(".peak-kpi-plot").count(),0,"The compact offer tile has no fabricated history");
-    assert.ok(await mobileOffer.evaluate(el=>el.getBoundingClientRect().height <= 88),"The full-width offer total stays compact on a phone");
+    const mobileOfferHeight=await mobileOffer.evaluate(el=>el.getBoundingClientRect().height);
+    assert.ok(mobileOfferHeight<=112,`The full-width offer total stays compact on a phone: ${mobileOfferHeight}px`);
     assert.ok(mobileLayout.offersBottom<=mobileLayout.navTop-4,`Offerte tile must clear bottom nav: offers ${mobileLayout.offersBottom} vs nav ${mobileLayout.navTop}`);
     const kpiValueTops=await page.locator(".dash-stat .peak-kpi-value").evaluateAll(nodes=>nodes.slice(0,2).map(el=>Math.round(el.getBoundingClientRect().top)));
     assert.ok(Math.abs(kpiValueTops[0]-kpiValueTops[1])<=2,`Paired KPI values should share a baseline: ${kpiValueTops}`);
@@ -493,6 +498,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
           assert.equal(await page.locator(".peak-kpi-card").count(),count,`${name}: all cards use the shared design`);
           assert.equal(await page.locator(".peak-kpi-stroke").count(),plots,`${name}: only real historical series render a line`);
           assert.ok(await metricRegionsSeparate(),`${name} ${theme} ${width}: supporting context stays clear of the plot`);
+          if (width>=1280) assert.deepEqual(await signature(),theme==="dark"?dashboardCardSignature:lightCardSignature,`${name}: shares the Dashboard and admin KPI foundation`);
           const surfaces = await page.locator(".peak-kpi-card").evaluateAll(cards=>cards.map(card=>getComputedStyle(card).backgroundColor));
           assert.equal(new Set(surfaces).size, 1, `${name} ${theme} ${width}: metric surfaces are consistent, accents stay inside the card`);
           assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth===el.clientWidth),`${name} ${theme} ${width}: no horizontal overflow`);

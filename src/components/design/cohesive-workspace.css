@@ -113,7 +113,7 @@
   --adm-line: rgba(200, 245, 225, .16);
 }
 .cohesive-workspace .adm-root .adm-pagetitle-crumb { display: none; }
-.cohesive-workspace .adm-root :is(.adm-card, .peak-kpi-card) {
+.cohesive-workspace .adm-root .adm-card {
   background: var(--adm-surface);
   border-color: var(--adm-line);
   border-radius: var(--workspace-radius);
