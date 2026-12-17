@@ -11,9 +11,21 @@ export function AdminPeriodPicker({ range = "30", from = "", to = "" }: { range?
     if (next === "custom" && customFrom && customTo) { p.set("from", customFrom); p.set("to", customTo); } else { p.delete("from"); p.delete("to"); }
     start(() => router.push(`${path}?${p.toString()}`));
   };
-  return <div style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap" }}>
-    {["7", "30", "90"].map((value) => <button type="button" key={value} onClick={() => update(value)} className="adm-btn" style={{ background: mode === value ? "hsl(var(--primary) / .14)" : undefined, color: mode === value ? "hsl(var(--primary))" : undefined }}>{value}g</button>)}
-    <button type="button" onClick={() => setMode("custom")} className="adm-btn" style={{ background: mode === "custom" ? "hsl(var(--primary) / .14)" : undefined }}>Personalizzato</button>
-    {mode === "custom" && <><input aria-label="Data inizio" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="adm-btn" /><input aria-label="Data fine" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="adm-btn" /><button type="button" disabled={!startDate || !endDate || pending} onClick={() => update("custom")} className="adm-btn primary">Applica</button></>}
-  </div>;
+  return (
+    <div className="wk-period">
+      <div className="pm-seg" role="group" aria-label="Periodo">
+        {["7", "30", "90"].map((value) => (
+          <button type="button" key={value} onClick={() => update(value)} aria-pressed={mode === value}>{value + "g"}</button>
+        ))}
+        <button type="button" onClick={() => setMode("custom")} aria-pressed={mode === "custom"}>Personalizzato</button>
+      </div>
+      {mode === "custom" && (
+        <div className="wk-period-dates">
+          <input aria-label="Data inizio" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="adm-btn" />
+          <input aria-label="Data fine" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="adm-btn" />
+          <button type="button" disabled={!startDate || !endDate || pending} onClick={() => update("custom")} className="adm-btn primary">Applica</button>
+        </div>
+      )}
+    </div>
+  );
 }

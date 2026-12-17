@@ -11,7 +11,7 @@ import { notFound } from "next/navigation";
 import { UserActions } from "./_user-actions";
 import { PageTitle, KpiTrendCard, TierChip, compactNumber } from "../_ui";
 import "./users-layout.css";
-import { Users, CheckCircle2, Activity, UserPlus, Search, MoreVertical, Copy, Mail, RotateCcw, Ban, Trash2, Download, X } from "lucide-react";
+import { Users, CheckCircle2, Activity, UserPlus, Search, ChevronRight, Copy, Mail, RotateCcw, Ban, Trash2, Download, X } from "lucide-react";
 
 export const metadata: Metadata = { title: "Admin · Utenti", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -211,7 +211,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
             </div>
             <HScroll className="adm-filter-pills" ariaLabel="Filtra per piano">
               {([["", "Tutti i piani"], ["paying", `Paganti (${payingCount})`], ["unpaid", `Pro senza pagamento (${unpaidProCount})`], ["free", "Free"]] as const).map(([k, l]) => (
-                <Link key={k || "all"} href={qs({ plan: k || undefined, p: undefined, sel: undefined })} aria-current={plan === k ? "true" : undefined} className={`adm-pill ${plan === k ? "good" : "neutral"}`} style={{ justifyContent: "center", padding: "8px 12px", fontSize: 12, textDecoration: "none" }}>{l}</Link>
+                <Link key={k || "all"} href={qs({ plan: k || undefined, p: undefined, sel: undefined })} aria-current={plan === k ? "true" : undefined} className="wk-filter-choice">{l}</Link>
               ))}
             </HScroll>
           </div>
@@ -228,7 +228,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
                   const sel = u.id === selected?.id;
                   const step = profileProgress(u);
                   return (
-                    <Link key={u.id} href={qs({ sel: u.id })} className="adm-tr adm-users-row" style={{ textDecoration: "none", color: "inherit", background: sel ? "hsl(var(--primary)/0.07)" : "transparent", borderRadius: 8 }}>
+                    <Link key={u.id} href={qs({ sel: u.id })} className="adm-tr adm-users-row" aria-current={sel ? "true" : undefined}>
                       <Box />
                       <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                         <Avatar email={u.email} name={u.name} />
@@ -244,7 +244,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
                       <div className="adm-num" style={{ color: "var(--fg)", fontWeight: 600, textAlign: "center" }}>{u._count.applications}</div>
                       <div className="adm-num" style={{ color: "var(--fg-muted)", fontSize: 11.5, lineHeight: 1.3 }}>{fmt2(u.lastLoginAt)}</div>
                       <div className="adm-ellipsis" style={{ color: "var(--fg-muted)", fontSize: 11.5 }}>{source(u.signupReferrer, u.signupUtmSource)}</div>
-                      <MoreVertical size={14} style={{ color: "var(--fg-subtle)" }} />
+                      <ChevronRight size={14} aria-hidden />
                     </Link>
                   );
                 })}

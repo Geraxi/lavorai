@@ -187,3 +187,101 @@
   .cohesive-workspace .settings-index a { margin: 0; padding: 7px 9px; }
   .cohesive-workspace .settings-layout .ds-section-card { scroll-margin-block-start: 110px; }
 }
+
+/* Browse surfaces use the same contrast, density and states. Do not apply
+   these styles to status badges, recorded outcomes or the KPI cards. */
+.cohesive-workspace {
+  --wk-list-heading: color-mix(in srgb, var(--workspace-surface) 94%, var(--fg));
+  --wk-list-hover: color-mix(in srgb, var(--fg) 5%, var(--workspace-surface));
+  --wk-selection: color-mix(in srgb, var(--wk-focus) 12%, var(--workspace-surface));
+  --wk-selection-line: color-mix(in srgb, var(--wk-focus) 48%, var(--workspace-divider));
+}
+.cohesive-workspace :is(.pm-seg,.traffic-modes) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  block-size: auto;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--workspace-divider);
+  border-radius: var(--wk-control-radius);
+  background: var(--bg-sunken);
+}
+.cohesive-workspace :is(.pm-seg,.traffic-modes,.mail-filters,.adm-filter-pills) > :is(button,a) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 28px;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 580;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.cohesive-workspace :is(.pm-seg,.traffic-modes,.mail-filters,.adm-filter-pills) > :is(button,a):hover {
+  background: var(--wk-list-hover);
+  color: var(--fg);
+}
+.cohesive-workspace :is(.pm-seg,.traffic-modes,.mail-filters,.adm-filter-pills) > :is(button,a):is([aria-pressed=true],[aria-current=true],[aria-current=page]) {
+  border-color: var(--wk-selection-line);
+  background: var(--wk-selection);
+  color: var(--fg);
+  font-weight: 650;
+  box-shadow: none;
+}
+.cohesive-workspace :is(.pm-seg,.traffic-modes,.mail-filters,.adm-filter-pills) > :is(button,a):focus-visible {
+  outline: 2px solid var(--wk-focus);
+  outline-offset: -2px;
+}
+.cohesive-workspace :is(.wk-period,.wk-period-dates) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  min-inline-size: 0;
+}
+.cohesive-workspace .wk-period-dates input { min-inline-size: 0; max-inline-size: 100%; }
+.cohesive-workspace .adm-filter-pills { gap: 4px; }
+.cohesive-workspace .adm-filter-pills > a { border-color: var(--workspace-divider); }
+
+.cohesive-workspace :is(.adm-th,.apps-row-head,.an-table thead) {
+  background: var(--wk-list-heading);
+  color: var(--fg-muted);
+}
+.cohesive-workspace :is(.adm-th,.apps-row-head,.an-table thead th) {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.cohesive-workspace .an-table thead th {
+  color: var(--fg-muted);
+  padding-block: 7px;
+}
+.cohesive-workspace :is(.adm-users-row,.apps-row:not(.apps-row-head),.an-table tbody tr) {
+  line-height: 1.35;
+  border-color: var(--workspace-divider);
+}
+.cohesive-workspace .adm-users-row { text-decoration: none; color: inherit; }
+.cohesive-workspace .adm-users-row[aria-current=true] {
+  background: var(--wk-selection);
+  box-shadow: inset 2px 0 var(--wk-focus);
+}
+.cohesive-workspace .adm-users-row > svg:last-child { color: var(--fg-muted); }
+.cohesive-workspace .adm-users-row:is(:hover,[aria-current=true]) > svg:last-child { color: var(--wk-focus); }
+@media (hover: hover) {
+  .cohesive-workspace :is(.adm-users-row:not([aria-current=true]),.apps-row:not(.apps-row-head),.an-table tbody tr):hover {
+    background: var(--wk-list-hover);
+  }
+}
+@media (max-width: 700px) {
+  .cohesive-workspace :is(.pm-seg,.traffic-modes,.mail-filters,.adm-filter-pills) > :is(button,a) { min-block-size: 40px; }
+}

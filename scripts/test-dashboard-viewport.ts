@@ -45,7 +45,7 @@ const fixtures=new Map<string,unknown>([
     const dictionary=(itMessages as Record<string,unknown>)[namespace] as Record<string,string> | undefined;
     return (key:string)=>dictionary?.[key]??key;
   }}],
-  ["next/navigation",{usePathname:()=>fixturePath, useSearchParams:()=>new URLSearchParams(), redirect:(to:string)=>{throw new Error(`Fixture redirect: ${to}`);},notFound:()=>{throw new Error("Fixture route denied");}}],
+  ["next/navigation",{useRouter:()=>({push:()=>{throw new Error("Cannot navigate on server in fixture");}}), usePathname:()=>fixturePath, useSearchParams:()=>new URLSearchParams(), redirect:(to:string)=>{throw new Error(`Fixture redirect: ${to}`);},notFound:()=>{throw new Error("Fixture route denied");}}],
   ["next-auth/react",{signOut:()=>{throw new Error("No auth in fixture");}}],
   ["swr",{__esModule:true,default:()=>({})}],
   ["@/components/use-application-list",{useApplicationList:()=>({data:{
@@ -597,7 +597,6 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     fixtures.set("@/lib/admin-growth-metrics",{loadAdminGrowthMetrics:async()=>fixtureGrowth,adminPeriod:()=>fixtureGrowth.period});
     fixtures.set("@/lib/editorial",{nextEditorialTopic:()=>null});
     fixtures.set("@/components/admin-editorial-studio",{AdminEditorialStudio:()=>h("section",{className:"adm-card"},"Studio editoriale (fixture)")});
-    fixtures.set("@/components/admin-period-picker",{AdminPeriodPicker:()=>h("select",{"aria-label":"Periodo"},h("option",null,"Ultimi 30 giorni"))});
     const renderAdminRoute=async (name:string, component:any) => {
       fixturePath=`/admin/${name}`;
       const html=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42,isAdmin:name==="traffic"}},await AdminLayout({children:await component({})})));
@@ -619,6 +618,19 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     };
     const Growth=moduleAt(resolve("src/app/(app)/admin/growth/page.tsx")).default;
     await renderAdminRoute("growth",Growth);
+    const rangeFixture = await build({stdin:{contents:`import {hydrateRoot} from "react-dom/client";
+import {AdminPeriodPicker} from "./src/components/admin-period-picker";
+const range = document.querySelector(".wk-period");
+const wrapper = document.createElement("div");
+range.before(wrapper);
+wrapper.append(range);
+hydrateRoot(wrapper, <AdminPeriodPicker range="30" />);`,
+      resolveDir:process.cwd(),loader:"tsx"},bundle:true,jsx:"automatic",write:false,
+      plugins:[{name:"fixture-period-navigation",setup(builder) {
+        builder.onResolve({filter:/^next\/navigation$/},()=>({path:"next-navigation",namespace:"fixture-period"}));
+        builder.onLoad({filter:/.*/,namespace:"fixture-period"},()=>({contents:'export const useRouter=()=>({push:(url)=>document.body.dataset.periodUrl=url}); export const usePathname=()=>"/admin/growth"; export const useSearchParams=()=>new URLSearchParams("source=fixture");'}));
+      }}],
+    });
     for(const [width,height] of [[1366,768],[1024,768],[390,844],[320,720]]){
       await page.setViewportSize({width,height});
       await painted();
@@ -634,6 +646,29 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
         assert.ok(await page.locator(".adm-growth-upgrade").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Growth full existing upgrade teaser fits at 768px");
       }
     }
+    await page.setViewportSize({width:1366,height:768});
+    await page.addScriptTag({content:rangeFixture.outputFiles![0].text});
+    const range = page.getByRole("group",{name:"Periodo"});
+    const custom = range.getByRole("button",{name:"Personalizzato"});
+    assert.equal(await range.getByRole("button",{name:"30g",exact:true}).getAttribute("aria-pressed"),"true");
+    const selected = await range.getByRole("button",{name:"30g",exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor);
+    assert.notEqual(await custom.evaluate(el=>getComputedStyle(el).backgroundColor), selected);
+    await custom.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button",{name:"Applica",exact:true}).waitFor();
+    await page.setViewportSize({width:320,height:720});
+    assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),"Custom date filters stay within a 320px workspace");
+    assert.equal(await custom.getAttribute("aria-pressed"),"true");
+    assert.equal(await page.getByRole("button",{name:"Applica",exact:true}).isEnabled(),false);
+    await page.getByLabel("Data inizio",{exact:true}).fill("2026-12-01");
+    await page.getByLabel("Data fine",{exact:true}).fill("2026-12-15");
+    await page.getByRole("button",{name:"Applica",exact:true}).click();
+    assert.equal(await page.locator("body").getAttribute("data-period-url"),"/admin/growth?source=fixture&range=custom&from=2026-12-01&to=2026-12-15");
+    await range.getByRole("button",{name:"7g",exact:true}).click();
+    assert.equal(await page.locator("body").getAttribute("data-period-url"),"/admin/growth?source=fixture&range=7");
+    assert.equal(await page.getByLabel("Data inizio",{exact:true}).count(),0);
+    console.log("PASS Growth period controls: keyboard, selection, custom dates and preservation of unrelated filters");
+
     const Revenue=moduleAt(resolve("src/app/(app)/admin/revenue/page.tsx")).default;
     await renderAdminRoute("revenue",Revenue);
     for(const [width,height] of [[1366,768],[390,844],[320,720]]){
