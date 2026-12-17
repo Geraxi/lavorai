@@ -150,6 +150,7 @@ async function main(){
   if(process.env.WORKSPACE_SHELL_ONLY) return;
 
   const rendered=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await dashboard()));
+  assert.ok(rendered.indexOf('class="dash-command"')<rendered.indexOf('class="dash-kpis"'), "The primary task precedes reports in the DOM");
   assert.ok(checkedActivityProps, "The dashboard fixture renders the populated activity panel");
   const font = readFileSync("src/components/landing/fonts/InstrumentSerif-Regular.ttf").toString("base64");
   const compiledCss=buildDashboardFixtureCss(cssFiles).replace(
@@ -418,8 +419,8 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
       };
     });
     assert.ok(mobileLayout.greetingH<=40,`Greeting should stay compact on mobile: ${mobileLayout.greetingH}`);
-    assert.ok(mobileLayout.kpisTop<=160,`KPIs should appear early on mobile: ${mobileLayout.kpisTop}`);
-    assert.ok(mobileLayout.commandH<=140,`Command rows should stay compact on mobile: ${mobileLayout.commandH}`);
+    assert.ok(mobileLayout.kpisTop<=235,`KPIs should appear early on mobile: ${mobileLayout.kpisTop}`);
+    assert.ok(mobileLayout.commandH<=88,`Command rows should stay compact on mobile: ${mobileLayout.commandH}`);
     assert.ok(mobileLayout.kpiRows>=2,"Mobile KPIs wrap to multiple rows");
     assert.ok(await metricRegionsSeparate(),"The metric context does not overlay the chart on a phone");
     const mobileOffer = page.locator('.dash-stat[data-kpi="offers"]');
@@ -463,8 +464,8 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390,"Mobile has no horizontal scrolling");
     assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth===el.clientWidth),"The actual app scroll container does not overflow sideways");
     assert.ok(await page.locator(".lavorai-mobile-bottom-nav").isVisible(),"Real mobile navigation is still rendered");
-    const mobilePlacement=await page.locator(".dash-command-next, .dash-command-jobs").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
-    assert.ok(mobilePlacement[1]>mobilePlacement[0],"Opportunity row follows the next action on mobile");
+    const mobilePlacement=await page.locator(".dash-command-next, .dash-command-jobs").evaluateAll(nodes=>nodes.map(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,top:el.getBoundingClientRect().top})));
+    assert.ok(mobilePlacement[0].right<=mobilePlacement[1].left && Math.abs(mobilePlacement[0].top-mobilePlacement[1].top)<2,"The primary action and secondary offer link fit on one phone row");
     assert.equal(await page.getByRole("link",{name:"Gestisci CV",exact:true}).getAttribute("href"),"/cv");
     const Analytics = moduleAt(resolve("src/app/(app)/analytics/page.tsx")).default;
     const Applications = moduleAt(resolve("src/app/(app)/applications/page.tsx")).default;
@@ -559,7 +560,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
         await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
         await painted();
         assert.equal(await page.locator(".adm-root .workspace-topbar").count(),1);
-        assert.equal(await page.locator(".adm-root .workspace-topbar select[aria-label=Periodo]").count(),1);
+        assert.equal(await page.getByRole("combobox",{name:"Periodo"}).count(),1,"One page-level period selector");
         assert.equal(await page.locator(".adm-root .workspace-topbar").evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
         assert.equal(await page.locator(".adm-overview .peak-kpi-card").count(),5);
         assert.equal(await page.locator(".adm-overview .adm-card").count(),8);
@@ -604,7 +605,8 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
       assert.equal(await page.locator(".adm-pagetitle h1").count(),1,`${name}: title remains`);
       assert.equal(await page.locator(".adm-pagetitle p").count(),0,`${name}: no redundant introduction`);
       assert.equal(await page.locator(".adm-root .workspace-topbar").count(),1);
-      assert.equal(await page.locator(".adm-root .workspace-topbar select[aria-label=Periodo]").count(),["delivery","jobs"].includes(name)?1:0);
+      assert.equal(await page.locator(".adm-root .workspace-topbar select[aria-label=Periodo]").count(),0);
+      if(["jobs","delivery"].includes(name)) assert.equal(await page.getByRole("combobox",{name:"Periodo"}).count(),1);
       assert.equal(await page.locator(".adm-root .workspace-topbar").evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
       if(process.env.SYSTEM_PREVIEW && ["product","delivery","growth"].includes(name)){
         for(const [w,h] of [[1366,768],[390,844]]){

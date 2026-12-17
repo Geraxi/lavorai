@@ -9,9 +9,9 @@ export const dynamic = "force-dynamic";
 export default async function DbHealthPage() {
   const report = await getDbDiagnostics();
   return (
-    <section className="adm-page" style={{ maxWidth: 1100 }}>
-      <PageTitle title="Database diagnostic" />
-      <div className="adm-db-checks">
+    <section className="adm-page adm-db-health">
+      <PageTitle title="Stato del database" />
+      <div className="adm-db-checks" role="group" aria-label="Controlli delle connessioni">
         {[report.database, report.direct].map(check => (
           <Kpi key={check.target.label} label={check.target.label}
             value={check.ok ? "Operativo" : check.target.sourcePresent ? "Errore" : "Non configurato"}
