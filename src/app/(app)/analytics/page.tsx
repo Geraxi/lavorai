@@ -56,9 +56,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
     { key: "replies", label: "Prime risposte", tone: "neutral", values: windows.map((w) => w.replies) },
   ];
   const outside = data.providerAccepted + data.pending + data.legacyUnverified + data.deliveryProblems;
-  const recorded = data.sent + outside;
   const outcomes = [
-    { label: "Accettate dall’ATS", count: data.portalConfirmed },
+    { label: "Accettate dall’ATS", count: data.portalConfirmed, confirmed: true },
     { label: "Email consegnate", count: data.emailDelivered },
     { label: "Accettate dal provider", count: data.providerAccepted },
     { label: "Inviate, nessun rimbalzo", count: data.sentNoBounce },
@@ -67,6 +66,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
     { label: "Esito da verificare", count: data.pending },
     { label: "Problemi di consegna", count: data.deliveryProblems },
   ].filter(outcome => outcome.count > 0);
+  const recorded = outcomes.reduce((total, outcome) => total + outcome.count, 0);
 
   const needsFocus = data.match !== null && data.match < 60;
   const hasUnverified = !data.sent && outside > 0;
@@ -105,7 +105,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
           <ol className="an-steps">
             <li>
               <PeakKpiCard id="analytics-sent" metricId="cohort-sent" label="Invii confermati" value={number(data.sent)}
-                hint={`${data.portalConfirmed} ricevute ATS · ${data.emailDelivered} email consegnate`}
+                hint={`${number(data.portalConfirmed)} ricevute ATS`}
                 icon={<Send size={15} strokeWidth={1.6} aria-hidden />} accent="mint"
                 badge={`${data.days} giorni`} series={windows.map((w) => w.sent)} chartLabel={`Invii confermati, ${periodLabel}`} />
             </li>
@@ -129,29 +129,86 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
           </p>
         </section>
 
-        <div className="an-grid">
-        <Card className="an-trend" labelledBy="an-trend-title">
-          <CardHead id="an-trend-title" icon={Activity} title={size === 1 ? "Attività giornaliera" : "Attività settimanale"} actions={data.sent > 0 ? <TrendLegend series={series} /> : undefined} />
-          <div className="pm-pad">
-            {data.sent === 0 ? (
-              <EmptyState icon={Send} title="Nessun invio confermato nel periodo" text="Il grafico mostra solo invii con prova di consegna. Prova un periodo più lungo." />
+        <div className="an-grid an-delivery-grid">
+          <Card className="an-trend" labelledBy="an-trend-title">
+            <CardHead id="an-trend-title" icon={Activity} title={size === 1 ? "Attività giornaliera" : "Attività settimanale"} actions={data.sent > 0 ? <TrendLegend series={series} /> : undefined} />
+            <div className="pm-pad">
+              {data.sent === 0 ? (
+                <EmptyState icon={Send} title="Nessun invio confermato nel periodo" text="Il grafico mostra solo invii con prova di consegna. Prova un periodo più lungo." />
+              ) : (
+                <TrendChart buckets={windows.map((w) => w.bucket)} series={series} locale="it" variant="bars" ariaLabel={`Invii confermati e prime risposte, ${periodLabel}`} />
+              )}
+            </div>
+            <p className="pm-foot an-chart-note">{size === 1 ? "Un punto per giorno" : "Finestre di 7 giorni fino a oggi"}, ora di Roma. Le risposte sono contate quando arrivano.</p>
+          </Card>
+
+          <Card className="an-outcomes-card" labelledBy="an-outcomes-title">
+            <CardHead id="an-outcomes-title" icon={ListChecks} title="Esito degli invii registrati" actions={<span className="pm-count" data-metric="recorded-outcomes">{number(recorded)}</span>} />
+            <div className="an-outcomes">
+              {recorded === 0 && outcomes.length === 0 ? (
+                <p className="pm-foot">Nessun invio registrato nel periodo.</p>
+              ) : (
+                <ul aria-label="Esiti distinti">{outcomes.map(outcome => (
+                  <li key={outcome.label} data-confirmed={outcome.confirmed ? "true" : undefined}>
+                    <b>{number(outcome.count)}</b>{" "}<span>{outcome.label}</span>
+                  </li>
+                ))}</ul>
+              )}
+              <p className="pm-foot">Un’email consegnata al server non è una ricevuta ATS. Una risposta HTTP generica non prova la consegna.</p>
+            </div>
+          </Card>
+        </div>
+
+        <div className="an-grid an-detail-grid">
+          <Card className="an-role-card" labelledBy="an-roles-title">
+            <CardHead id="an-roles-title" icon={Briefcase} title="Risultati per ruolo" actions={<span className="pm-count">{data.roles.length}</span>} />
+            {data.roles.length === 0 ? (
+              <div className="pm-pad"><p className="pm-muted an-small">Nessun invio confermato in questo periodo.</p></div>
             ) : (
-              <TrendChart buckets={windows.map((w) => w.bucket)} series={series} locale="it" variant="bars" ariaLabel={`Invii confermati e prime risposte, ${periodLabel}`} />
+              <div className="an-table-scroll">
+                <table className="an-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Ruolo</th>
+                      <th scope="col" className="is-num">Invii</th>
+                      <th scope="col" className="is-num">Match<span className="an-hide-sm"> medio</span></th>
+                      <th scope="col" className="is-num an-hide-sm">Risposte</th>
+                      <th scope="col" className="is-num">Tasso<span className="an-hide-sm"> risposta</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...data.roles].sort((x, y) => y.sent - x.sent).slice(0, 8).map((r) => (
+                      <tr key={r.role}>
+                        <th scope="row">{r.role}</th>
+                        <td className="is-num">{r.sent}</td>
+                        <td className="is-num">
+                          <span className="an-inline-meter">
+                            <span className="an-track" aria-hidden><span style={{ width: `${r.match ?? 0}%` }} /></span>
+                            {percent(r.match)}
+                          </span>
+                        </td>
+                        <td className="is-num an-hide-sm">{r.replies}</td>
+                        <td className="is-num">{r.sent ? percent(r.replies / r.sent * 100) : "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
-          </div>
-          <div className="an-outcomes">
-            <h3>Esito degli invii registrati <span className="pm-count">{recorded}</span></h3>
-            {recorded === 0 && outcomes.length === 0 ? (
-              <p className="pm-foot">Nessun invio registrato nel periodo.</p>
-            ) : (
-              <ul aria-label="Esiti distinti">{outcomes.map(outcome => (
-                <li key={outcome.label}><b>{number(outcome.count)}</b> {outcome.label}</li>
-              ))}</ul>
-            )}
-            <p className="pm-foot">Conta solo la consegna confermata. Una conferma HTTP generica non basta; la consegna email non prova lettura.</p>
-            <p className="pm-foot">{size === 1 ? "Un punto per giorno" : "Finestre di 7 giorni fino a oggi"}, ora di Roma. Le risposte sono contate quando arrivano.</p>
-          </div>
-        </Card>
+            {data.roles.length > 8 && <p className="pm-foot">Mostrate le 8 ricerche con più invii.</p>}
+            {data.roles.length > 0 && <>
+            <div className="an-tiles" aria-label="Risposte per livello di match">
+              {data.segments.map((s, i) => (
+                <div className="an-compare" key={i}>
+                  <strong>{i === 0 ? "Match ≥ 70%" : "Match < 70%"}</strong>
+                  <span>{s.count ? `${s.responses} risposte su ${s.count} invii` : "Nessun invio"}</span>
+                  {s.count > 0 && <b>{percent(s.rate)}</b>}
+                </div>
+              ))}
+              <p className="pm-foot an-caveat">Con meno di 10 invii per gruppo il confronto non è affidabile. Non dimostra causalità.</p>
+            </div>
+            </>}
+          </Card>
 
           <Card labelledBy="an-quality-title">
             <CardHead id="an-quality-title" icon={Sparkles} title="Qualità della ricerca" />
@@ -163,56 +220,6 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
             <p className="pm-foot an-quality-note">Il match non indica la probabilità di assunzione.</p>
           </Card>
         </div>
-
-        <Card className="an-role-card" labelledBy="an-roles-title">
-          <CardHead id="an-roles-title" icon={Briefcase} title="Risultati per ruolo" actions={<span className="pm-count">{data.roles.length}</span>} />
-          {data.roles.length === 0 ? (
-            <div className="pm-pad"><p className="pm-muted an-small">Nessun invio confermato in questo periodo.</p></div>
-          ) : (
-            <div className="an-table-scroll">
-              <table className="an-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Ruolo</th>
-                    <th scope="col" className="is-num">Invii</th>
-                    <th scope="col" className="is-num">Match<span className="an-hide-sm"> medio</span></th>
-                    <th scope="col" className="is-num an-hide-sm">Risposte</th>
-                    <th scope="col" className="is-num">Tasso<span className="an-hide-sm"> risposta</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...data.roles].sort((x, y) => y.sent - x.sent).slice(0, 8).map((r) => (
-                    <tr key={r.role}>
-                      <th scope="row">{r.role}</th>
-                      <td className="is-num">{r.sent}</td>
-                      <td className="is-num">
-                        <span className="an-inline-meter">
-                          <span className="an-track" aria-hidden><span style={{ width: `${r.match ?? 0}%` }} /></span>
-                          {percent(r.match)}
-                        </span>
-                      </td>
-                      <td className="is-num an-hide-sm">{r.replies}</td>
-                      <td className="is-num">{r.sent ? percent(r.replies / r.sent * 100) : "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {data.roles.length > 8 && <p className="pm-foot">Mostrate le 8 ricerche con più invii.</p>}
-          {data.roles.length > 0 && <>
-          <div className="an-tiles" aria-label="Risposte per livello di match">
-            {data.segments.map((s, i) => (
-              <div className="an-compare" key={i}>
-                <strong>{i === 0 ? "Match ≥ 70%" : "Match < 70%"}</strong>
-                <span>{s.count ? `${s.responses} risposte su ${s.count} invii` : "Nessun invio"}</span>
-                {s.count > 0 && <b>{percent(s.rate)}</b>}
-              </div>
-            ))}
-            <p className="pm-foot an-caveat">Con meno di 10 invii per gruppo il confronto non è affidabile. Non dimostra causalità.</p>
-          </div>
-          </>}
-        </Card>
 
         <section className="pm-card pm-card-featured an-next" aria-labelledby="an-next-title">
           <div>
