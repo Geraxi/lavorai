@@ -251,9 +251,9 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
 
       <style>{`
         .admin-ai-rail {
-          grid-column: 3; grid-row: 1;
+          grid-area: 1 / 2;
           display: grid; align-items: center; justify-items: end;
-          min-inline-size: 0;
+          min-inline-size: 0; z-index: 1; pointer-events: none;
           padding-inline-end: env(safe-area-inset-right, 0px);
         }
         .admin-ai-rail[hidden] { display: none; }
@@ -264,7 +264,7 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
           border: 0; border-radius: 12px 0 0 12px;
           color: var(--primary-fg-ds); background: var(--primary-ds);
           font-size: 13px; font-weight: 650; line-height: 1.15;
-          cursor: pointer;
+          cursor: pointer; pointer-events: auto;
         }
         .admin-ai-rail-icon { display: flex; }
         .admin-ai-rail-label { writing-mode: vertical-rl; white-space: nowrap; }

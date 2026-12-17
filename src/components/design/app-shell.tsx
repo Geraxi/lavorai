@@ -156,9 +156,6 @@ export function AppShell({
           height: 100vh;
           height: 100dvh;
         }
-        .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) {
-          grid-template-columns: 232px minmax(0, 1fr) calc(46px + env(safe-area-inset-right, 0px));
-        }
         .lavorai-app-shell:has(> .admin-ai-panel) {
           grid-template-columns: 232px minmax(0, 1fr) clamp(280px, 26vw, 400px);
         }
@@ -183,8 +180,7 @@ export function AppShell({
         /* Menu button visuals: src/components/ui-premium/shell.css */
 
         @media (max-width: 1023px) {
-          .lavorai-app-shell,
-          .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) {
+          .lavorai-app-shell {
             grid-template-columns: minmax(0, 1fr);
           }
           .lavorai-sidebar-desktop {
@@ -233,6 +229,19 @@ export function AppShell({
         }
         @media (min-width: 1024px) {
           .lavorai-app-shell:has(> .admin-ai-rail) .lavorai-sidebar-desktop .admin-ai-nav { display: none; }
+          /* One continuous background; only the tab receives clicks. Keep
+             content clear of the tab without painting a separate column. */
+          .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) {
+            --assistant-tab-clearance: calc(46px + env(safe-area-inset-right, 0px));
+          }
+          .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) > .lavorai-main {
+            grid-area: 1 / 2;
+            padding-inline-end: var(--assistant-tab-clearance);
+          }
+          .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) > .lavorai-main > .workspace-topbar,
+          .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) > .lavorai-main > .adm-root > .workspace-topbar {
+            margin-inline-end: calc(-1 * var(--assistant-tab-clearance));
+          }
         }
         @media (max-width: 1120px) {
           .lavorai-app-shell:has(> .admin-ai-panel) { grid-template-columns: minmax(0, 1fr); }

@@ -97,7 +97,17 @@ try{
    await page.setViewportSize({width,height});
    const rail=await aiNav.boundingBox();
    const main=await page.locator('.lavorai-main').boundingBox();
-   assert.ok(rail&&main&&rail.x>=main.x+main.width && Math.abs(rail.x+rail.width-width)<2);
+   assert.ok(rail&&main&&Math.abs(main.x+main.width-width)<2 && Math.abs(rail.x+rail.width-width)<2);
+   const area=await page.evaluate(() => {
+     const canvas=document.querySelector('.lavorai-main');
+     const button=document.querySelector('.admin-ai-rail-trigger').getBoundingClientRect();
+     const inbox=document.querySelector('.inbox-page').getBoundingClientRect();
+     const x=button.x+button.width/2;
+     const above=document.elementFromPoint(x,button.top-10);
+     const below=document.elementFromPoint(x,button.bottom+10);
+     return {above:canvas.contains(above),below:canvas.contains(below),clearance:button.left-inbox.right};
+   });
+   assert.ok(area.above&&area.below&&area.clearance>=0,'The page background reaches both sides of the tab, without any real content under it');
    assert.ok(rail.height>=150 && rail.width<rail.height/3,'The vertical tab follows the supplied reference');
    const label=aiNav.getByText('Assistente AI',{exact:true});
    assert.equal(await label.evaluate(el=>getComputedStyle(el).writingMode),'vertical-rl');
