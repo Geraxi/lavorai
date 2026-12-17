@@ -97,7 +97,10 @@ try{
    await page.setViewportSize({width,height});
    const rail=await aiNav.boundingBox();
    const main=await page.locator('.lavorai-main').boundingBox();
-   assert.ok(rail&&main&&rail.x>=main.x+main.width && rail.x+rail.width<=width);
+   assert.ok(rail&&main&&rail.x>=main.x+main.width && Math.abs(rail.x+rail.width-width)<2);
+   assert.ok(rail.height>=150 && rail.width<rail.height/3,'The vertical tab follows the supplied reference');
+   const label=aiNav.getByText('Assistente AI',{exact:true});
+   assert.equal(await label.evaluate(el=>getComputedStyle(el).writingMode),'vertical-rl');
    assert.ok(Math.abs(rail.y+rail.height/2-height/2)<2,'AI control is centered vertically on the right edge');
    assert.ok(await expectSendNotCovered(),'The center rail must not cover Inbox Send');
  }

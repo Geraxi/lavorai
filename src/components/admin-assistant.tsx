@@ -148,8 +148,8 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
       <div className="admin-ai-rail" hidden={open}>
         <button ref={railTriggerRef} type="button" className="admin-ai-rail-trigger" onClick={openFromRail}
           aria-label="Apri assistente AI" aria-controls="admin-ai-panel" aria-expanded={open}>
-          <Icon name="sparkles" size={16} />
-          <span aria-hidden="true">AI</span>
+          <span className="admin-ai-rail-icon" aria-hidden="true"><Icon name="sparkles" size={20} /></span>
+          <span className="admin-ai-rail-label">Assistente AI</span>
         </button>
       </div>
       {open && (
@@ -252,21 +252,24 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
       <style>{`
         .admin-ai-rail {
           grid-column: 3; grid-row: 1;
-          display: grid; place-items: center;
+          display: grid; align-items: center; justify-items: end;
           min-inline-size: 0;
-          background: var(--bg-elev);
-          border-inline-start: 1px solid var(--border-ds);
+          padding-inline-end: env(safe-area-inset-right, 0px);
         }
         .admin-ai-rail[hidden] { display: none; }
         .admin-ai-rail-trigger {
-          display: grid; place-content: center; justify-items: center; gap: 4px;
-          width: 36px; min-height: 52px; border-radius: 8px;
-          color: var(--primary-ds); background: var(--bg-sunken);
-          border: 1px solid var(--border-ds);
-          font-size: 10px; font-weight: 650; line-height: 1;
+          display: flex; flex-direction: column; align-items: center; justify-content: center;
+          gap: 9px;
+          width: 40px; min-height: 154px; padding: 14px 0;
+          border: 0; border-radius: 12px 0 0 12px;
+          color: var(--primary-fg-ds); background: var(--primary-ds);
+          font-size: 13px; font-weight: 650; line-height: 1.15;
+          cursor: pointer;
         }
-        .admin-ai-rail-trigger:hover { border-color: var(--primary-ds); }
-        .admin-ai-rail-trigger:focus-visible { outline: 2px solid var(--primary-ds); outline-offset: 2px; }
+        .admin-ai-rail-icon { display: flex; }
+        .admin-ai-rail-label { writing-mode: vertical-rl; white-space: nowrap; }
+        .admin-ai-rail-trigger:hover { background: color-mix(in srgb, var(--primary-ds) 88%, var(--primary-fg-ds)); }
+        .admin-ai-rail-trigger:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
         @media (max-width: 1023px) {
           .admin-ai-rail { display: none; }
         }
