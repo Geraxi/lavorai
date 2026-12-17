@@ -1,4 +1,4 @@
-import { greenhouseCanonicalFormUrl } from "./form-probe";
+import { greenhouseCanonicalFormUrl } from "./greenhouse-form-url";
 import { observeSubmission } from "./submission-proof";
 import { extractApplicationSecurityCode, isGreenhouseSecurityMessage, SECURITY_CODE_FIELD } from "../application-security-code";
 import { findSubmitButton } from "./submit-button";
@@ -551,7 +551,7 @@ export const greenhouseAdapter: PortalAdapter = {
  *   1. https://job-boards.greenhouse.io/sumup/jobs/8427124002 (form nativo)
  *   2. Percorsi legacy /apply e /embed, poi l'URL originale.
  */
-function buildApplyUrlCandidates(jobUrl: string): string[] {
+export function buildApplyUrlCandidates(jobUrl: string): string[] {
   const candidates: string[] = [];
   try {
     const u = new URL(jobUrl);
