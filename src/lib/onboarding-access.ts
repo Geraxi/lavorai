@@ -22,3 +22,34 @@ export function onboardingAccessBlock(user: OnboardingUser) {
   };
   return null;
 }
+
+type AppAccessUser = Parameters<typeof requiresPaymentMethodBeforeApp>[0] & {
+  emailVerified?: Date | string | null;
+  onboardedAt?: Date | string | null;
+};
+
+/**
+ * Value-first activation gate for the authenticated (app) area.
+ *
+ * Returns the path an incomplete user must be redirected to, or null when the
+ * user may enter the app. The order mirrors the real activation funnel, so
+ * each step is only reached once the previous one is satisfied:
+ *   1. email verified          → /login?verify=required
+ *   2. trial still usable       → /trial-expired
+ *   3. payment method on file   → /start-membership
+ *   4. onboarding completed     → /onboarding  (CV + preferences + profile + free demo)
+ *
+ * `onboardedAt` is written only at the end of the onboarding wizard (after the
+ * CV, role/location preferences, the seniority/English/notice details, and the
+ * free demo), so it is a faithful single signal for "verified + onboarded + CV
+ * + all other info". Admins bypass the gate. Every redirect target lives
+ * OUTSIDE the (app) route group, so the gate can never redirect onto itself.
+ */
+export function appActivationRedirect(user: AppAccessUser): string | null {
+  if (isAdmin(user.email)) return null;
+  if (!user.emailVerified) return "/login?verify=required";
+  if (isApplicationAccessPaused(user)) return "/trial-expired";
+  if (requiresPaymentMethodBeforeApp(user)) return "/start-membership";
+  if (!user.onboardedAt) return "/onboarding";
+  return null;
+}
