@@ -79,7 +79,10 @@ export default async function DashboardPage() {
       },
     }),
     getDashboardTimeSeries(user.id).catch(() => null),
-    prisma.user.findUnique({ where: { id: user.id }, select: { productTourSeenAt: true } }),
+    // Resilience: the product-tour "seen" flag is non-critical UI state. Fail
+    // open (null) so a missing column or transient DB error can never take down
+    // the whole dashboard — mirrors getDashboardTimeSeries above.
+    prisma.user.findUnique({ where: { id: user.id }, select: { productTourSeenAt: true } }).catch(() => null),
   ]);
   const recentApps = recent.slice(0, 3);
   const activityItems = buildDashboardActivityFeed({
