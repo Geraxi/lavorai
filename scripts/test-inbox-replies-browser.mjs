@@ -18,6 +18,7 @@ const entry = `
 import React from 'react'; import {createRoot} from 'react-dom/client';
 import {NextIntlClientProvider} from 'next-intl'; import {SWRConfig} from 'swr';
 import {AppShell} from './src/components/design/app-shell'; import {AppTopbar} from './src/components/design/topbar'; import {GmailInboxView} from './src/components/gmail-inbox-view';
+import {AdminAssistant} from './src/components/admin-assistant';
 import {InboxSummary} from './src/app/(app)/inbox/inbox-summary';
 import './src/app/(app)/inbox/inbox.css';
 import it from './messages/it.json'; import en from './messages/en.json';
@@ -39,7 +40,7 @@ window.fetch=async(url,options={})=>{
  return Response.json({applications:56,inbox:3,matches:12,questions:0});
 };
 function Preview(){const[rows,setRows]=React.useState(messages);window.__long=()=>setRows([{...base,id:'application_reply:long',bodyText:('Long untrusted message <img src="https://tracker.invalid/pixel"><script>alert(1)</script> '+ 'https://evil.invalid ').repeat(1000)},...messages]);window.__empty=()=>setRows([]);return <GmailInboxView messages={rows} outgoing={outgoing} ownerId="fixture-owner" gmailConnected={true} userEmail="alex@example.test" locale={locale}/>;}
-createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={locale==='it'?it:en}><SWRConfig value={{provider:()=>new Map(),dedupingInterval:999999}}><AppShell sidebarProps={{userName:'Sofia Marini',userPlan:'Pro',isAdmin:true}}><AppTopbar title="Inbox" breadcrumb="Lavoro"/><div className="inbox-page"><InboxSummary label={locale==='it'?'Riepilogo inbox':'Inbox summary'} locale={locale} metrics={[
+createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={locale==='it'?it:en}><SWRConfig value={{provider:()=>new Map(),dedupingInterval:999999}}><AppShell sidePanel={<AdminAssistant />} sidebarProps={{userName:'Sofia Marini',userPlan:'Pro',isAdmin:true}}><AppTopbar title="Inbox" breadcrumb="Lavoro"/><div className="inbox-page"><InboxSummary label={locale==='it'?'Riepilogo inbox':'Inbox summary'} locale={locale} metrics={[
  {key:'replies',label:locale==='it'?'Risposte recruiter':'Recruiter replies',value:54,hint:locale==='it'?'candidature con almeno una risposta':'applications with at least one reply'},
  {key:'unread',label:locale==='it'?'Da leggere':'Unread',value:18,hint:locale==='it'?'messaggi di lavoro non ancora aperti':'job messages not opened yet'},
  {key:'drafts',label:locale==='it'?'Bozze':'Drafts',value:0,hint:locale==='it'?'risposte salvate, non inviate':'saved replies, not sent'}
@@ -83,6 +84,28 @@ try{
  assert.equal(await page.getByRole('link',{name:'Candidatura',exact:true}).count(),1);
  assert.equal(await page.getByRole('button',{name:'Sincronizza Gmail',exact:true}).isVisible(),true);
  assert.ok(await page.locator('.mail-reader').evaluate(el=>el.clientWidth/Math.max(1,el.parentElement.clientWidth)>.62),'The reader, not a third column, owns the space');
+ const aiNav=page.getByRole('button',{name:'Assistente AI',exact:true});
+ const panel=page.getByRole('complementary',{name:'Assistente AI'});
+ const sendButton=page.getByRole('button',{name:'Invia risposta',exact:true});
+ const inboxInput=page.getByRole('textbox',{name:'Testo risposta'});
+ const expectSendNotCovered=()=>sendButton.evaluate(button=>{
+   const rect=button.getBoundingClientRect();
+   return rect.width>0 && rect.height>0 && button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+ });
+ assert.equal(await page.locator('.admin-ai-fab').count(),0);
+ assert.ok(await expectSendNotCovered());
+ await inboxInput.fill('Bozza non inviata, deve rimanere nella Inbox.');
+ await aiNav.focus();await page.keyboard.press('Enter');await panel.waitFor();
+ await page.waitForFunction(()=>document.activeElement?.matches('#admin-ai-panel input'));
+ const draftRects=await page.evaluate(()=>({main:document.querySelector('.lavorai-main').getBoundingClientRect().right,panel:document.querySelector('#admin-ai-panel').getBoundingClientRect().left}));
+ assert.ok(draftRects.main<=draftRects.panel,'The panel never overlaps the Inbox');
+ assert.ok(await expectSendNotCovered());
+ assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),'No horizontal overflow with the assistant on desktop');
+ await page.screenshot({path:join(out,'inbox-ai-panel-desktop.png'),fullPage:false});
+ await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
+ await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-controls')==='admin-ai-panel');
+ assert.equal(await inboxInput.inputValue(),'Bozza non inviata, deve rimanere nella Inbox.');
+ await inboxInput.fill('');
  const bounds=await page.evaluate(()=>({body:document.body.scrollHeight,width:document.body.scrollWidth,h:innerHeight,w:innerWidth}));assert.ok(bounds.body<=bounds.h+2,JSON.stringify(bounds));assert.ok(bounds.width<=bounds.w);
  await page.screenshot({path:join(out,'inbox-target-revised-1440.png'),fullPage:false});
  await page.setViewportSize({width:1366,height:768});await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await page.screenshot({path:join(out,'inbox-target-revised-1366.png'),fullPage:false});
@@ -127,5 +150,15 @@ try{
  await page.setViewportSize({width:390,height:844});
  await page.getByRole('button',{name:'Torna ai messaggi'}).click();await page.locator('.mail-row').first().waitFor();
  await page.waitForFunction(()=>document.activeElement?.matches('.mail-row[aria-pressed=true]'));
+ await page.getByRole('button',{name:'Apri menu',exact:true}).click();
+ await aiNav.click();await panel.waitFor();
+ assert.equal(await page.locator('.lavorai-sidebar-drawer').count(),0,'Opening the panel closes the mobile navigation');
+ assert.equal(await page.locator('.lavorai-main').isVisible(),false,'Assistant gets its own view rather than overlapping the editor');
+ await page.waitForFunction(()=>document.activeElement?.matches('#admin-ai-panel input'));
+ assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+ await page.screenshot({path:join(out,'inbox-ai-panel-mobile.png'),fullPage:false});
+ await page.getByRole('button',{name:'Chiudi assistente AI'}).click();await panel.waitFor({state:'hidden'});
+ await page.waitForFunction(()=>document.activeElement?.matches('.lavorai-mobile-topbar .lavorai-menu-btn'));
+ await page.locator('.mail-row').first().click();assert.ok(await expectSendNotCovered());
  assert.deepEqual(external,[]);assert.deepEqual(errors,[]);console.log('[inbox-browser] PASS: 56-message pagination, desktop viewport bounds, mobile list/reader, no dropdowns, quota draft retention, send identity, Gmail fallback, safe text/zero external requests. '+out);
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

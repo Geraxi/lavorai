@@ -159,7 +159,8 @@ function AdminAssistantNavButton() {
     <button
       type="button"
       className="ds-nav-item pm-nav-item"
-      onClick={() => window.dispatchEvent(new CustomEvent("lavorai:admin-assistant", { detail: { open: true } }))}
+      aria-controls="admin-ai-panel"
+      onClick={(event) => window.dispatchEvent(new CustomEvent("lavorai:admin-assistant", { detail: { opener: event.currentTarget } }))}
     >
       <Sparkles size={16} strokeWidth={1.75} aria-hidden />
       <span className="pm-nav-label">Assistente AI</span>

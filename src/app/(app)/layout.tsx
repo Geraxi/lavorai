@@ -65,6 +65,7 @@ export default async function AppLayout({
         Vai al contenuto principale
       </a>
       <AppShell
+        sidePanel={isAdmin(user.email) ? <AdminAssistant /> : undefined}
         sidebarProps={{
           // Conteggi NON forniti dal server: la sidebar fetcha
           // /api/sidebar-stats via SWR dopo il primo paint.
@@ -108,8 +109,6 @@ export default async function AppLayout({
         <UpgradePrompt />
         {children}
       </AppShell>
-      {/* Assistente AI admin: pannello globale, si apre dalla voce in sidebar */}
-      {isAdmin(user.email) && <AdminAssistant />}
       <CommandPalette />
       <UserPopup />
     </>
