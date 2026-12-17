@@ -29,6 +29,7 @@ const names=['Marco Rossi','Elena Conti','Julian Martin','Chiara Verdi'];
 const companies=['Sample Labs','Demo Cloud','Example Works','Sample Design'];
 const messages=[{...base,id:'application_reply:first'},...Array.from({length:54},(_,i)=>({...base,id:'application_reply:fixture-'+i,applicationId:'fixture-app-'+i,from:names[i%4]+' <recruiter'+i+'@example.test>',company:companies[i%4],date:new Date(Date.parse('2026-10-14T10:00:00Z')-i*3600000).toISOString(),read:i%3!==0,kind:i%3===0?'colloquio':'risposta',subject:['Aggiornamento sulla tua candidatura','Un primo incontro con il team','La tua esperienza con React','Informazioni sul ruolo'][i%4]})),{...base,id:'gmail:fixture',source:'gmail',gmailMessageId:'fixture-gmail',applicationId:'gmail-app',subject:'Gmail original fixture',date:'2026-09-10T10:00:00Z'}];
 const outgoing=[{id:'00000000-0000-4000-8000-000000000099',parentReplyId:'application_reply:first',applicationId:'fixture-app',bodyText:'Ciao Sara, grazie per avermi contattato. Sono disponibile giovedì mattina o venerdì pomeriggio. Possiamo organizzare una call conoscitiva.\\n\\nA presto,\\nAlex',recipient:'sara@example.test',subject:'Re: Disponibilità per un colloquio',status:'delivered',failureCode:null,date:'2026-10-15T10:36:00Z',updatedAt:'2026-10-15T10:37:00Z'}];
+outgoing.push({...outgoing[0],id:'00000000-0000-4000-8000-000000000100',parentReplyId:'application_reply:unavailable',applicationId:'orphan-app',recipient:'former-contact@example.test',subject:'Risposta senza originale',bodyText:'Il messaggio già inviato resta leggibile anche senza l’originale. '.repeat(60),date:'2026-10-14T08:00:00Z'});
 window.__requests=[];window.__refreshes=0;window.__replyMode='quota';
 window.fetch=async(url,options={})=>{
  window.__requests.push({url:String(url),method:options.method||'GET',body:options.body});
@@ -38,9 +39,10 @@ window.fetch=async(url,options={})=>{
   if(input.action==='send'&&window.__replyMode==='quota')return Response.json({error:'email_quota_reached'},{status:429});
   return Response.json({reply:{id:input.id,parentReplyId:input.parentId,applicationId:'fixture-app',bodyText:input.body,recipient:'sara@example.test',subject:'Re: Interview',status:input.action==='draft'?'draft':'accepted',failureCode:null,date:new Date().toISOString(),updatedAt:new Date().toISOString()}});
  }
+ if(String(url)==='/api/inbox/attention')return Response.json({state:{read:true}});
  return Response.json({applications:56,inbox:3,matches:12,questions:0});
 };
-function Preview(){const[rows,setRows]=React.useState(messages);window.__long=()=>setRows([{...base,id:'application_reply:long',bodyText:('Long untrusted message <img src="https://tracker.invalid/pixel"><script>alert(1)</script> '+ 'https://evil.invalid ').repeat(1000)},...messages]);window.__empty=()=>setRows([]);return <GmailInboxView messages={rows} outgoing={outgoing} ownerId="fixture-owner" gmailConnected={true} userEmail="alex@example.test" locale={locale}/>;}
+function Preview(){const[rows,setRows]=React.useState(messages);window.__long=()=>setRows([{...base,id:'application_reply:long',bodyText:('Long untrusted message <img src="https://tracker.invalid/pixel"><script>alert(1)</script> '+ 'https://evil.invalid ').repeat(1000)},...messages]);window.__empty=()=>setRows([]);window.__restore=()=>setRows(messages);window.__remove=id=>setRows(previous=>previous.filter(row=>row.id!==id));return <GmailInboxView messages={rows} outgoing={outgoing} ownerId="fixture-owner" gmailConnected={true} userEmail="alex@example.test" locale={locale}/>;}
 createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={locale==='it'?it:en}><SWRConfig value={{provider:()=>new Map(),dedupingInterval:999999}}><AppShell sidePanel={<AdminAssistant />} sidebarProps={{userName:'Sofia Marini',userPlan:'Pro',isAdmin:true}}><AppTopbar title="Inbox" breadcrumb="Lavoro"/><div className="inbox-page"><InboxSummary label={locale==='it'?'Riepilogo inbox':'Inbox summary'} locale={locale} metrics={[
  {key:'replies',label:locale==='it'?'Risposte recruiter':'Recruiter replies',value:54,hint:locale==='it'?'candidature con almeno una risposta':'applications with at least one reply'},
  {key:'unread',label:locale==='it'?'Da leggere':'Unread',value:18,hint:locale==='it'?'messaggi di lavoro non ancora aperti':'job messages not opened yet'},
@@ -135,6 +137,7 @@ try{
  await page.waitForFunction(()=>document.activeElement?.matches('.admin-ai-rail-trigger'));
  assert.equal(await inboxInput.inputValue(),'Bozza non inviata, deve rimanere nella Inbox.');
  await inboxInput.fill('');
+ await inboxInput.blur();
  const bounds=await page.evaluate(()=>({body:document.body.scrollHeight,width:document.body.scrollWidth,h:innerHeight,w:innerWidth}));assert.ok(bounds.body<=bounds.h+2,JSON.stringify(bounds));assert.ok(bounds.width<=bounds.w);
  await page.screenshot({path:join(out,'inbox-target-revised-1440.png'),fullPage:false});
  await page.setViewportSize({width:1366,height:768});await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await page.screenshot({path:join(out,'inbox-target-revised-1366.png'),fullPage:false});
@@ -149,9 +152,9 @@ try{
  await page.getByRole('textbox',{name:'Testo risposta'}).fill('Grazie Sara, giovedì mattina sono disponibile.');
  await page.getByRole('button',{name:'Invia risposta',exact:true}).click();await page.getByRole('status').filter({hasText:'Limite di invio'}).waitFor();assert.equal(await page.getByRole('textbox',{name:'Testo risposta'}).inputValue(),'Grazie Sara, giovedì mattina sono disponibile.');
  await page.screenshot({path:join(out,'inbox-quota-draft-preserved.png'),fullPage:false});
- const first=await page.evaluate(()=>JSON.parse(window.__requests.find(r=>r.method==='POST').body));await page.evaluate(()=>window.__replyMode='accepted');
+ const first=await page.evaluate(()=>JSON.parse(window.__requests.find(r=>r.url==='/api/inbox/replies'&&r.method==='POST').body));await page.evaluate(()=>window.__replyMode='accepted');
  await page.getByRole('button',{name:'Invia risposta',exact:true}).click();await page.getByRole('status').filter({hasText:'Inviata · consegna in attesa'}).waitFor();
- const last=await page.evaluate(()=>JSON.parse(window.__requests.filter(r=>r.method==='POST').at(-1).body));assert.equal(first.id,last.id,'Same request identity after quota/network error');assert.ok(!('recipient'in last));
+ const last=await page.evaluate(()=>JSON.parse(window.__requests.filter(r=>r.url==='/api/inbox/replies'&&r.method==='POST').at(-1).body));assert.equal(first.id,last.id,'Same request identity after quota/network error');assert.ok(!('recipient'in last));
  await page.screenshot({path:join(out,'inbox-provider-accepted.png'),fullPage:false});
  await page.getByRole('textbox',{name:'Cerca nella inbox'}).fill('Gmail original fixture');await page.getByRole('link',{name:'Rispondi in Gmail'}).waitFor();assert.equal(await page.getByRole('textbox',{name:'Testo risposta'}).count(),0);assert.ok((await page.getByRole('link',{name:'Rispondi in Gmail'}).getAttribute('href')).includes('fixture-gmail'));
  await page.getByRole('textbox',{name:'Cerca nella inbox'}).fill('no match');await page.getByText('Nessun messaggio trovato').waitFor();
@@ -179,6 +182,55 @@ try{
  await page.setViewportSize({width:390,height:844});
  await page.getByRole('button',{name:'Torna ai messaggi'}).click();await page.locator('.mail-row').first().waitFor();
  await page.waitForFunction(()=>document.activeElement?.matches('.mail-row[aria-pressed=true]'));
+ const mailList=page.locator('.mail-message-list');
+ const activeRow=()=>page.evaluate(()=>document.activeElement?.dataset.messageId);
+ const scrollTop=()=>mailList.evaluate(el=>el.scrollTop);
+ const prepareList=async index=>{
+   const row=page.locator('.mail-row').nth(index);
+   const id=await row.getAttribute('data-message-id');
+   await row.evaluate(el=>{const list=el.parentElement;list.scrollTop+=el.getBoundingClientRect().top-list.getBoundingClientRect().top-54;});
+   return {row,id,top:await scrollTop()};
+ };
+ const checkVisibleRowFocus=()=>page.evaluate(()=>{
+   const row=document.activeElement, list=document.querySelector('.mail-message-list');
+   if(!row?.matches('.mail-row[aria-pressed=true]')||!list) return false;
+   const bounds=list.getBoundingClientRect(), rect=row.getBoundingClientRect();
+   return rect.top>=bounds.top && rect.bottom<=bounds.bottom;
+ });
+ await page.getByRole('button',{name:'Pagina successiva',exact:true}).click();
+ const opened=await prepareList(10);
+ assert.ok(opened.top>0);
+ await opened.row.click();
+ await page.waitForFunction(()=>document.activeElement?.matches('.mail-back'));
+ await page.getByRole('textbox',{name:'Testo risposta'}).fill('Bozza dalla seconda pagina');
+ await page.getByRole('button',{name:'Torna ai messaggi'}).click();
+ assert.equal(await activeRow(),opened.id);
+ assert.equal(await scrollTop(),opened.top,'Back restores the exact message-list offset');
+ assert.match(await page.locator('.mail-pagination').innerText(),/21–40/);
+ assert.equal(await checkVisibleRowFocus(),true);
+ await opened.row.click();
+ assert.equal(await page.getByRole('textbox',{name:'Testo risposta'}).inputValue(),'Bozza dalla seconda pagina');
+ await page.evaluate(id=>window.__remove(id),opened.id);
+ await page.getByRole('button',{name:'Torna ai messaggi'}).click();
+ assert.notEqual(await activeRow(),opened.id);
+ assert.equal(await checkVisibleRowFocus(),true,'When a row vanishes, focus the revealed fallback row, not another page or hidden element');
+ assert.equal(await scrollTop(),opened.top,'A vanished row must not reset scrolling when the offset is valid');
+ const empty=await prepareList(9); await empty.row.click();
+ await page.evaluate(()=>window.__empty());
+ await page.getByRole('button',{name:'Torna ai messaggi'}).click();
+ await page.waitForFunction(()=>document.activeElement?.matches('.mail-list-heading h1'));
+ await page.getByText('Nessun messaggio in arrivo').waitFor();
+ await page.evaluate(()=>window.__restore());
+ await page.getByRole('button',{name:'Inviate',exact:true}).click();
+ const orphan=page.getByRole('button',{name:/former-contact@example.test/});
+ await orphan.click();
+ await page.getByText('Email originale non disponibile').waitFor();
+ assert.equal(await page.getByRole('textbox',{name:'Testo risposta'}).count(),0);
+ assert.ok(await page.locator('.mail-conversation').evaluate(el=>el.scrollHeight>el.clientHeight));
+ await page.screenshot({path:join(out,'inbox-mobile-unavailable-original.png'),fullPage:false});
+ await page.getByRole('button',{name:'Torna ai messaggi'}).click();
+ assert.equal(await activeRow(),'00000000-0000-4000-8000-000000000100');
+ await page.getByRole('button',{name:'In arrivo',exact:true}).click();
  await page.getByRole('button',{name:'Apri menu',exact:true}).click();
  assert.equal(await aiNav.isVisible(),false);
  await page.getByRole('button',{name:'Assistente AI',exact:true}).click();await panel.waitFor();
@@ -190,5 +242,9 @@ try{
  await page.getByRole('button',{name:'Chiudi assistente AI'}).click();await panel.waitFor({state:'hidden'});
  await page.waitForFunction(()=>document.activeElement?.matches('.lavorai-mobile-topbar .lavorai-menu-btn'));
  await page.locator('.mail-row').first().click();assert.ok(await expectSendNotCovered());
- assert.deepEqual(external,[]);assert.deepEqual(errors,[]);console.log('[inbox-browser] PASS: 56-message pagination, desktop viewport bounds, mobile list/reader, no dropdowns, quota draft retention, send identity, Gmail fallback, safe text/zero external requests. '+out);
+ await page.setViewportSize({width:1366,height:768});
+ await page.goto('http://127.0.0.1:'+port+'/inbox?locale=en');
+ await page.getByRole('textbox',{name:'Reply message'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Send reply',exact:true}).isVisible(),true);
+ assert.deepEqual(external,[]);assert.deepEqual(errors,[]);console.log('[inbox-browser] PASS: 56-message pagination, desktop viewport bounds, mobile list/reader focus and scroll restoration with missing/empty fallback, EN controls, no dropdowns, quota draft retention, send identity, Gmail fallback, safe text/zero external requests. '+out);
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

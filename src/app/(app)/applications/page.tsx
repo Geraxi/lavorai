@@ -280,7 +280,7 @@ export default function ApplicationsPage() {
   return (
     <>
       <AppTopbar title={t("title")} breadcrumb={t("breadcrumb")} />
-      <div className="pm-page apps-page">
+      <div className={`pm-page apps-page apps-page--${view}`}>
         <header className="pm-page-head">
           <div>
             <h1>{t("title")}</h1>
@@ -396,69 +396,77 @@ export default function ApplicationsPage() {
 
           {data && !error && view === "table" && data.total > 0 && (
             <>
-              <div className="apps-table" ref={tableRef} aria-busy={busy} role="table" aria-label={tr("Candidature", "Applications")}>
-                <div className="apps-row apps-row-head" role="row">
-                  <span role="columnheader">{t("colCompanyRole")}</span>
-                  <span role="columnheader">{t("colStatus")}</span>
-                  <span role="columnheader">{tr("Risposta", "Reply")}</span>
-                  <span role="columnheader">{tr("Registrata", "Recorded")}</span>
-                  <span role="columnheader" className="apps-col-cv">CV</span>
-                  <span role="columnheader" aria-label={tr("Azioni", "Actions")} />
-                </div>
-                {filtered.map((a) => {
-                  const reply = replyLabel(a, en);
-                  return (
-                    <div
-                      key={a.id}
-                      role="row"
-                      tabIndex={0}
-                      className="apps-row"
-                      onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setSelected(a); } }}
-                      onClick={() => setSelected(a)}
-                    >
-                      <span role="cell" className="apps-cell-main">
-                        <Avatar name={a.company} />
-                        <span className="pm-row-text">
-                          <strong>{a.company}</strong>
-                          <small>{a.role}{a.location && a.location !== "—" ? ` · ${a.location}` : ""}</small>
+              <div className="apps-table-scroll" ref={tableRef} role="region" tabIndex={0} aria-label={tr("Risultati candidature", "Application results")}>
+                <div className="apps-table" aria-busy={busy} role="table" aria-label={tr("Candidature", "Applications")}>
+                  <div className="apps-row apps-row-head" role="row">
+                    <span role="columnheader">{t("colCompanyRole")}</span>
+                    <span role="columnheader">{t("colStatus")}</span>
+                    <span role="columnheader">{tr("Risposta", "Reply")}</span>
+                    <span role="columnheader">{tr("Registrata", "Recorded")}</span>
+                    <span role="columnheader" className="apps-col-cv">CV</span>
+                    <span role="columnheader" aria-label={tr("Azioni", "Actions")} />
+                  </div>
+                  {filtered.map((a) => {
+                    const reply = replyLabel(a, en);
+                    return (
+                      <div
+                        key={a.id}
+                        role="row"
+                        className="apps-row"
+                        onClick={(event) => {
+                          event.currentTarget.querySelector<HTMLButtonElement>(".apps-open")?.focus({ preventScroll: true });
+                          setSelected(a);
+                        }}
+                      >
+                        <span role="cell" className="apps-cell-main">
+                          <Avatar name={a.company} />
+                          <span className="pm-row-text">
+                            <strong>{a.company}</strong>
+                            <small>{a.role}{a.location && a.location !== "—" ? ` · ${a.location}` : ""}</small>
+                          </span>
                         </span>
-                      </span>
-                      <span role="cell" className="apps-cell-stage">
-                        {a.mailbox ? <MailboxDeliveryBadge data={a.mailbox} lang={lang} /> : a.journey ? <Pill tone={STAGE_TONE[a.journey]} title={a.delivery?.detail}>{STAGE_ROW_LABEL[a.journey][lang]}</Pill> : <span className="pm-muted">—</span>}
-                        {!a.mailbox && a.delivery && a.journey && a.delivery.label.toLowerCase() !== STAGE_ROW_LABEL[a.journey][lang].toLowerCase() && a.journey !== "awaiting_approval" && <small className="apps-evidence">{a.delivery.label}</small>}
-                      </span>
-                      <span role="cell" className={`apps-cell-reply${reply ? "" : " is-empty"}`}>{reply ?? "—"}</span>
-                      <span role="cell" className="pm-time">{a.applied}</span>
-                      <span role="cell" className="apps-col-cv" onClick={(e) => e.stopPropagation()}>
-                        {a.hasCvPdf || a.hasCvDocx ? (
-                          <a
-                            href={`/api/applications/${a.id}/document?kind=${a.hasCvPdf ? "pdf" : "cv"}`}
-                            download
-                            title={tr(`Scarica il CV ${a.hasCvPdf ? "PDF" : "DOCX"} per ${a.role}`, `Download the ${a.hasCvPdf ? "PDF" : "DOCX"} CV for ${a.role}`)}
-                            className="apps-doc"
+                        <span role="cell" className="apps-cell-stage">
+                          {a.mailbox ? <MailboxDeliveryBadge data={a.mailbox} lang={lang} /> : a.journey ? <Pill tone={STAGE_TONE[a.journey]} title={a.delivery?.detail}>{STAGE_ROW_LABEL[a.journey][lang]}</Pill> : <span className="pm-muted">—</span>}
+                          {!a.mailbox && a.delivery && a.journey && a.delivery.label.toLowerCase() !== STAGE_ROW_LABEL[a.journey][lang].toLowerCase() && a.journey !== "awaiting_approval" && <small className="apps-evidence">{a.delivery.label}</small>}
+                        </span>
+                        <span role="cell" className={`apps-cell-reply${reply ? "" : " is-empty"}`}>{reply ?? "—"}</span>
+                        <span role="cell" className="pm-time">{a.applied}</span>
+                        <span role="cell" className="apps-col-cv" onClick={(e) => e.stopPropagation()}>
+                          {a.hasCvPdf || a.hasCvDocx ? (
+                            <a
+                              href={`/api/applications/${a.id}/document?kind=${a.hasCvPdf ? "pdf" : "cv"}`}
+                              download
+                              title={tr(`Scarica il CV ${a.hasCvPdf ? "PDF" : "DOCX"} per ${a.role}`, `Download the ${a.hasCvPdf ? "PDF" : "DOCX"} CV for ${a.role}`)}
+                              className="apps-doc"
+                            >
+                              <Download size={12} strokeWidth={1.75} aria-hidden /> {a.hasCvPdf ? "PDF" : "DOCX"}
+                            </a>
+                          ) : (
+                            <span className="pm-muted" title={tr("CV non ancora generato", "CV not generated yet")}>—</span>
+                          )}
+                        </span>
+                        <span role="cell" className="apps-cell-go" onClick={(e) => e.stopPropagation()}>
+                          {a.backendStatus === "awaiting_consent" ? (
+                            <button type="button" className="pm-btn-primary apps-approve" onClick={() => consentOne(a.id)}>
+                              {tr("Approva", "Approve")}
+                            </button>
+                          ) : a.backendStatus === "needs_answers" ? (
+                            <a href={`/questions?${new URLSearchParams({ applicationId: a.id })}`} className="pm-btn-ghost apps-approve">{tr("Rispondi", "Answer")}</a>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="apps-open"
+                            aria-haspopup="dialog"
+                            aria-label={tr(`Apri dettagli: ${a.company}, ${a.role}`, `Open details: ${a.company}, ${a.role}`)}
+                            onClick={() => setSelected(a)}
                           >
-                            <Download size={12} strokeWidth={1.75} aria-hidden /> {a.hasCvPdf ? "PDF" : "DOCX"}
-                          </a>
-                        ) : (
-                          <span className="pm-muted" title={tr("CV non ancora generato", "CV not generated yet")}>—</span>
-                        )}
-                      </span>
-                      <span role="cell" className="apps-cell-go" onClick={(e) => e.stopPropagation()}>
-                        {a.backendStatus === "awaiting_consent" ? (
-                          <button type="button" className="pm-btn-primary apps-approve" onClick={() => consentOne(a.id)}>
-                            {tr("Approva", "Approve")}
+                            <ChevronRight size={16} strokeWidth={1.75} aria-hidden />
                           </button>
-                        ) : a.backendStatus === "needs_answers" ? (
-                          <a href={`/questions?${new URLSearchParams({ applicationId: a.id })}`} className="pm-btn-ghost apps-approve">{tr("Rispondi", "Answer")}</a>
-                        ) : (
-                          <button type="button" className="apps-open" aria-label={tr(`Apri ${a.company}`, `Open ${a.company}`)} onClick={() => setSelected(a)}>
-                            <ChevronRight size={15} strokeWidth={1.75} aria-hidden />
-                          </button>
-                        )}
-                      </span>
-                    </div>
-                  );
-                })}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
               <div className="apps-pager">
                 <ApplicationPager pagination={data.pagination} label={tr("Candidature", "Applications")} busy={busy} onPage={setPage} />
