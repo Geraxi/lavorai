@@ -9,8 +9,7 @@ import { hasGmailConnected } from "@/lib/gmail-client";
 import { getInboxMessages } from "@/lib/inbox-repository";
 import { AppTopbar } from "@/components/design/topbar";
 import { countUnreadJobMessages, getDraftReplies, getRecruiterReplies } from "@/lib/dashboard-metrics-shared";
-import { FilePenLine, Mail, MessageSquare } from "lucide-react";
-import { PeakKpiCard } from "@/components/ui-premium/peak-kpi";
+import { InboxSummary } from "./inbox-summary";
 import "./inbox.css";
 
 export const metadata: Metadata = { title: "Inbox" };
@@ -38,31 +37,23 @@ export default async function InboxPage() {
   // Same predicate as the dashboard metrics and the attention queue.
   const unread = countUnreadJobMessages(messages);
   const stats = [
-    { key: "replies", icon: MessageSquare, value: replies, label: tr("Risposte recruiter", "Recruiter replies"), hint: tr("candidature con almeno una risposta", "applications with at least one reply") },
-    { key: "unread", icon: Mail, value: unread, label: tr("Da leggere", "Unread"), hint: tr("messaggi di lavoro non ancora aperti", "job messages not opened yet") },
-    { key: "drafts", icon: FilePenLine, value: drafts, label: tr("Bozze", "Drafts"), hint: tr("risposte salvate, non inviate", "saved replies, not sent") },
+    { key: "replies", value: replies, label: tr("Risposte recruiter", "Recruiter replies"), hint: tr("candidature con almeno una risposta", "applications with at least one reply") },
+    { key: "unread", value: unread, label: tr("Da leggere", "Unread"), hint: tr("messaggi di lavoro non ancora aperti", "job messages not opened yet") },
+    { key: "drafts", value: drafts, label: tr("Bozze", "Drafts"), hint: tr("risposte salvate, non inviate", "saved replies, not sent") },
   ];
   return (
     <>
       <AppTopbar title="Inbox" breadcrumb={tr("Lavoro", "Work")} />
       <div className="inbox-page">
-      <section className="inbox-stats" aria-label={tr("Riepilogo inbox", "Inbox summary")}>
-        {stats.map(({ key, icon: StatIcon, value, label, hint }) => (
-          <div key={key} className="inbox-stat" data-stat={key}>
-            <PeakKpiCard id={`inbox-${key}`} label={label} value={value} hint={hint} locale={locale}
-              accent={key === "unread" ? "mint" : key === "drafts" ? "violet" : "cyan"}
-              icon={<StatIcon size={15} strokeWidth={1.75} aria-hidden />} />
-          </div>
-        ))}
-      </section>
-      <GmailInboxView
-        locale={locale}
-        ownerId={user.id}
-        outgoing={outgoing.map(publicReply)}
-        messages={messages}
-        gmailConnected={gmailConnected}
-        userEmail={user.email ?? null}
-      />
+        <InboxSummary label={tr("Riepilogo inbox", "Inbox summary")} metrics={stats} locale={locale} />
+        <GmailInboxView
+          locale={locale}
+          ownerId={user.id}
+          outgoing={outgoing.map(publicReply)}
+          messages={messages}
+          gmailConnected={gmailConnected}
+          userEmail={user.email ?? null}
+        />
       </div>
     </>
   );

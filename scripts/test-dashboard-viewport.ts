@@ -63,7 +63,7 @@ const fixtures=new Map<string,unknown>([
     {id:"draft",kind:"message",title:"Orizzonte",detail:"Bozza salvata da completare",href:"/inbox?message=draft",unread:true},
   ]})}],
   ["@/lib/onboarding",{getOnboardingState:async()=>({hasVerifiedEmail:true,hasUploadedCv:true,hasSetPreferences:true})}],
-  ["@/lib/db",{prisma:{cVProfile:{findUnique:async()=>profile},cVDocument:{findFirst:async()=>({originalFilename:"Sofia_Marini_CV.pdf",createdAt:now})},
+  ["@/lib/db",{prisma:{user:{findUnique:async()=>({productTourSeenAt:now})},cVProfile:{findUnique:async()=>profile},cVDocument:{findFirst:async()=>({originalFilename:"Sofia_Marini_CV.pdf",createdAt:now})},
     application:{findMany:async({take}:{take:number})=>records.slice(0,take)}}}],
   ["@/lib/cv-profile-types",{rowToProfile:()=>profile}],
   ["@/lib/dashboard-metrics-shared",{
@@ -83,6 +83,7 @@ const fixtures=new Map<string,unknown>([
   }],
   ["@/components/new-search-button",{NewSearchButton:()=>h("a",{href:"/discover",className:"ds-btn pm-topbar-btn"},h("svg",{"aria-hidden":true,width:14,height:14,viewBox:"0 0 24 24"},h("path",{d:"M12 5v14M5 12h14",fill:"none",stroke:"currentColor"})),"Nuova ricerca")}],
   ["@/components/welcome-modal",{WelcomeModal:()=>null}],
+  ["@/components/product-tour",{ProductTour:({seen}:{seen:boolean})=>{assert.equal(seen,true);return null;}}],
   ["@/components/dashboard-live-refresh",{DashboardLiveRefresh:()=>null}],
   ["@/components/post-login-checkout",{PostLoginCheckout:()=>null}],
   ["next/link",{__esModule:true,default:({children,...props}:React.ComponentProps<"a">)=>h("a",props,children)}],
@@ -169,9 +170,14 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.match(await page.locator(".pm-topbar-btn").evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient/);
     assert.equal(await page.locator(".dash .peak-kpi-icon").count(),5);
     assert.equal(await page.locator(".dash-stat .peak-kpi-stroke").count(),3,"No synthetic sparklines for totals without history");
-    assert.equal(await page.locator(".dash-stat .peak-kpi-field").count(),5,"The original Peak Chart field is restored to all five cards");
+    assert.equal(await page.locator(".dash-stat .peak-kpi-field").count(),5,"All metrics use the same structure");
     const artwork = await page.locator(".dash-stat .peak-kpi-field").first().evaluate(node => getComputedStyle(node).backgroundImage);
     assert.match(artwork,/radial-gradient/,"The dashboard uses the live palette for the chart’s field");
+    assert.equal(await page.locator(".dash-stat.is-static .peak-kpi-field").first().evaluate(node=>getComputedStyle(node).backgroundImage),"none","Metrics without history do not get a decorative glow");
+    const [evidenceInk, warningInk, ordinaryInk] = await page.locator(".dash-stat .peak-kpi-icon").evaluateAll(nodes=>[0,1,4].map(i=>getComputedStyle(nodes[i]).color));
+    assert.equal(new Set([evidenceInk, warningInk, ordinaryInk]).size,3,"Evidence and warnings remain visually distinct from ordinary metrics");
+    const seriesInk = await page.locator(".dash-stat .peak-kpi-stroke").evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color));
+    assert.equal(new Set(seriesInk).size,2,"Confirmed sends and other activity retain two identifiable series colors");
     const darkBackdrop=await page.locator(".lavorai-main").evaluate(el=>getComputedStyle(el).backgroundImage);
     assert.match(darkBackdrop,/rgba\(0, 239, 160, 0.14\)/,"Preserve the deployed mint radial in dark mode");
     assert.equal(await page.locator(".dash-stat.has-history .peak-kpi-dot").count(),3,"Varying real history gets a peak marker");
@@ -230,7 +236,17 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await modal.isVisible(),false,"Escape closes the preview");
     assert.ok(await preview.evaluate(el=>el===document.activeElement),"Focus returns to the preview button");
     const desktopRows=()=>page.locator("[data-kpi]").evaluateAll(cards=>new Set(cards.map(n=>Math.round(n.getBoundingClientRect().top))).size);
+    const metricRegionsSeparate=()=>page.locator(".peak-kpi-card.has-history").evaluateAll(cards=>cards.every(card=>{
+      const plot=card.querySelector(".peak-kpi-plot")!.getBoundingClientRect();
+      const value=card.querySelector(".peak-kpi-reading")!.getBoundingClientRect();
+      const footer=card.querySelector(".peak-kpi-footer")?.getBoundingClientRect();
+      const noHorizontalOverlap=plot.left>=value.right-1 || plot.right<=value.left+1;
+      return plot.width>0 && plot.height>=24 && noHorizontalOverlap && (!footer || footer.top>=Math.max(plot.bottom,value.bottom)-1);
+    }));
+    assert.ok(await metricRegionsSeparate(),"Overview chart and value have their own columns and the context remains underneath");
     assert.equal(await desktopRows(),1,"Desktop KPIs share one row");
+    const footerTops = await page.locator(".dash-stat .peak-kpi-footer").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
+    assert.ok(Math.max(...footerTops)-Math.min(...footerTops)<=1,"Overview adds one aligned context row without implying missing metrics");
     assert.equal(await page.locator(".dash-stat .peak-kpi-hint").count(),5,"Each KPI explains what it counts");
     assert.equal(await page.locator(".dash-stat .peak-kpi-caption").count(),5);
     assert.deepEqual(await page.locator(".dash-stat-period").allTextContents(),["16 eventi · 30 gg","8 eventi · 30 gg","3 eventi · 30 gg"]);
@@ -295,6 +311,13 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     await assertFullOverview();
     await noPanelOverlap();
     assert.ok(await page.locator(".dash-command").evaluate(el=>el.getBoundingClientRect().bottom<=480),"Laptop KPIs + command stay high");
+    await page.setViewportSize({width:1024,height:768});
+    await painted();
+    assert.equal(await desktopRows(),1,"The already-live 1024px KPI breakpoint stays in one row");
+    assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth===el.clientWidth),"No horizontal overflow at the 1024px breakpoint");
+    await page.setViewportSize({width:1280,height:800});
+    await painted();
+    await resetDashboardScroll();
     await page.locator(".workspace-topbar").hover();
     await page.evaluate(()=>document.documentElement.dataset.theme="light");
     await painted();
@@ -368,6 +391,10 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.ok(mobileLayout.kpisTop<=160,`KPIs should appear early on mobile: ${mobileLayout.kpisTop}`);
     assert.ok(mobileLayout.commandH<=140,`Command rows should stay compact on mobile: ${mobileLayout.commandH}`);
     assert.ok(mobileLayout.kpiRows>=2,"Mobile KPIs wrap to multiple rows");
+    assert.ok(await metricRegionsSeparate(),"The metric context does not overlay the chart on a phone");
+    const mobileOffer = page.locator('.dash-stat[data-kpi="offers"]');
+    assert.equal(await mobileOffer.locator(".peak-kpi-plot").count(),0,"The compact offer tile has no fabricated history");
+    assert.ok(await mobileOffer.evaluate(el=>el.getBoundingClientRect().height <= 88),"The full-width offer total stays compact on a phone");
     assert.ok(mobileLayout.offersBottom<=mobileLayout.navTop-4,`Offerte tile must clear bottom nav: offers ${mobileLayout.offersBottom} vs nav ${mobileLayout.navTop}`);
     const kpiValueTops=await page.locator(".dash-stat .peak-kpi-value").evaluateAll(nodes=>nodes.slice(0,2).map(el=>Math.round(el.getBoundingClientRect().top)));
     assert.ok(Math.abs(kpiValueTops[0]-kpiValueTops[1])<=2,`Paired KPI values should share a baseline: ${kpiValueTops}`);
@@ -438,6 +465,9 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
           await painted();
           assert.equal(await page.locator(".peak-kpi-card").count(),count,`${name}: all cards use the shared design`);
           assert.equal(await page.locator(".peak-kpi-stroke").count(),plots,`${name}: only real historical series render a line`);
+          assert.ok(await metricRegionsSeparate(),`${name} ${theme} ${width}: supporting context stays clear of the plot`);
+          const surfaces = await page.locator(".peak-kpi-card").evaluateAll(cards=>cards.map(card=>getComputedStyle(card).backgroundColor));
+          assert.equal(new Set(surfaces).size, 1, `${name} ${theme} ${width}: metric surfaces are consistent, accents stay inside the card`);
           assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth===el.clientWidth),`${name} ${theme} ${width}: no horizontal overflow`);
           const cardsFit=await page.locator(".peak-kpi-card").evaluateAll(cards=>cards.every(card=>{
             const outer=card.getBoundingClientRect();
