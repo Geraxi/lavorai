@@ -830,7 +830,8 @@ createRoot(document.getElementById("traffic-client-root")).render(<AdminTrafficM
       await painted();
       assert.equal(await page.locator(".adm-db-checks .peak-kpi-card").count(),3);
       assert.deepEqual(await page.locator(".adm-db-checks .peak-kpi-value").allTextContents(),["Operativo","Non configurato","Non confermati"]);
-      assert.match(await page.locator(".adm-db-json").innerText(),/not_configured/);
+      assert.equal(await page.locator(".adm-db-json, .adm-page pre").count(),0,"No raw database report is serialized into the admin UI");
+      assert.doesNotMatch(await page.locator(".adm-page").innerText(),/database-fixture\.example\.invalid|googleAccounts|sourcePresent/);
       assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`DB health ${width}: no horizontal overflow`);
       if(width>=1366) assert.ok(await page.locator(".adm-db-checks").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Database summary fits with warnings and title");
     }

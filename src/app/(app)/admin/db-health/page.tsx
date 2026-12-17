@@ -21,10 +21,6 @@ export default async function DbHealthPage() {
         <Kpi label="Confronto endpoint" value={report.sameDatabase ? "Coincidenti" : "Non confermati"}
           sub="Identità del database di destinazione" tone={report.sameDatabase ? "good" : "warn"} />
       </div>
-      <div className="adm-card">
-        <h2 className="adm-card-title">Dettaglio tecnico</h2><p className="adm-card-sub">Read-only. Connection strings and credentials are never shown.</p>
-        <pre className="adm-db-json">{JSON.stringify(report, null, 2)}</pre>
-      </div>
     </section>
   );
 }
