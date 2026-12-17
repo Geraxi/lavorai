@@ -1,3 +1,4 @@
+import { AppTopbar } from "@/components/design/topbar";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
@@ -53,21 +54,10 @@ export default async function InterviewHubPage() {
     (a) => a.userStatus !== "colloquio" && a.interviewSessions.length === 0,
   );
 
-  return (
-    <div style={{ padding: "32px 24px", maxWidth: 1200, margin: "0 auto" }}>
-      {/* HERO */}
-      <div style={{ marginBottom: 32 }}>
-        <div
-          style={{
-            fontSize: 11,
-            color: "var(--fg-subtle)",
-            textTransform: "uppercase",
-            letterSpacing: "0.14em",
-            marginBottom: 8,
-          }}
-        >
-          Modulo · Colloqui
-        </div>
+  return (<>
+    <AppTopbar title="Colloqui" breadcrumb="Lavoro" />
+    <div className="workspace-page" style={{ maxWidth: 1200, margin: "0 auto" }}>
+      <header className="pm-page-head" style={{ marginBottom: 18 }}>
         <h1
           style={{
             fontSize: 32,
@@ -80,7 +70,7 @@ export default async function InterviewHubPage() {
           Preparati al{" "}
           <span style={{ color: "hsl(var(--primary))" }}>colloquio</span>
         </h1>
-      </div>
+      </header>
 
       {/* TWO MODE CARDS */}
       <div
@@ -197,7 +187,7 @@ export default async function InterviewHubPage() {
         }
       `}</style>
     </div>
-  );
+  </>);
 }
 
 function ModeCard({

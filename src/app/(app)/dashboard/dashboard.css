@@ -539,7 +539,7 @@
 .lavorai-app-shell.product-workspace .lavorai-main:has(.dash) .pm-topbar .pm-topbar-btn.ds-btn:not(.ds-btn-primary):not(.ds-btn-accent) {
   border-color: color-mix(in srgb, #00efa0 37%, var(--pm-line)) !important;
   color: var(--pm-fg) !important;
-  background: linear-gradient(160deg, color-mix(in srgb, #00efa0 12%, var(--pm-inset)), var(--pm-inset)) !important;
+  background: var(--wk-control-fill, var(--pm-inset)) !important;
   box-shadow: inset 0 1px 0 #ffffff17 !important;
   gap: 6px;
   font-weight: 630;

@@ -1,0 +1,92 @@
+/* Shared component finishes, only inside the signed-in workspace.
+   Use color for action hierarchy and status, not to decorate every control. */
+.cohesive-workspace {
+  --wk-control-radius: 8px;
+  --wk-control-fill: color-mix(in srgb, var(--workspace-surface) 94%, var(--fg));
+  --wk-control-hover: color-mix(in srgb, var(--workspace-surface) 87%, var(--fg));
+  --wk-control-stroke: color-mix(in srgb, var(--workspace-divider) 77%, var(--fg));
+  --wk-primary-fill: hsl(var(--primary));
+  --wk-primary-ink: var(--primary-fg-ds);
+  --wk-inner-edge: inset 0 1px 0 color-mix(in srgb, var(--fg) 8%, transparent);
+  --wk-card-edge: inset 0 1px 0 color-mix(in srgb, var(--fg) 5%, transparent);
+  --wk-focus: var(--primary-ds);
+}
+.cohesive-workspace :is(.ds-btn,.pm-btn-primary,.pm-btn-ghost,.adm-btn,.qa-primary,.qa-secondary,.qa-waiting,.mat-primary,.mat-download,.pm-topbar-search,.pm-composer-send,.mail-reply-button,.mail-icon,.traffic-modes button) {
+  border-radius: var(--wk-control-radius);
+  font-weight: 620;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.cohesive-workspace :is(.ds-btn-primary,.ds-btn-accent,.pm-btn-primary,.adm-btn.primary,.qa-primary,.mat-primary,.pm-composer-send) {
+  background: var(--wk-primary-fill);
+  color: var(--wk-primary-ink);
+  box-shadow: var(--wk-inner-edge), 0 1px 2px rgb(0 0 0 / 14%);
+}
+.cohesive-workspace :is(.pm-btn-ghost,.qa-secondary,.qa-waiting,.mail-reply-button,.mat-download,.adm-btn:not(.primary):not(.danger):not(.warn):not(.destructive),.ds-btn:not(.ds-btn-primary):not(.ds-btn-accent):not(.ds-btn-ghost):not(.ds-btn-danger):not(.danger)) {
+  background-color: var(--wk-control-fill);
+  border-color: var(--wk-control-stroke);
+  color: var(--fg);
+  box-shadow: var(--wk-inner-edge);
+}
+.cohesive-workspace :is(.mail-icon,.pm-topbar-search) { border-color: var(--workspace-divider); }
+@media (hover:hover) {
+  .cohesive-workspace :is(.ds-btn-primary,.ds-btn-accent,.pm-btn-primary,.adm-btn.primary,.qa-primary,.mat-primary,.pm-composer-send):not(:disabled):hover {
+    filter: none;
+    transform: none;
+    background: color-mix(in srgb, var(--wk-primary-fill) 93%, var(--wk-primary-ink));
+  }
+  .cohesive-workspace :is(.pm-btn-ghost,.qa-secondary,.qa-waiting,.mail-reply-button,.mat-download,.adm-btn:not(.primary):not(.danger):not(.warn):not(.destructive),.ds-btn:not(.ds-btn-primary):not(.ds-btn-accent):not(.ds-btn-ghost):not(.ds-btn-danger):not(.danger)):not(:disabled):hover {
+    background-color: var(--wk-control-hover);
+    border-color: color-mix(in srgb, var(--wk-control-stroke) 70%, var(--fg));
+    transform: none;
+  }
+}
+.cohesive-workspace :is(button,a,summary,input,select,textarea):focus-visible {
+  outline: 2px solid var(--wk-focus);
+  outline-offset: 3px;
+}
+.cohesive-workspace :is(.ds-btn,.pm-btn-primary,.pm-btn-ghost,.adm-btn,.qa-primary,.qa-secondary,.pm-composer-send,.mail-icon):is(:disabled,[aria-disabled=true]) {
+  opacity: .52;
+  cursor: not-allowed;
+  filter: none;
+  box-shadow: none;
+  transform: none;
+}
+.cohesive-workspace :is(.pm-card,.ds-section-card,.adm-card,.qa-list,.inbox-stats,.mail-layout,.peak-kpi-card,.dash-command-next,.dash-command-jobs) {
+  box-shadow: var(--wk-card-edge);
+}
+.cohesive-workspace :is(.pm-card-head,.adm-card-head,.traffic-panel-heading,.mail-reader-heading,.qa-row-head) {
+  letter-spacing: -.008em;
+}
+.cohesive-workspace :is(.peak-kpi-icon,.dash-command-icon,.workspace-icon-tile) {
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent);
+}
+.cohesive-workspace :is(button,a,.pm-card-head h2,.adm-card-head,.peak-kpi-icon,.dash-command-icon,.form-icon) > :is(svg.lucide,svg.workspace-icon) {
+  flex-shrink: 0;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cohesive-workspace :is(.traffic-modes,.qa-tabs,.mail-folders) button:is([aria-pressed=true],[aria-selected=true],[aria-current=true],[aria-current=page]) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wk-focus) 24%, transparent);
+}
+@media (prefers-reduced-motion:reduce) {
+  .cohesive-workspace :is(button,a,.pm-card,.adm-card,.peak-kpi-card) { transition: none; }
+}
+
+/* Embedded work surfaces use the same material, without changing their layout. */
+.cohesive-workspace :is(.discover-card,.pipeline-card,.fit-card,.mat-summary-item,.mat-empty,.mat-detail,.admin-report-list,.admin-report-detail) {
+  border-radius: var(--workspace-radius);
+  box-shadow: var(--wk-card-edge);
+}
+.cohesive-workspace :is(.discover-save,.discover-segments button,.mat-filters button,.mail-filters button,.qa-pagination button) {
+  border-radius: var(--wk-control-radius);
+}
+.lavorai-app-shell.cohesive-workspace .lavorai-main :is(.mat-detail-actions .mat-primary,.mail-compose .pm-composer-send) {
+  background: var(--wk-primary-fill);
+  color: var(--wk-primary-ink);
+  box-shadow: var(--wk-inner-edge);
+}
+.lavorai-app-shell.cohesive-workspace .lavorai-main :is(.mat-detail-actions .mat-primary,.mail-compose .pm-composer-send):disabled {
+  box-shadow: none;
+}

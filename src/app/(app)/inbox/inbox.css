@@ -13,28 +13,39 @@
 .inbox-stats {
   display: grid;
   grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 8px;
   margin: 11px 20px 0;
   flex: none;
-  border: 1px solid var(--inbox-summary-line);
-  border-radius: 9px;
-  background: var(--inbox-summary-bg);
   color: var(--inbox-summary-ink);
 }
 .inbox-stat {
+  --inbox-metric-accent: #65dec3;
+  --inbox-metric-bg: #142a29;
+  --inbox-metric-line: #325550;
   display: grid;
   grid-template-columns: max-content minmax(0,1fr);
-  grid-template-areas: "value label" "value hint";
+  grid-template-areas: "value label";
   align-items: center;
   align-content: center;
-  column-gap: 11px;
-  row-gap: 2px;
+  column-gap: 10px;
   min-width: 0;
-  padding: 8px 13px;
+  padding: 8px 12px;
+  border: 1px solid var(--inbox-metric-line);
+  border-radius: 8px;
+  background: var(--inbox-metric-bg);
 }
-.inbox-stat + .inbox-stat { border-inline-start: 1px solid var(--inbox-summary-line); }
+.inbox-stat[data-stat="unread"] {
+  --inbox-metric-accent: #a7d2ff;
+  --inbox-metric-bg: #192b3a;
+  --inbox-metric-line: #354e65;
+}
+.inbox-stat[data-stat="drafts"] {
+  --inbox-metric-accent: #f0c983;
+  --inbox-metric-bg: #2b261e;
+  --inbox-metric-line: #554938;
+}
 .inbox-stat dt { grid-area: label; font-size: 12px; font-weight: 650; line-height: 1.25; }
-.inbox-stat-value { grid-area: value; font-size: 21px; line-height: 1.1; font-weight: 670; font-variant-numeric: tabular-nums; }
-.inbox-stat-hint { grid-area: hint; font-size: 11px; line-height: 1.25; color: var(--inbox-summary-muted); overflow-wrap: anywhere; }
+.inbox-stat-value { grid-area: value; font-size: 21px; line-height: 1.1; font-weight: 670; font-variant-numeric: tabular-nums; color: var(--inbox-metric-accent); }
 [data-theme="light"] .inbox-page {
   background: #eef4f7;
   --inbox-summary-bg: #f9fbfc;
@@ -42,12 +53,21 @@
   --inbox-summary-ink: #153044;
   --inbox-summary-muted: #465f70;
 }
+[data-theme="light"] .inbox-stat {
+  --inbox-metric-accent: #176f5b; --inbox-metric-bg: #eef9f4; --inbox-metric-line: #bfded4;
+}
+[data-theme="light"] .inbox-stat[data-stat="unread"] {
+  --inbox-metric-accent: #235d8e; --inbox-metric-bg: #f0f7ff; --inbox-metric-line: #c3d9ec;
+}
+[data-theme="light"] .inbox-stat[data-stat="drafts"] {
+  --inbox-metric-accent: #84530d; --inbox-metric-bg: #fff8eb; --inbox-metric-line: #e8d5b3;
+}
 @media (max-width: 1023px) { .inbox-stats { margin: 8px 10px 0; } }
 @media (max-width: 700px) {
-  .inbox-stat { grid-template-columns: minmax(0,1fr); grid-template-areas: "value" "label" "hint"; align-content: start; padding: 7px; row-gap: 3px; }
+  .inbox-stats { gap: 6px; }
+  .inbox-stat { grid-template-columns: minmax(0,1fr); grid-template-areas: "value" "label"; align-content: start; padding: 7px; row-gap: 3px; }
   .inbox-stat dt { font-size: 11px; overflow-wrap: anywhere; }
   .inbox-stat-value { font-size: 17px; }
-  .inbox-stat-hint { font-size: 10px; }
   .inbox-page:has(.mail-reading) .inbox-stats { display: none; }
 }
 .lavorai-main:has(.inbox-page) > .pm-notice { width: auto; max-width: none; margin: 11px 20px 0; }
