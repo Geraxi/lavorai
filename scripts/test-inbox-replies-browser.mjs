@@ -84,7 +84,7 @@ try{
  assert.equal(await page.getByRole('link',{name:'Candidatura',exact:true}).count(),1);
  assert.equal(await page.getByRole('button',{name:'Sincronizza Gmail',exact:true}).isVisible(),true);
  assert.ok(await page.locator('.mail-reader').evaluate(el=>el.clientWidth/Math.max(1,el.parentElement.clientWidth)>.62),'The reader, not a third column, owns the space');
- const aiNav=page.getByRole('button',{name:'Assistente AI',exact:true});
+ const aiNav=page.getByRole('button',{name:'Apri assistente AI',exact:true});
  const panel=page.getByRole('complementary',{name:'Assistente AI'});
  const sendButton=page.getByRole('button',{name:'Invia risposta',exact:true});
  const inboxInput=page.getByRole('textbox',{name:'Testo risposta'});
@@ -93,7 +93,16 @@ try{
    return rect.width>0 && rect.height>0 && button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
  });
  assert.equal(await page.locator('.admin-ai-fab').count(),0);
- assert.ok(await expectSendNotCovered());
+ for(const [width,height] of [[1440,900],[1366,768],[1120,768]]){
+   await page.setViewportSize({width,height});
+   const rail=await aiNav.boundingBox();
+   const main=await page.locator('.lavorai-main').boundingBox();
+   assert.ok(rail&&main&&rail.x>=main.x+main.width && rail.x+rail.width<=width);
+   assert.ok(Math.abs(rail.y+rail.height/2-height/2)<2,'AI control is centered vertically on the right edge');
+   assert.ok(await expectSendNotCovered(),'The center rail must not cover Inbox Send');
+ }
+ await page.setViewportSize({width:1440,height:900});
+ await page.screenshot({path:join(out,'inbox-ai-rail-centered.png'),fullPage:false});
  await inboxInput.fill('Bozza non inviata, deve rimanere nella Inbox.');
  await aiNav.focus();await page.keyboard.press('Enter');await panel.waitFor();
  await page.waitForFunction(()=>document.activeElement?.matches('#admin-ai-panel input'));
@@ -101,9 +110,13 @@ try{
  assert.ok(draftRects.main<=draftRects.panel,'The panel never overlaps the Inbox');
  assert.ok(await expectSendNotCovered());
  assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),'No horizontal overflow with the assistant on desktop');
+ await page.setViewportSize({width:1366,height:768});
+ assert.ok(await expectSendNotCovered(),'A laptop keeps the composer clickable next to the open sidebar');
+ assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),'The open sidebar fits on a laptop');
+ await page.setViewportSize({width:1440,height:900});
  await page.screenshot({path:join(out,'inbox-ai-panel-desktop.png'),fullPage:false});
  await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
- await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-controls')==='admin-ai-panel');
+ await page.waitForFunction(()=>document.activeElement?.matches('.admin-ai-rail-trigger'));
  assert.equal(await inboxInput.inputValue(),'Bozza non inviata, deve rimanere nella Inbox.');
  await inboxInput.fill('');
  const bounds=await page.evaluate(()=>({body:document.body.scrollHeight,width:document.body.scrollWidth,h:innerHeight,w:innerWidth}));assert.ok(bounds.body<=bounds.h+2,JSON.stringify(bounds));assert.ok(bounds.width<=bounds.w);
@@ -151,7 +164,8 @@ try{
  await page.getByRole('button',{name:'Torna ai messaggi'}).click();await page.locator('.mail-row').first().waitFor();
  await page.waitForFunction(()=>document.activeElement?.matches('.mail-row[aria-pressed=true]'));
  await page.getByRole('button',{name:'Apri menu',exact:true}).click();
- await aiNav.click();await panel.waitFor();
+ assert.equal(await aiNav.isVisible(),false);
+ await page.getByRole('button',{name:'Assistente AI',exact:true}).click();await panel.waitFor();
  assert.equal(await page.locator('.lavorai-sidebar-drawer').count(),0,'Opening the panel closes the mobile navigation');
  assert.equal(await page.locator('.lavorai-main').isVisible(),false,'Assistant gets its own view rather than overlapping the editor');
  await page.waitForFunction(()=>document.activeElement?.matches('#admin-ai-panel input'));

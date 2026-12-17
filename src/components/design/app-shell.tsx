@@ -156,6 +156,9 @@ export function AppShell({
           height: 100vh;
           height: 100dvh;
         }
+        .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) {
+          grid-template-columns: 232px minmax(0, 1fr) calc(46px + env(safe-area-inset-right, 0px));
+        }
         .lavorai-app-shell:has(> .admin-ai-panel) {
           grid-template-columns: 232px minmax(0, 1fr) clamp(280px, 26vw, 400px);
         }
@@ -180,7 +183,8 @@ export function AppShell({
         /* Menu button visuals: src/components/ui-premium/shell.css */
 
         @media (max-width: 1023px) {
-          .lavorai-app-shell {
+          .lavorai-app-shell,
+          .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) {
             grid-template-columns: minmax(0, 1fr);
           }
           .lavorai-sidebar-desktop {
@@ -226,6 +230,9 @@ export function AppShell({
              finisce sotto la bottom nav senza poter scorrere. */
           .lavorai-main > * { flex-shrink: 0; }
           /* Bottom nav visuals: src/components/ui-premium/shell.css */
+        }
+        @media (min-width: 1024px) {
+          .lavorai-app-shell:has(> .admin-ai-rail) .lavorai-sidebar-desktop .admin-ai-nav { display: none; }
         }
         @media (max-width: 1120px) {
           .lavorai-app-shell:has(> .admin-ai-panel) { grid-template-columns: minmax(0, 1fr); }

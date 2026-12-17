@@ -20,7 +20,7 @@ const SUGGESTIONS = [
 /**
  * Sidebar assistente AI per la dashboard admin. Chat con OpenAI che
  * riceve solo uno snapshot live aggregato della piattaforma (via /api/admin/
- * assistant). Pannello a destra, aperto dalla navigazione admin.
+ * assistant). Pannello a destra, accessibile dal bordo della pagina.
  */
 export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}) {
   const [open, setOpen] = useState(false);
@@ -29,12 +29,19 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const railTriggerRef = useRef<HTMLButtonElement>(null);
+  const openFromRail = () => {
+    openerRef.current = null;
+    setOpen(true);
+  };
   const panelInputRef = useRef<HTMLInputElement>(null);
   const close = useCallback(() => {
     setOpen(false);
     requestAnimationFrame(() => {
       const opener = openerRef.current;
+      const railTrigger = railTriggerRef.current;
       if (opener?.isConnected && opener.getClientRects().length) opener.focus();
+      else if (railTrigger?.getClientRects().length) railTrigger.focus();
       else document.querySelector<HTMLElement>(".lavorai-mobile-topbar .lavorai-menu-btn")?.focus();
     });
   }, []);
@@ -138,6 +145,13 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
 
   return (
     <>
+      <div className="admin-ai-rail" hidden={open}>
+        <button ref={railTriggerRef} type="button" className="admin-ai-rail-trigger" onClick={openFromRail}
+          aria-label="Apri assistente AI" aria-controls="admin-ai-panel" aria-expanded={open}>
+          <Icon name="sparkles" size={16} />
+          <span aria-hidden="true">AI</span>
+        </button>
+      </div>
       {open && (
         <aside id="admin-ai-panel" className="admin-ai-panel" aria-label="Assistente AI">
           {/* Header */}
@@ -236,6 +250,26 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
       )}
 
       <style>{`
+        .admin-ai-rail {
+          grid-column: 3; grid-row: 1;
+          display: grid; place-items: center;
+          min-inline-size: 0;
+          background: var(--bg-elev);
+          border-inline-start: 1px solid var(--border-ds);
+        }
+        .admin-ai-rail[hidden] { display: none; }
+        .admin-ai-rail-trigger {
+          display: grid; place-content: center; justify-items: center; gap: 4px;
+          width: 36px; min-height: 52px; border-radius: 8px;
+          color: var(--primary-ds); background: var(--bg-sunken);
+          border: 1px solid var(--border-ds);
+          font-size: 10px; font-weight: 650; line-height: 1;
+        }
+        .admin-ai-rail-trigger:hover { border-color: var(--primary-ds); }
+        .admin-ai-rail-trigger:focus-visible { outline: 2px solid var(--primary-ds); outline-offset: 2px; }
+        @media (max-width: 1023px) {
+          .admin-ai-rail { display: none; }
+        }
         .admin-ai-panel {
           grid-column: 3; grid-row: 1;
           min-width: 0; min-height: 0;

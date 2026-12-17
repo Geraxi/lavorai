@@ -158,7 +158,7 @@ function AdminAssistantNavButton() {
   return (
     <button
       type="button"
-      className="ds-nav-item pm-nav-item"
+      className="ds-nav-item pm-nav-item admin-ai-nav"
       aria-controls="admin-ai-panel"
       onClick={(event) => window.dispatchEvent(new CustomEvent("lavorai:admin-assistant", { detail: { opener: event.currentTarget } }))}
     >
