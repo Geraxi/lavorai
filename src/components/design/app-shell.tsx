@@ -27,9 +27,11 @@ import "@/components/ui-premium/legacy.css";
 export function AppShell({
   sidebarProps,
   children,
+  sidePanel,
 }: {
   sidebarProps: SidebarProps;
   children: React.ReactNode;
+  sidePanel?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -43,6 +45,12 @@ export function AppShell({
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!sidebarProps.isAdmin) return;
+    window.addEventListener("lavorai:admin-assistant", closeDrawer);
+    return () => window.removeEventListener("lavorai:admin-assistant", closeDrawer);
+  }, [sidebarProps.isAdmin, closeDrawer]);
 
   // Chiudi con ESC
   useEffect(() => {
@@ -117,6 +125,8 @@ export function AppShell({
         {children}
       </main>
 
+      {sidePanel}
+
       {/* I percorsi quotidiani restano a portata di pollice; il drawer
           conserva le sezioni meno frequenti. */}
       {!open && (
@@ -145,6 +155,9 @@ export function AppShell({
           grid-template-rows: minmax(0, 1fr);
           height: 100vh;
           height: 100dvh;
+        }
+        .lavorai-app-shell:has(> .admin-ai-panel) {
+          grid-template-columns: 232px minmax(0, 1fr) clamp(280px, 26vw, 400px);
         }
         .lavorai-sidebar-desktop {
           display: block;
@@ -213,6 +226,29 @@ export function AppShell({
              finisce sotto la bottom nav senza poter scorrere. */
           .lavorai-main > * { flex-shrink: 0; }
           /* Bottom nav visuals: src/components/ui-premium/shell.css */
+        }
+        @media (min-width: 1024px) {
+          .lavorai-app-shell:has(> .admin-ai-rail) .lavorai-sidebar-desktop .admin-ai-nav { display: none; }
+          /* One continuous background; only the tab receives clicks. Keep
+             content clear of the tab without painting a separate column. */
+          .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) {
+            --assistant-tab-clearance: calc(46px + env(safe-area-inset-right, 0px));
+          }
+          .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) > .lavorai-main {
+            grid-area: 1 / 2;
+            padding-inline-end: var(--assistant-tab-clearance);
+          }
+          .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) > .lavorai-main > .workspace-topbar,
+          .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) > .lavorai-main > .adm-root > .workspace-topbar {
+            margin-inline-end: calc(-1 * var(--assistant-tab-clearance));
+          }
+        }
+        @media (max-width: 1120px) {
+          .lavorai-app-shell:has(> .admin-ai-panel) { grid-template-columns: minmax(0, 1fr); }
+          .lavorai-app-shell:has(> .admin-ai-panel) > :is(.lavorai-sidebar-desktop,.lavorai-main,.lavorai-mobile-bottom-nav) {
+            display: none;
+          }
+          .lavorai-app-shell > .admin-ai-panel { grid-column: 1; border: 0; }
         }
         @keyframes lavorai-fade-in { from { opacity: 0; } to { opacity: 1; } }
         @keyframes lavorai-slide-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
