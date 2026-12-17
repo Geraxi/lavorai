@@ -151,6 +151,9 @@ jobs:
       - name: MCP protocol tests
         run: npm run test:mcp
 
+      - name: Questions layout and answer controls (synthetic only)
+        run: node scripts/test-scoped-question-ui.mjs
+
       - name: Lint
         run: npm run lint
 
