@@ -491,7 +491,8 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
         assert.doesNotMatch(heading!,/<p(?:>| )/);
       }
       await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}</style><body>${routeMarkup}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
-      for (const [width,height] of [[1440,900],[1366,768],[1280,800],[390,844],[320,720]]) {
+      const sizes = [[1440,900],[1366,768],[1280,800],...(name==="analytics"?[[1024,768],[768,900]]:[]),[390,844],[320,720]];
+      for (const [width,height] of sizes) {
         await page.setViewportSize({width,height});
         for (const theme of ["dark","light"]) {
           await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
@@ -518,15 +519,18 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
             assert.equal(await page.getByRole("link",{name:"Vedi candidature"}).getAttribute("href"),"/applications");
             if(width>=1280) {
               const structure=await page.locator(".analytics").evaluate(root=>{
-                const [kpis,trend,quality,roles]=[".an-steps",".an-trend","#an-quality-title",".an-role-card"].map(selector=>root.querySelector(selector)!.getBoundingClientRect());
-                return {kpis:kpis.bottom,trend:trend.top,quality:quality.top,roles:roles.bottom};
+                const [kpis,trend,outcomes,roles,quality]=[".an-steps",".an-trend",".an-outcomes-card",".an-role-card","#an-quality-title"].map(selector=>root.querySelector(selector)!.getBoundingClientRect());
+                const plot=root.querySelector(".pm-trend-plot")!.getBoundingClientRect();
+                return {kpis:kpis.bottom,trend:trend.top,outcomes:outcomes.top,roles:roles.top,rolesBottom:roles.bottom,quality:quality.top,chartIsWider:trend.width>outcomes.width,plotHeight:plot.height};
               });
-              assert.ok(structure.kpis<=structure.trend && Math.abs(structure.quality-structure.trend)<35,
-                "KPI row above the trend and adjacent quality panel");
-              assert.ok(structure.roles<=height,JSON.stringify({width,height,theme,structure}));
+              assert.ok(structure.kpis<=structure.trend && Math.abs(structure.outcomes-structure.trend)<2 && structure.chartIsWider && structure.plotHeight>=132,
+                "The full-width KPI row leads to an enlarged chart with a separate delivery-proof panel");
+              assert.ok(Math.abs(structure.quality-structure.roles)<48 && structure.rolesBottom<=height,JSON.stringify({width,height,theme,structure}));
             }
             if(width===1366 && theme==="dark" && process.env.ANALYTICS_REFERENCE_SCREENSHOT)
               await page.screenshot({path:process.env.ANALYTICS_REFERENCE_SCREENSHOT});
+            if(width===390 && theme==="dark" && process.env.ANALYTICS_MOBILE_SCREENSHOT)
+              await page.screenshot({path:process.env.ANALYTICS_MOBILE_SCREENSHOT,fullPage:true});
           }
 
         }
