@@ -22,7 +22,7 @@ import {InboxSummary} from './src/app/(app)/inbox/inbox-summary';
 import './src/app/(app)/inbox/inbox.css';
 import it from './messages/it.json'; import en from './messages/en.json';
 const locale = new URLSearchParams(location.search).get('locale') || 'it';
-const base={source:'application_reply',from:'Sara Bianchi <sara@example.test>',subject:'Disponibilità per un colloquio · Senior Frontend Engineer',snippet:'Ci piacerebbe conoscerti. Sei disponibile per una breve call questa settimana?',bodyText:'Ciao Alex,\\n\\nAbbiamo esaminato il tuo portfolio e la candidatura per il ruolo di Senior Frontend Engineer. Ci ha colpito la tua esperienza con React e design system.\\n\\nSei disponibile per una call conoscitiva di 30 minuti questa settimana?\\n\\nGrazie,\\nSara',date:'2026-10-15T10:30:00Z',kind:'colloquio',label:'Possible interview',read:null,applicationId:'fixture-app',applicationStatus:null,company:'Example Studio',jobTitle:'Senior Frontend Engineer',jobRelated:true,location:'Milano · Italia',remote:true,salaryMin:60000,salaryMax:80000};
+const base={source:'application_reply',from:'Sara Bianchi <sara@example.test>',subject:'Disponibilità per un colloquio · Senior Frontend Engineer',snippet:'Ci piacerebbe conoscerti. Sei disponibile per una breve call questa settimana?',bodyText:'Ciao Sofia,\\n\\nAbbiamo esaminato il tuo portfolio e la candidatura per il ruolo di Senior Frontend Engineer. Ci ha colpito la tua esperienza con React e design system.\\n\\nSei disponibile per una call conoscitiva di 30 minuti questa settimana?\\n\\nGrazie,\\nSara',date:'2026-10-15T10:30:00Z',kind:'colloquio',label:'Possible interview',read:null,applicationId:'fixture-app',applicationStatus:null,company:'Example Studio',jobTitle:'Senior Frontend Engineer',jobRelated:true,location:'Milano · Italia',remote:true,salaryMin:60000,salaryMax:80000};
 const names=['Marco Rossi','Elena Conti','Julian Martin','Chiara Verdi'];
 const companies=['Sample Labs','Demo Cloud','Example Works','Sample Design'];
 const messages=[{...base,id:'application_reply:first'},...Array.from({length:54},(_,i)=>({...base,id:'application_reply:fixture-'+i,applicationId:'fixture-app-'+i,from:names[i%4]+' <recruiter'+i+'@example.test>',company:companies[i%4],date:new Date(Date.parse('2026-10-14T10:00:00Z')-i*3600000).toISOString(),read:i%3!==0,kind:i%3===0?'colloquio':'risposta',subject:['Aggiornamento sulla tua candidatura','Un primo incontro con il team','La tua esperienza con React','Informazioni sul ruolo'][i%4]})),{...base,id:'gmail:fixture',source:'gmail',gmailMessageId:'fixture-gmail',applicationId:'gmail-app',subject:'Gmail original fixture',date:'2026-09-10T10:00:00Z'}];
@@ -39,7 +39,7 @@ window.fetch=async(url,options={})=>{
  return Response.json({applications:56,inbox:3,matches:12,questions:0});
 };
 function Preview(){const[rows,setRows]=React.useState(messages);window.__long=()=>setRows([{...base,id:'application_reply:long',bodyText:('Long untrusted message <img src="https://tracker.invalid/pixel"><script>alert(1)</script> '+ 'https://evil.invalid ').repeat(1000)},...messages]);window.__empty=()=>setRows([]);return <GmailInboxView messages={rows} outgoing={outgoing} ownerId="fixture-owner" gmailConnected={true} userEmail="alex@example.test" locale={locale}/>;}
-createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={locale==='it'?it:en}><SWRConfig value={{provider:()=>new Map(),dedupingInterval:999999}}><AppShell sidebarProps={{userName:'Alex Example',userPlan:'Piano Pro',isAdmin:false}}><AppTopbar title="Inbox" breadcrumb="Lavoro"/><div className="inbox-page"><InboxSummary label={locale==='it'?'Riepilogo inbox':'Inbox summary'} locale={locale} metrics={[
+createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={locale==='it'?it:en}><SWRConfig value={{provider:()=>new Map(),dedupingInterval:999999}}><AppShell sidebarProps={{userName:'Sofia Marini',userPlan:'Pro',isAdmin:true}}><AppTopbar title="Inbox" breadcrumb="Lavoro"/><div className="inbox-page"><InboxSummary label={locale==='it'?'Riepilogo inbox':'Inbox summary'} locale={locale} metrics={[
  {key:'replies',label:locale==='it'?'Risposte recruiter':'Recruiter replies',value:54,hint:locale==='it'?'candidature con almeno una risposta':'applications with at least one reply'},
  {key:'unread',label:locale==='it'?'Da leggere':'Unread',value:18,hint:locale==='it'?'messaggi di lavoro non ancora aperti':'job messages not opened yet'},
  {key:'drafts',label:locale==='it'?'Bozze':'Drafts',value:0,hint:locale==='it'?'risposte salvate, non inviate':'saved replies, not sent'}
@@ -60,15 +60,29 @@ try{
  assert.equal(await page.locator('select').count(),0);
  assert.equal(await page.locator('dl.inbox-stats').count(),1);
  assert.deepEqual(await page.locator('.inbox-stat-value').allTextContents(),['54','18','0']);
- assert.equal(await page.locator('.inbox-stat-hint:visible').count(),3);
+ assert.equal(await page.locator('.inbox-stat-hint.sr-only').count(),3);
+ assert.equal(await page.locator('.mail-preview').count(),0);
  assert.equal(await page.locator('.inbox-stats svg').count(),0);
+ const metricColors=()=>page.locator('.inbox-stat').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).backgroundColor));
+ const darkMetricColors=await metricColors();assert.equal(new Set(darkMetricColors).size,3);
  assert.equal(await page.locator('.mail-letter').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
- assert.equal(await page.locator('.mail-context-card').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+ assert.equal(await page.locator('.mail-context').count(),0);
  const selected=await page.locator('.mail-row[aria-pressed="true"]').evaluate(n=>getComputedStyle(n).backgroundColor);
  const unread=await page.locator('.mail-row[data-unread=true]:not([aria-pressed=true])').first().evaluate(n=>({row:getComputedStyle(n).backgroundColor,dot:getComputedStyle(n,'::before').backgroundColor}));
  assert.notEqual(selected,unread.row);
  assert.notEqual(unread.dot,'rgba(0, 0, 0, 0)');
- assert.equal(await page.locator('.mail-context .mail-context-job').isVisible(),true);
+ assert.equal(await page.locator('.mail-inline-context.mail-context-job').isVisible(),false);
+ assert.equal(await page.locator('.mail-inline-context.mail-context-job').count(),1);
+ const details=page.locator('summary').filter({hasText:'Dettagli annuncio'});
+ await details.focus();await page.keyboard.press('Enter');
+ assert.match(await page.locator('.mail-inline-context').innerText(),/Milano[\s\S]*60.000[\s\S]*Da remoto/);
+ await page.keyboard.press('Enter');
+ const actions=page.locator('summary[aria-label="Azioni messaggio"]');
+ await actions.click();assert.equal(await page.getByRole('button',{name:'Ricorda domani'}).isVisible(),true);
+ await actions.click();assert.equal(await page.getByRole('button',{name:'Ricorda domani'}).isVisible(),false);
+ assert.equal(await page.getByRole('link',{name:'Candidatura',exact:true}).count(),1);
+ assert.equal(await page.getByRole('button',{name:'Sincronizza Gmail',exact:true}).isVisible(),true);
+ assert.ok(await page.locator('.mail-reader').evaluate(el=>el.clientWidth/Math.max(1,el.parentElement.clientWidth)>.62),'The reader, not a third column, owns the space');
  const bounds=await page.evaluate(()=>({body:document.body.scrollHeight,width:document.body.scrollWidth,h:innerHeight,w:innerWidth}));assert.ok(bounds.body<=bounds.h+2,JSON.stringify(bounds));assert.ok(bounds.width<=bounds.w);
  await page.screenshot({path:join(out,'inbox-target-revised-1440.png'),fullPage:false});
  await page.setViewportSize({width:1366,height:768});await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await page.screenshot({path:join(out,'inbox-target-revised-1366.png'),fullPage:false});
@@ -76,6 +90,7 @@ try{
  assert.ok(await page.locator('.inbox-stats').evaluate(el=>el.getBoundingClientRect().height<=52));
  assert.ok(await page.locator('.mail-compose-dock').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
  await page.evaluate(()=>document.documentElement.dataset.theme='light');
+ const lightMetricColors=await metricColors();assert.equal(new Set(lightMetricColors).size,3);assert.notDeepEqual(lightMetricColors,darkMetricColors);
  await page.screenshot({path:join(out,'inbox-light-1366.png'),fullPage:false});
  await page.evaluate(()=>document.documentElement.dataset.theme='dark');
  await page.getByRole('button',{name:'Pagina successiva',exact:true}).focus();await page.keyboard.press('Enter');assert.match(await page.locator('.mail-pagination').innerText(),/21–40/);assert.equal(await page.locator('.mail-row').count(),20);await page.getByRole('button',{name:'Pagina precedente',exact:true}).click();
@@ -95,13 +110,22 @@ try{
  await page.waitForFunction(()=>document.querySelector('.mail-conversation').scrollTop > 0);
  await page.screenshot({path:join(out,'inbox-long-message.png'),fullPage:false});
  await page.goto('http://127.0.0.1:'+port+'/inbox');await page.setViewportSize({width:390,height:844});await page.locator('.mail-row').first().waitFor();await page.screenshot({path:join(out,'inbox-mobile-list.png'),fullPage:false});
- assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));await page.locator('.mail-row').first().focus();await page.keyboard.press('Enter');await page.getByRole('textbox',{name:'Testo risposta'}).waitFor();await page.getByRole('button',{name:'Chiudi avviso'}).click();await page.screenshot({path:join(out,'inbox-mobile-conversation.png'),fullPage:false});assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
- assert.equal(await page.locator('.mail-inline-context .mail-context-job').isVisible(),true);
+ assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+ assert.ok(await page.evaluate(()=>document.querySelector('.mail-mobile-sync').getBoundingClientRect().bottom<=document.querySelector('.lavorai-mobile-bottom-nav').getBoundingClientRect().top),'Gmail sync stays above the bottom navigation');
+ await page.locator('.mail-row').first().focus();await page.keyboard.press('Enter');await page.getByRole('textbox',{name:'Testo risposta'}).waitFor();await page.getByRole('button',{name:'Chiudi avviso'}).click();await page.screenshot({path:join(out,'inbox-mobile-conversation.png'),fullPage:false});assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+ assert.equal(await page.locator('.mail-inline-context.mail-context-job').isVisible(),false);
+ await details.click();assert.equal(await page.locator('.mail-inline-context.mail-context-job').isVisible(),true);await details.click();
  for(const width of [320,820,1100]){
    await page.setViewportSize({width,height:844});
    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),'No horizontal overflow at '+width);
  }
  await page.setViewportSize({width:390,height:844});
+ for(const width of [1092,683]){
+   await page.setViewportSize({width,height:width===683?384:614});
+   assert.ok(await page.locator('.mail-workspace').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'No horizontal overflow in zoom-equivalent view '+width);
+ }
+ await page.setViewportSize({width:390,height:844});
  await page.getByRole('button',{name:'Torna ai messaggi'}).click();await page.locator('.mail-row').first().waitFor();
+ await page.waitForFunction(()=>document.activeElement?.matches('.mail-row[aria-pressed=true]'));
  assert.deepEqual(external,[]);assert.deepEqual(errors,[]);console.log('[inbox-browser] PASS: 56-message pagination, desktop viewport bounds, mobile list/reader, no dropdowns, quota draft retention, send identity, Gmail fallback, safe text/zero external requests. '+out);
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

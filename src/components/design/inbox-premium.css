@@ -166,3 +166,89 @@
   .lavorai-app-shell .mail-compose textarea { font-size: 16px; }
   .lavorai-app-shell .mail-compose .pm-composer-send { min-height: 40px; min-width: 40px; }
 }
+
+/* Reading-first workspace. Reference: Origin UI's lightweight tab treatment
+   on 21st.dev, implemented with the Inbox's own controls and visual tokens. */
+.lavorai-app-shell .mail-layout {
+  grid-template-columns: minmax(240px, clamp(240px, 30%, 355px)) minmax(0, 1fr);
+}
+.lavorai-app-shell .mail-list-heading { padding-inline: 14px; }
+.lavorai-app-shell .mail-list-heading .mail-icon:last-child { margin-inline-start: auto; }
+.lavorai-app-shell .mail-folders {
+  gap: 7px;
+  padding: 0;
+  margin: 0 12px 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.lavorai-app-shell .mail-folders > button {
+  position: relative; flex: none; padding: 6px 3px 8px; border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+.lavorai-app-shell .mail-folders > button[aria-current] {
+  background: transparent; color: var(--mail-ink); border-bottom-color: var(--mail-accent);
+  box-shadow: none;
+}
+.lavorai-app-shell .mail-folders > button > svg { display: none; }
+.lavorai-app-shell .mail-filters { padding-inline: 12px; }
+.lavorai-app-shell .mail-reader-heading { padding-inline: clamp(14px, 2.4vw, 36px); }
+.lavorai-app-shell .mail-attention-controls { padding-inline: clamp(14px, 2.4vw, 36px); }
+.lavorai-app-shell .mail-conversation {
+  padding-inline: clamp(16px, 3.2vw, 48px);
+}
+.lavorai-app-shell .mail-thread-subject {
+  font-size: clamp(18px, 1.65vw, 24px); font-weight: 680; letter-spacing: -.025em;
+  line-height: 1.24; margin-block: 14px 5px; overflow-wrap: anywhere;
+}
+.lavorai-app-shell .mail-letter { max-inline-size: 80ch; }
+.lavorai-app-shell .mail-body { font-size:14px; line-height:1.65; }
+.lavorai-app-shell .mail-mobile-sync {
+  display:flex; align-items:center; justify-content:space-between; margin:0; padding:5px 13px;
+  font-size:11px; border-top:1px solid var(--mail-line); background:transparent;
+}
+@media (max-width: 700px) {
+  .lavorai-app-shell .mail-layout { grid-template-columns: minmax(0,1fr); }
+  .lavorai-app-shell .mail-reader-heading, .lavorai-app-shell .mail-attention-controls { padding-inline:10px; }
+  .lavorai-app-shell .mail-conversation { padding-inline:14px; }
+  .lavorai-app-shell .mail-thread-subject { margin-block-start:11px; }
+}
+
+/* Metadata and secondary actions are available without competing with the email. */
+.lavorai-app-shell .mail-reader-tools {
+  display:flex; flex-wrap:wrap; align-items:flex-start; gap:4px 12px;
+  max-inline-size:80ch; color:var(--mail-muted); font-size:12px;
+}
+.lavorai-app-shell .mail-reader-tools > small { align-self:center; font-size:inherit; }
+.lavorai-app-shell .mail-disclosure { min-inline-size:0; max-inline-size:100%; }
+.lavorai-app-shell .mail-disclosure[open] { flex-basis:100%; }
+.lavorai-app-shell .mail-disclosure summary {
+  display:inline-flex; align-items:center; gap:5px; min-height:32px; width:fit-content;
+  max-width:100%; border-radius:5px; cursor:pointer; padding-inline:5px;
+}
+.lavorai-app-shell .mail-disclosure summary::-webkit-details-marker { display:none; }
+.lavorai-app-shell .mail-disclosure summary:is(:hover,:focus-visible) { color:var(--mail-ink); background:var(--mail-hover); }
+.lavorai-app-shell .mail-disclosure[open] summary .lucide-chevron-down { transform:rotate(180deg); }
+.lavorai-app-shell .mail-disclosure .mail-inline-context {
+  display:flex; flex-wrap:wrap; gap:3px 14px; margin:0; padding:2px 5px 8px;
+  border:0; background:transparent;
+}
+.lavorai-app-shell .mail-disclosure .mail-inline-context > div { display:flex; flex-wrap:wrap; gap:0 4px; min-inline-size:0; }
+.lavorai-app-shell .mail-disclosure .mail-inline-context dt::after { content:":"; }
+.lavorai-app-shell .mail-disclosure .mail-inline-context dd { margin:0; color:var(--mail-ink); overflow-wrap:anywhere; }
+.lavorai-app-shell .mail-disclosure .mail-attention-controls { border:0; padding:0 5px 5px; }
+@media (max-width:700px) {
+  .lavorai-app-shell .mail-disclosure summary { min-height:40px; }
+}
+
+.lavorai-app-shell .mail-row-stamp { display:inline-flex; gap:7px; align-items:center; flex:none; }
+.lavorai-app-shell .mail-interview-symbol { color:var(--mail-info); display:inline-flex; }
+.lavorai-app-shell .mail-disclosure[open] {
+  border:1px solid var(--mail-line);
+  border-radius:8px;
+  background:var(--mail-input);
+  padding:3px 6px;
+}
+@media (max-width:700px) {
+  /* Keep the mailbox's own controls above the app's fixed bottom navigation. */
+  .lavorai-app-shell .mail-layout { margin-block-end:18px; }
+}

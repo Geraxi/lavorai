@@ -1,0 +1,138 @@
+/* Shared visual system for the authenticated workspace. Public pages do not mount AppShell. */
+.cohesive-workspace {
+  --workspace-gutter: 22px;
+  --workspace-radius: 12px;
+  --workspace-divider: var(--border-ds);
+  --workspace-surface: var(--bg-elev);
+}
+.cohesive-workspace :is(.workspace-topbar,.adm-topbar) {
+  padding-inline: var(--workspace-gutter) !important;
+  background: var(--bg-elev) !important;
+  border-bottom: 1px solid var(--workspace-divider);
+}
+.cohesive-workspace .lavorai-main > :is(.dash,.qa-page,.pm-page,.workspace-page,.profile-workspace,.fit-page,.mat-page),
+.cohesive-workspace .adm-content { padding-inline: var(--workspace-gutter) !important; }
+.cohesive-workspace :is(.pm-card,.ds-section-card,.adm-card,.qa-list,.mail-layout,.inbox-stats) {
+  border-radius: var(--workspace-radius);
+}
+.cohesive-workspace :is(.qa-list,.adm-users-list-card) {
+  background: var(--workspace-surface);
+  border-color: var(--workspace-divider);
+  box-shadow: none;
+}
+.cohesive-workspace :is(.dash-greeting,.qa-header,.adm-pagetitle,.pm-page-head,.workspace-heading,.profile-heading) h1 {
+  font-size: clamp(20px, 2.2vw, 25px) !important;
+  font-weight: 650 !important;
+  letter-spacing: -.025em;
+  line-height: 1.18;
+}
+.cohesive-workspace .inbox-page { background: transparent; --inbox-summary-bg: var(--workspace-surface); --inbox-summary-line: var(--workspace-divider); --inbox-summary-ink: var(--fg); --inbox-summary-muted: var(--fg-muted); }
+.cohesive-workspace :is(.inbox-stats,.mail-layout) { margin-inline: var(--workspace-gutter); }
+.lavorai-app-shell.cohesive-workspace .mail-workspace {
+  --mail-ink: var(--fg);
+  --mail-muted: var(--fg-muted);
+  --mail-list: var(--bg-elev);
+  --mail-reader-bg: var(--bg-elev);
+  --mail-context-bg: var(--bg);
+  --mail-paper: var(--bg-elev);
+  --mail-raised: var(--bg-sunken);
+  --mail-input: var(--bg-sunken);
+  --mail-line: var(--workspace-divider);
+  --mail-hover: color-mix(in srgb, var(--fg) 7%, var(--bg-elev));
+  --mail-selected: color-mix(in srgb, var(--primary-ds) 13%, var(--bg-elev));
+}
+.cohesive-workspace .qa-layout { display: block; min-width: 0; }
+.cohesive-workspace .qa-overview { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; margin-bottom: 10px; }
+.cohesive-workspace .qa-overview .qa-progress { grid-column: 1 / -1; margin: 0; height: 3px; }
+.cohesive-workspace .qa-toolbar { margin-bottom: 8px; }
+.cohesive-workspace .qa-row-head { grid-template-columns: 27px minmax(0,1fr) 16px; }
+.cohesive-workspace .qa-question small + small { margin-top: 2px; }
+.cohesive-workspace .qa-question .qa-row-category { color: var(--fg-muted); }
+.cohesive-workspace .qa-list-notes { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; align-items: baseline; color: var(--fg-muted); font-size: 12px; }
+.cohesive-workspace .qa-list-notes .qa-privacy { margin: 0; }
+.cohesive-workspace .qa-category-inline { display: flex; gap: 4px 12px; align-items: baseline; flex-wrap: wrap; margin: 5px 0; }
+.cohesive-workspace .qa-category-inline div { display: flex; gap: 4px; white-space: normal; }
+.cohesive-workspace .qa-category-inline dd { margin: 0; color: var(--fg); }
+.cohesive-workspace .qa-blocked-group { box-shadow: none; border-color: var(--workspace-divider); border-inline-start: 2px solid #d59b54; }
+.cohesive-workspace .qa-blocked-group > span { min-width: 0; overflow-wrap: anywhere; }
+.cohesive-workspace .adm-users-page .adm-filterbar { border-bottom-color: var(--workspace-divider); }
+.cohesive-workspace .adm-users-page .adm-users-table-scroll { max-width: 100%; }
+@media (max-width: 1023px) {
+  .cohesive-workspace { --workspace-gutter: 12px; }
+}
+@media (max-width: 600px) {
+  .cohesive-workspace .qa-row-head { grid-template-columns: 20px minmax(0,1fr) 14px; }
+
+  .cohesive-workspace .qa-list-notes { display: block; }
+}
+
+/* Palette and backdrop from the current production overview (9fb3494). */
+:root:not([data-theme="light"]) .lavorai-app-shell.cohesive-workspace {
+  --workspace-canvas: #010510;
+  --pm-sidebar: linear-gradient(165deg, #12261f 0%, #0a1612 55%, #07110e 100%);
+  --pm-sidebar-active-bg: rgba(0, 239, 160, 0.12);
+  --pm-sidebar-active-border: rgba(0, 239, 160, 0.28);
+  --pm-sidebar-active-indicator: #00efa0;
+}
+:root:not([data-theme="light"]) .lavorai-app-shell.cohesive-workspace .lavorai-main {
+  background:
+    radial-gradient(70% 55% at 100% -5%, rgba(0, 239, 160, 0.14), transparent 70%),
+    radial-gradient(80% 60% at 0% 10%, rgba(40, 60, 70, 0.28), transparent 72%),
+    radial-gradient(50% 40% at 50% 100%, rgba(0, 40, 30, 0.18), transparent 65%),
+    var(--workspace-canvas) !important;
+}
+:root:not([data-theme="light"]) .cohesive-workspace .lavorai-main .workspace-topbar,
+:root:not([data-theme="light"]) .cohesive-workspace .lavorai-main .pm-topbar {
+  background: color-mix(in srgb, #0c1412 82%, transparent) !important;
+  border-bottom-color: rgba(0, 239, 160, 0.1) !important;
+  backdrop-filter: blur(10px);
+}
+
+[data-theme="light"] .lavorai-app-shell.cohesive-workspace .lavorai-main {
+  background:
+    radial-gradient(75% 55% at 100% -5%, rgba(15, 159, 99, 0.12), transparent 68%),
+    radial-gradient(70% 50% at 0% 15%, rgba(40, 80, 100, 0.07), transparent 70%),
+    radial-gradient(55% 40% at 50% 100%, rgba(15, 100, 70, 0.06), transparent 65%),
+    linear-gradient(180deg, #eef5f1 0%, #f4f7f5 40%, #e8f0eb 100%) !important;
+}
+[data-theme="light"] .cohesive-workspace .lavorai-main .workspace-topbar,
+[data-theme="light"] .cohesive-workspace .lavorai-main .pm-topbar {
+  background: color-mix(in srgb, #f4faf6 86%, transparent) !important;
+  border-bottom-color: rgba(15, 80, 50, 0.1) !important;
+  backdrop-filter: blur(10px);
+}
+
+/* Admin inherits the workspace canvas instead of painting a second background. */
+.cohesive-workspace .adm-root {
+  background: transparent !important;
+  --adm-surface: var(--workspace-surface);
+  --adm-line: var(--workspace-divider);
+}
+:root:not([data-theme="light"]) .cohesive-workspace .adm-root {
+  --adm-surface: color-mix(in srgb, #12181a 97%, #f2f7f4);
+  --adm-line: rgba(200, 245, 225, .16);
+}
+.cohesive-workspace .adm-root .adm-pagetitle-crumb { display: none; }
+.cohesive-workspace .adm-root :is(.adm-card, .peak-kpi-card) {
+  background: var(--adm-surface);
+  border-color: var(--adm-line);
+  border-radius: var(--workspace-radius);
+}
+
+/* Same borders and control shapes where the existing components share a role.
+   Semantic states and controls retain their original behaviors and indications. */
+.cohesive-workspace :is(.pm-toolbar,.adm-filterbar,.qa-toolbar,.pm-page-actions) { gap: 8px; }
+.cohesive-workspace :is(.ds-btn,.adm-btn,.qa-secondary,.qa-primary,.pm-seg-btn) { border-radius: 8px; }
+.cohesive-workspace :is(.ds-section-card,.pm-card,.adm-card) { border-color: var(--workspace-divider); }
+.cohesive-workspace :is(.adm-tr,.mail-row,.qa-row) { border-block-end-color: var(--workspace-divider); }
+.cohesive-workspace .workspace-topbar .pm-topbar-actions > * { min-width: 0; }
+.cohesive-workspace .workspace-topbar .pm-topbar-actions select { max-inline-size: 15ch; }
+.cohesive-workspace .adm-avatar {
+  display: grid; place-items: center; flex: none; inline-size: 30px; block-size: 30px;
+  border: 1px solid var(--workspace-divider); border-radius: 50%;
+  color: var(--fg); background: var(--workspace-surface); font-size: 11px; font-weight: 650;
+}
+@media (max-width: 600px) {
+  .cohesive-workspace .workspace-topbar .adm-topbar-live { display: none; }
+  .cohesive-workspace .workspace-topbar .pm-topbar-actions select { max-inline-size: 12ch; }
+}

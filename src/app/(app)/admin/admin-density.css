@@ -160,22 +160,6 @@
   .adm-product-overview { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
 }
 
-.adm-traffic-workspace, .adm-traffic-rankings { display: grid; align-items: start; gap: 9px; min-inline-size: 0; }
-.adm-root .adm-traffic-map-panel { padding: 0; position: relative; block-size: clamp(320px, 52dvh, 500px); overflow: hidden; }
-.adm-root .adm-traffic-ranking-row { grid-template-columns: minmax(0, 1fr) max-content max-content minmax(14px, .42fr) !important; min-inline-size: 0; padding-block: 4px; font-size: 12px; gap: 6px; }
-.adm-traffic-ranking-label { overflow-wrap: anywhere; min-inline-size: 0; }
-@media (min-width: 760px) and (max-width: 1249px) {
-  .adm-traffic-rankings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (min-width: 1250px) {
-  .adm-traffic-workspace { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
-  .adm-root .adm-traffic-map-panel .adm-tmap { grid-template-columns: minmax(180px, .85fr) minmax(0, 1.4fr) !important; }
-}
-@media (max-width: 640px) {
-  .adm-root .adm-traffic-map-panel .adm-tmap { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: auto auto minmax(260px, auto) !important; }
-  .adm-root .adm-traffic-map-panel .adm-tmap-main { min-block-size: 260px; }
-}
-
 .adm-delivery-grid { display: grid; align-items: start; gap: 9px; min-inline-size: 0; }
 .adm-delivery-grid .adm-card-head { flex-wrap: wrap; }
 .adm-delivery-funnel { display: grid; gap: 4px; min-inline-size: 0; }

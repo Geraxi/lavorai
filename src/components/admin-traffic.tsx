@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { PageTitle, KpiTrendCard, compactNumber } from "@/app/(app)/admin/_ui";
 import { AdminTrafficMap } from "@/components/admin-traffic-map";
 import { AdminRangeSelect } from "@/components/admin-range-select";
-import { rangeLabel } from "@/components/admin-range";
+import "./admin-traffic.css";
 import { itRegionOf } from "@/lib/it-regions";
 import { Eye, Users, UserPlus, Layers, Download } from "lucide-react";
 
@@ -99,45 +99,36 @@ export async function AdminTraffic({ days = 7 }: { days?: number } = {}) {
       />
 
       <div className="adm-revenue-kpis">
-        <KpiTrendCard label="Page views" value={compactNumber(views7)} delta={dPct(views7, viewsPrev7)} series={viewsSeries} color="hsl(var(--primary))" icon={<Eye size={15} />} />
+        <KpiTrendCard label="Visualizzazioni" value={compactNumber(views7)} delta={dPct(views7, viewsPrev7)} series={viewsSeries} color="hsl(var(--primary))" icon={<Eye size={15} />} />
         <KpiTrendCard label="Visitatori unici" value={compactNumber(uniq7d)} delta={dPct(uniq7d, uniqPrev7)} series={uniqSeries} color="hsl(var(--primary))" icon={<Users size={15} />} />
         <KpiTrendCard label="Nuovi utenti" value={compactNumber(newUsers7)} delta={dPct(newUsers7, newUsersPrev7)} color="hsl(var(--primary))" icon={<UserPlus size={15} />} />
         <KpiTrendCard label="Pagine per sessione" value={perSession.toFixed(1)} delta={dPct(perSession, perSessionPrev)} series={viewsSeries.map((v, i) => (uniqSeries[i] > 0 ? v / uniqSeries[i] : 0))} color="hsl(var(--primary))" icon={<Layers size={15} />} />
       </div>
 
       <div className="adm-traffic-workspace">
-        <div className="adm-card adm-globe-card adm-traffic-map-panel">
+        <div className="adm-card adm-traffic-map-panel">
           <AdminTrafficMap rows={byCountry.map((c) => ({ country: c.country, count: c._count._all }))} regions={regions} regionsUnresolved={itUnresolved} days={P} />
         </div>
         <div className="adm-traffic-rankings">
-        <div className="adm-card" style={{ padding: "10px 14px", minHeight: 0 }}>
-          <div className="adm-card-head" style={{ marginBottom: 4 }}>
-            <div className="adm-card-title" style={{ fontSize: 13 }}>Top pagine <span style={{ fontWeight: 400, color: "var(--fg-subtle)", fontSize: 11 }}>· {rangeLabel(P)}</span></div>
-            <span style={{ fontSize: 10.5, color: "var(--fg-subtle)", letterSpacing: 0.3, textTransform: "uppercase" }}>Viste · %</span>
-          </div>
-          <div className="adm-card-body">
-            {paths.length === 0 && <div style={{ padding: "8px 0", fontSize: 12, color: "var(--fg-subtle)" }}>Nessun dato</div>}
-            {paths.map((p) => (
-              <BarRow key={p.path} label={p.path} value={p.n} pct={(p.n / pathTotal) * 100} bar={(p.n / pathMax) * 100} />
-            ))}
-          </div>
+          <Ranking title="Pagine più viste" empty="Nessun dato" items={paths.map(p => ({ label: p.path, value: p.n, pct: p.n / pathTotal * 100, bar: p.n / pathMax * 100 }))} />
+          <Ranking title="Fonti di traffico" empty="Tutto traffico diretto" items={refs.map(([host, n]) => ({ label: host, value: n, pct: n / refTotal * 100, bar: n / refMax * 100 }))} />
         </div>
-        <div className="adm-card" style={{ padding: "10px 14px", minHeight: 0 }}>
-          <div className="adm-card-head" style={{ marginBottom: 4 }}>
-            <div className="adm-card-title" style={{ fontSize: 13 }}>Top referrer <span style={{ fontWeight: 400, color: "var(--fg-subtle)", fontSize: 11 }}>· {rangeLabel(P)}</span></div>
-            <span style={{ fontSize: 10.5, color: "var(--fg-subtle)", letterSpacing: 0.3, textTransform: "uppercase" }}>Visite · %</span>
-          </div>
-          <div className="adm-card-body">
-            {refs.length === 0 && <div style={{ padding: "8px 0", fontSize: 12, color: "var(--fg-subtle)" }}>Tutto traffico diretto</div>}
-            {refs.map(([host, n]) => (
-              <BarRow key={host} label={host} value={n} pct={(n / refTotal) * 100} bar={(n / refMax) * 100} />
-            ))}
-          </div>
-        </div>
-      </div>
       </div>
     </div>
   );
+}
+
+const RANKING_PREVIEW = 4;
+function Ranking({ title, empty, items }: { title: string; empty: string; items: Array<{ label: string; value: number; pct: number; bar: number }> }) {
+  return <section className="adm-card traffic-ranking-card" aria-label={title}>
+    <header className="traffic-panel-heading traffic-ranking-heading"><h2>{title}</h2><span>Visite · %</span></header>
+    {!items.length && <p className="traffic-empty">{empty}</p>}
+    {items.slice(0, RANKING_PREVIEW).map(item => <BarRow key={item.label} {...item} />)}
+    {items.length > RANKING_PREVIEW && <details className="traffic-ranking-more">
+      <summary>Mostra tutte ({items.length})</summary>
+      {items.slice(RANKING_PREVIEW).map(item => <BarRow key={item.label} {...item} />)}
+    </details>}
+  </section>;
 }
 
 function BarRow({ label, value, pct, bar }: { label: string; value: number; pct: number; bar: number }) {
@@ -146,7 +137,7 @@ function BarRow({ label, value, pct, bar }: { label: string; value: number; pct:
       <div className="adm-traffic-ranking-label" style={{ color: "var(--fg)" }} title={label}>{label}</div>
       <div className="adm-num" style={{ textAlign: "right", color: "var(--fg)" }}>{value.toLocaleString("it-IT")}</div>
       <div className="adm-num" style={{ textAlign: "right", color: "hsl(var(--primary))", fontWeight: 700 }}>{Math.round(pct)}%</div>
-      <div style={{ height: 5, background: "var(--bg-sunken)", borderRadius: 3, overflow: "hidden", alignSelf: "center" }}>
+      <div className="traffic-ranking-meter" aria-hidden style={{ height: 5, background: "var(--bg-sunken)", borderRadius: 3, overflow: "hidden", alignSelf: "center" }}>
         <div style={{ width: `${bar}%`, height: "100%", background: "linear-gradient(90deg, hsl(var(--primary)), color-mix(in srgb, hsl(var(--primary)) 55%, transparent))", borderRadius: 3 }} />
       </div>
     </div>

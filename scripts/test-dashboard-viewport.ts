@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { runInNewContext } from "node:vm";
@@ -45,7 +45,7 @@ const fixtures=new Map<string,unknown>([
     const dictionary=(itMessages as Record<string,unknown>)[namespace] as Record<string,string> | undefined;
     return (key:string)=>dictionary?.[key]??key;
   }}],
-  ["next/navigation",{usePathname:()=>fixturePath, redirect:(to:string)=>{throw new Error(`Fixture redirect: ${to}`);},notFound:()=>{throw new Error("Fixture route denied");}}],
+  ["next/navigation",{usePathname:()=>fixturePath, useSearchParams:()=>new URLSearchParams(), redirect:(to:string)=>{throw new Error(`Fixture redirect: ${to}`);},notFound:()=>{throw new Error("Fixture route denied");}}],
   ["next-auth/react",{signOut:()=>{throw new Error("No auth in fixture");}}],
   ["swr",{__esModule:true,default:()=>({})}],
   ["@/components/use-application-list",{useApplicationList:()=>({data:{
@@ -109,7 +109,7 @@ function moduleAt(input:string):any {
   }},{filename:full});
   return exportsObj;
 }
-const cssFiles=["src/app/globals.css","src/components/design/user-workspace.css","src/components/design/product-workspace.css","src/components/design/company-logo.css","src/components/ui-premium/premium.css","src/components/ui-premium/shell.css","src/components/ui-premium/legacy.css","src/components/ui-premium/peak-kpi.css","src/app/(app)/dashboard/dashboard.css","src/app/(app)/applications/applications.css","src/components/application-pagination.css","src/app/(app)/analytics/analytics.css"];
+const cssFiles=["src/app/globals.css","src/components/design/user-workspace.css","src/components/design/product-workspace.css","src/components/design/cohesive-workspace.css","src/components/design/workspace-finish.css","src/components/design/company-logo.css","src/components/ui-premium/premium.css","src/components/ui-premium/shell.css","src/components/ui-premium/legacy.css","src/components/ui-premium/peak-kpi.css","src/app/(app)/dashboard/dashboard.css","src/app/(app)/applications/applications.css","src/components/application-pagination.css","src/app/(app)/analytics/analytics.css"];
 const fixtureCss=`
 :root { --font-inter: system-ui; }
 [data-fixture-label] { position: fixed; inset: auto auto 6px 12px; z-index: 90; padding: 2px 6px; border-radius: 4px; background: var(--bg); color: var(--fg-muted); font: 9px system-ui; pointer-events: none; }
@@ -136,6 +136,19 @@ async function main(){
   });
   const {default:dashboard}=moduleAt(resolve("src/app/(app)/dashboard/page.tsx"));
   const {AppShell}=moduleAt(resolve("src/components/design/app-shell.tsx"));
+  const pages = readdirSync("src/app/(app)", {recursive:true,withFileTypes:true})
+    .filter(entry=>entry.isFile() && entry.name==="page.tsx");
+  assert.ok(pages.length>40,"Authenticated route inventory is included");
+  const originalFixturePath=fixturePath;
+  for(const entry of pages){
+    fixturePath=entry.parentPath.replace(/^src\/app\/\(app\)/,"").replace(/\[[^\]]+\]/g,"synthetic");
+    const shell=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro"}},h("span",null,"Route check")));
+    assert.match(shell,/class="[^"]*\bcohesive-workspace\b/,fixturePath+" inherits the shared visual system");
+  }
+  fixturePath=originalFixturePath;
+  console.log(`PASS ${pages.length} authenticated route entries inherit the same workspace shell`);
+  if(process.env.WORKSPACE_SHELL_ONLY) return;
+
   const rendered=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await dashboard()));
   assert.ok(checkedActivityProps, "The dashboard fixture renders the populated activity panel");
   const font = readFileSync("src/components/landing/fonts/InstrumentSerif-Regular.ttf").toString("base64");
@@ -163,11 +176,24 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     await page.route("**/*",route=>route.abort());
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}</style>
 <body>${rendered}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
+    const commonBackdrop = await page.locator(".lavorai-main").evaluate(el=>getComputedStyle(el).backgroundImage);
+    assert.match(commonBackdrop,/radial-gradient/);
     await page.addScriptTag({content:client.outputFiles![0].text});
     await page.getByRole("button",{name:"Anteprima CV"}).waitFor();
     assert.equal(await page.locator(".dash [data-kpi]").count(),5);
     assert.equal(await page.locator(".dash-command-next .pm-btn-primary").evaluate(el=>getComputedStyle(el).backgroundImage),"none");
-    assert.match(await page.locator(".pm-topbar-btn").evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient/);
+    const primaryButton=page.locator(".dash-command-next .pm-btn-primary");
+    const secondaryButton=page.locator(".pm-topbar-btn");
+    const primaryFill=await primaryButton.evaluate(el=>getComputedStyle(el).backgroundColor);
+    assert.equal(await secondaryButton.evaluate(el=>getComputedStyle(el).backgroundImage),"none");
+    assert.notEqual(await secondaryButton.evaluate(el=>getComputedStyle(el).backgroundColor),primaryFill);
+    await secondaryButton.focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await secondaryButton.evaluate(el=>getComputedStyle(el).outlineStyle),"solid");
+    assert.equal(await page.locator(".peak-kpi-icon > svg").first().evaluate(el=>getComputedStyle(el).strokeWidth),"1.7px");
+    assert.notEqual(await page.locator(".dash-panel").first().evaluate(el=>getComputedStyle(el).boxShadow),"none");
+    await secondaryButton.blur();
     assert.equal(await page.locator(".dash .peak-kpi-icon").count(),5);
     assert.equal(await page.locator(".dash-stat .peak-kpi-stroke").count(),3,"No synthetic sparklines for totals without history");
     assert.equal(await page.locator(".dash-stat .peak-kpi-field").count(),5,"All metrics use the same structure");
@@ -452,6 +478,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     for (const {name,view,count,plots,first} of routes) {
       fixturePath = name === "admin" ? "/admin" : `/${name}`;
       const routeMarkup=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},view));
+      assert.match(routeMarkup,/class="[^"]*cohesive-workspace/);
       if(name==="analytics" || name==="applications") {
         const heading=routeMarkup.match(/<header class="pm-page-head(?: [^"]*)?">[\s\S]*?<\/header>/)?.[0];
         assert.ok(heading?.includes("<h1"));
@@ -508,22 +535,26 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     fixtures.set("@/lib/db",{prisma:fakePrisma});
     fixtures.set("@/lib/admin",{isAdmin:()=>true,isTestAccount:()=>false});
     fixtures.set("@/lib/admin-alerts",{getAdminAlerts:async()=>[]});
-    fixtures.set("@/components/admin-topbar",{AdminTopbar:()=>h("div",{style:{height:54,padding:12}},"LavorAI · Admin")});
+    fixtures.set("@/components/admin-bell",{AdminBell:()=>h("button",{"aria-label":"Notifiche admin",type:"button",className:"adm-btn",style:{inlineSize:30,padding:5}},h("svg",{width:15,height:15,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","aria-hidden":true},h("path",{d:"M18 8a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8M10 20h4"})))});
     fixtures.set("@/components/admin-mobile-nav",{AdminMobileNav:()=>null});
     fixtures.set("@/components/admin-auto-refresh",{AdminAutoRefresh:()=>null});
-    fixtures.set("@/components/admin-range-select",{AdminRangeSelect:()=>h("select",{"aria-label":"Periodo"},h("option",null,"Ultimi 14 giorni"))});
+    fixtures.set("@/components/admin-range-select",{AdminRangeSelect:({value=14}:{value?:number})=>h("select",{"aria-label":"Periodo",className:"adm-btn",defaultValue:String(value)},[7,14,30].map(days=>h("option",{value:days,key:days},`Ultimi ${days} giorni`)))});
     fixtures.set("@/lib/billing",{TIERS:{free:{monthlyApplications:5},pro:{price:19.99,monthlyApplications:100},pro_plus:{price:39.99,monthlyApplications:200}}});
+    fixtures.set("@/components/admin-topbar",{AdminTopbar:moduleAt(resolve("src/components/admin-topbar.tsx")).AdminTopbar});
     const AdminOverview = moduleAt(resolve("src/app/(app)/admin/page.tsx")).default;
     const AdminLayout = moduleAt(resolve("src/app/(app)/admin/layout.tsx")).default;
     fixturePath="/admin";
     const adminMarkup = renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await AdminLayout({children:await AdminOverview({})})));
-    const densityCss = readFileSync("src/app/(app)/admin/admin-density.css","utf8") + "\n" + readFileSync("src/app/(app)/admin/product/product.css","utf8");
+    const densityCss = readFileSync("src/app/(app)/admin/admin-density.css","utf8") + "\n" + readFileSync("src/app/(app)/admin/product/product.css","utf8") + "\n" + readFileSync("src/components/admin-traffic.css","utf8");
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}${densityCss}</style><body>${adminMarkup}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
     for (const [width,height] of [[1440,900],[1366,768],[1101,768],[900,768],[390,844],[320,720]]) {
       await page.setViewportSize({width,height});
       for (const theme of ["dark","light"]) {
         await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
         await painted();
+        assert.equal(await page.locator(".adm-root .workspace-topbar").count(),1);
+        assert.equal(await page.locator(".adm-root .workspace-topbar select[aria-label=Periodo]").count(),1);
+        assert.equal(await page.locator(".adm-root .workspace-topbar").evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
         assert.equal(await page.locator(".adm-overview .peak-kpi-card").count(),5);
         assert.equal(await page.locator(".adm-overview .adm-card").count(),8);
         assert.equal(await page.locator(".adm-overview .adm-funnel-row").count(),13);
@@ -562,10 +593,21 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     fixtures.set("@/components/admin-period-picker",{AdminPeriodPicker:()=>h("select",{"aria-label":"Periodo"},h("option",null,"Ultimi 30 giorni"))});
     const renderAdminRoute=async (name:string, component:any) => {
       fixturePath=`/admin/${name}`;
-      const html=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await AdminLayout({children:await component({})})));
+      const html=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42,isAdmin:name==="traffic"}},await AdminLayout({children:await component({})})));
       await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}${densityCss}</style><body>${html}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
       assert.equal(await page.locator(".adm-pagetitle h1").count(),1,`${name}: title remains`);
       assert.equal(await page.locator(".adm-pagetitle p").count(),0,`${name}: no redundant introduction`);
+      assert.equal(await page.locator(".adm-root .workspace-topbar").count(),1);
+      assert.equal(await page.locator(".adm-root .workspace-topbar select[aria-label=Periodo]").count(),["delivery","jobs"].includes(name)?1:0);
+      assert.equal(await page.locator(".adm-root .workspace-topbar").evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+      if(process.env.SYSTEM_PREVIEW && ["product","delivery","growth"].includes(name)){
+        for(const [w,h] of [[1366,768],[390,844]]){
+          await page.setViewportSize({width:w,height:h});
+          await page.evaluate(()=>document.documentElement.dataset.theme="dark");
+          await painted();
+          await page.screenshot({path:join(process.env.SYSTEM_PREVIEW,`Admin-${name}-${w}.png`)});
+        }
+      }
     };
     const Growth=moduleAt(resolve("src/app/(app)/admin/growth/page.tsx")).default;
     await renderAdminRoute("growth",Growth);
@@ -626,30 +668,77 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
       assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Product ${width}: no horizontal overflow`);
       if(width>=1366) assert.ok(await page.locator("#preferenze").evaluate(el=>el.getBoundingClientRect().top<=innerHeight),"Product preference section is in view below the activation and status panels");
     }
-    fixtures.set("@/lib/db",{prisma:{user:{count:async()=>4},pageView:{
-      findMany:async()=>[{ts:now,sessionId:"example"}],
-      groupBy:async({by}:{by:string[]})=> by[0]==="path"? [{path:"/",_count:{_all:12}},{path:"/test/example-long-landing-label",_count:{_all:3}}] :
-        by[0]==="referrer"? [{referrer:"https://example.invalid",_count:{_all:7}}] :
-        by[0]==="country"? [{country:"IT",_count:{_all:10}}] : [],
+    const countries=["IT","US","BR","PT","ES","GB","SG","AU","RO","NZ","ZA","KR"].map((country,i)=>({country,count:1000-i*72}));
+    const visitCount=countries.reduce((sum,c)=>sum+c.count,0);
+    const visits=Array.from({length:visitCount},(_,i)=>({ts:new Date(+now-((i*13)%142)*3600_000),sessionId:"session-"+(i%4821)}));
+    fixtures.set("@/lib/db",{prisma:{user:{count:async()=>120},pageView:{
+      findMany:async()=>visits,
+      groupBy:async({by}:{by:string[]})=> by[0]==="sessionId"? Array.from({length:4821},(_,i)=>({sessionId:"session-"+i})) : by[0]==="path"? ["/signup","/","/login","/start-membership","/lavoro","/verify-email","/lavoro/annuncio-di-esempio-lungo","/dashboard","/offerte","/contatti","/privacy","/chi-siamo"].map((path,i)=>({path,_count:{_all:180-i*13}})) :
+        by[0]==="referrer"? ["google.example","search.example","community.example","catalogue.example","news.example","partner.example","referrals.example","help.example"].map((domain,i)=>({referrer:"https://"+domain,_count:{_all:220-i*27}})) :
+        by[0]==="country"? countries.map(row=>({country:row.country,_count:{_all:row.count}})) : [],
     }}});
-    // The WebGL widget is unchanged. Size its real wrapper with stable synthetic contents.
-    fixtures.set("@/components/admin-traffic-map",{
-      AdminTrafficMap:()=>h("div",{className:"adm-tmap",style:{height:"100%",display:"grid"}},
-        h("div",{className:"adm-tmap-head"},"Traffico globale"),
-        h("div",{className:"adm-tmap-list"},"Paesi · fixture"),
-        h("div",{className:"adm-tmap-main",style:{height:"100%",display:"grid",placeItems:"center"}},"Globo · fixture")),
-    });
+    // Real client controls; the unchanged WebGL renderer is mocked only in this isolated browser.
+    fixtures.set("@/components/admin-traffic-map",{AdminTrafficMap:()=>h("div",{id:"traffic-client-root"})});
     const { AdminTraffic } = moduleAt(resolve("src/components/admin-traffic.tsx"));
     await renderAdminRoute("traffic",()=>AdminTraffic({days:7}));
+    const trafficClient=await build({stdin:{contents:`import React from "react";import {createRoot} from "react-dom/client";
+import {AdminTrafficMap} from "./src/components/admin-traffic-map";
+createRoot(document.getElementById("traffic-client-root")).render(<AdminTrafficMap rows={${JSON.stringify(countries)}} regions={[{key:"lombardia",name:"Lombardia",lat:45.47,lng:9.19,count:81,topCities:["Milano (50)","Bergamo (31)"]}]} regionsUnresolved={4} days={7} />);`,
+      resolveDir:process.cwd(),loader:"tsx"},bundle:true,jsx:"automatic",write:false,
+      plugins:[{name:"fixture-map",setup(build){
+        build.onResolve({filter:/^next\/dynamic$/},()=>({path:"next-dynamic",namespace:"fixture-map"}));
+        build.onLoad({filter:/.*/,namespace:"fixture-map"},()=>({contents:'import React from "react"; export default () => () => React.createElement("span",{style:{padding:16,display:"block"}},"Globo WebGL isolato nel test");',resolveDir:process.cwd()}));
+      }}]});
+    // Fixtures never contact FlagCDN. Local image responses verify the expected
+    // country codes and the missing-image fallback without third-party traffic.
+    await page.route("https://flagcdn.com/*.svg", async route=>{
+      const iso = new URL(route.request().url()).pathname.slice(1,-4);
+      if(iso==="nz") return route.fulfill({status:404,body:"fixture failure"});
+      return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="23" height="16"><rect width="23" height="16" fill="#148c56"/></svg>'});
+    });
+    await page.addScriptTag({content:trafficClient.outputFiles![0].text});
+    const countryTable=page.getByRole("table",{name:"Visite per paese"});
+    await countryTable.waitFor();
+    await page.getByRole("region",{name:"Globo delle visite"}).waitFor();
+    assert.equal(await page.getByRole("button",{name:"Mappa",exact:true}).getAttribute("aria-pressed"),"true");
     for(const [width,height] of [[1366,768],[1024,768],[390,844],[320,720]]){
       await page.setViewportSize({width,height});
       await painted();
       assert.equal(await page.locator(".adm-revenue-kpis .peak-kpi-card").count(),4);
-      assert.equal(await page.locator(".adm-traffic-ranking-row").count(),3);
+      const globe=await page.getByRole("region",{name:"Globo delle visite"}).boundingBox();
+      const list=await countryTable.boundingBox();
+      assert.ok(globe && list && (width>=760 ? globe.x>=list.x+list.width : globe.y+globe.height<=list.y+1));
+      assert.ok(globe.height <= (width>=760 ? 311 : 211));
+      assert.equal(await page.locator(".adm-traffic-ranking-row:visible").count(),8);
+      assert.equal(await page.getByRole("combobox",{name:"Periodo"}).count(),1);
       assert.equal(await page.getByRole("link",{name:"Esporta CSV"}).getAttribute("href"),"/api/admin/traffic-export?range=7");
+      assert.equal(await countryTable.getByRole("rowheader",{name:"Regno Unito",exact:false}).count(),1);
+      assert.ok(await countryTable.evaluate(e=>Array.from(e.querySelectorAll("tbody th")).every(cell=>cell.scrollWidth<=cell.clientWidth+1)));
       assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Traffico ${width}: no horizontal overflow`);
-      if(width>=1366) assert.ok(await page.locator(".adm-traffic-workspace").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Traffic map and short ranked lists share the first view");
+      if(width>=1366) assert.ok(await page.locator(".adm-traffic-workspace").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Traffic tables and collapsed rankings fit the first view");
+      if(process.env.SYSTEM_PREVIEW && [1366,390].includes(width)) await page.screenshot({path:join(process.env.SYSTEM_PREVIEW,`Traffico-${width}.png`)});
     }
+    await page.getByRole("button",{name:"Pagina successiva",exact:true}).click();
+    assert.equal(await countryTable.getByRole("rowheader",{name:"Nuova Zelanda",exact:false}).count(),1);
+    const missingFlag=countryTable.getByRole("rowheader",{name:/Nuova Zelanda/}).locator("img");
+    assert.equal(await missingFlag.getAttribute("src"),"https://flagcdn.com/nz.svg");
+    await missingFlag.waitFor({state:"hidden"});
+    assert.equal(await missingFlag.evaluate(el=>el.hidden),true);
+    assert.equal(await countryTable.getByRole("rowheader",{name:/Nuova Zelanda/}).locator(".traffic-country-flag").textContent(),"NZ");
+    await page.getByRole("button",{name:"Regioni IT",exact:true}).click();
+    await page.getByRole("table",{name:"Visite dall’Italia per regione"}).getByRole("rowheader",{name:/Lombardia/}).waitFor();
+    await page.getByRole("button",{name:"Mappa",exact:true}).click();
+    await page.getByText("Globo WebGL isolato nel test").waitFor();
+    await page.getByRole("button",{name:"Paesi",exact:true}).click();
+    await countryTable.getByRole("rowheader",{name:/Italia/}).waitFor();
+    const italy=countryTable.getByRole("rowheader",{name:"Italia",exact:true}).locator("img");
+    assert.equal(await italy.getAttribute("src"),"https://flagcdn.com/it.svg");
+    await page.waitForFunction(()=>document.querySelector<HTMLImageElement>('.traffic-country-flag img[src="https://flagcdn.com/it.svg"]')?.naturalWidth===23);
+    assert.equal(await page.getByRole("region",{name:"Globo delle visite"}).count(),0);
+    const ranks=page.getByRole("region",{name:"Pagine più viste"});
+    await ranks.getByText("Mostra tutte (12)",{exact:true}).click();
+    await ranks.getByText("/chi-siamo",{exact:true}).waitFor();
+    console.log("PASS Traffic: one range selector, full named countries, region and map navigation, all rankings reachable, CSV retained.");
     fixtures.set("@/lib/db",{prisma:{userAnswer:{groupBy:async()=>[]},application:{
       count:async()=>0,findMany:async({where}:{where:{status?:string}})=>where.status==="failed"?[]:[
         {createdAt:now,status:"success",portal:"greenhouse",submitConfirmation:"DETECTED_OK",errorMessage:null,canaryLog:null},
@@ -807,6 +896,42 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     for (const route of ["assistant","nudges","popups","test"]) {
       const Legacy = moduleAt(resolve(`src/app/(app)/admin/${route}/page.tsx`)).default;
       assert.throws(()=>Legacy(), /Fixture redirect: \/admin\/automation/);
+    }
+    if(process.env.SYSTEM_PREVIEW){
+      fixturePath="/admin/users";
+      fixtures.set("@/lib/session",{getCurrentUser:async()=>({id:"synthetic",name:"Sofia Marini",email:"sofia@example.invalid"})});
+      fixtures.set("@/lib/admin",{isAdmin:()=>true,isTestAccount:()=>false});
+      const names=["Marta Riva","Luca Villa","Elena Greco","Marco Leoni","Anna Sarti","Paolo Neri"];
+      const users=Array.from({length:14},(_,index)=>({id:`synthetic-user-${index}`,email:`utente${index+1}@example.invalid`,name:names[index%names.length],
+        tier:index%3===0?"pro_plus":"pro",emailVerified:now,createdAt:new Date(+now-index*12*3600_000),lastLoginAt:now,onboardedAt:now,
+        subscriptionStatus:"active",signupUtmSource:index%2===0?"Google":"Diretto",_count:{applications:index*2+4,cvDocuments:1},
+        preferences:{dailyCap:1,matchMin:70,autoApplyMode:"hybrid"},cvProfile:null,
+      }));
+      fixtures.set("@/lib/db",{prisma:{user:{findMany:async()=>users,count:async()=>users.length},application:{findMany:async()=>[],groupBy:async()=>[]}}});
+      fixtures.set("@/lib/auto-apply-selection",{autoApplySelectionIssues:()=>[],currentPaidPlanWhere:()=>({}),isCurrentPaidPlan:()=>true});
+      fixtures.set("@/lib/admin-billing-readiness",{adminBillingReadiness:()=>({tone:"good",label:"Attivo",title:"Attivo"})});
+      fixtures.set("@/components/admin-repair-applications",{AdminRepairApplications:()=>null});
+      fixtures.set("@/components/admin-bell",{AdminBell:()=>null});
+      fixtures.set(resolve("src/app/(app)/admin/users/_user-actions.tsx"),{UserActions:()=>null});
+      const AdminUsers=moduleAt(resolve("src/app/(app)/admin/users/page.tsx")).default;
+      fixtures.set("@/components/admin-topbar",{AdminTopbar:moduleAt(resolve("src/components/admin-topbar.tsx")).AdminTopbar});
+      // AdminLayout resolves this import at module load; build the real new top bar and use the exact admin layout styles.
+      const topbar=fixtures.get("@/components/admin-topbar") as {AdminTopbar:React.ComponentType<{userName:string;email?:string}>};
+      const markup=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",isAdmin:true}},
+        h("div",{className:"adm-root"},h(topbar.AdminTopbar,{userName:"Sofia Marini",email:"sofia@example.invalid"}),
+          h("div",{className:"adm-content"},await AdminUsers({searchParams:Promise.resolve({})})))));
+      const layoutStyle=readFileSync("src/app/(app)/admin/layout.tsx","utf8").match(/<style>\{`([\s\S]*?)`\}<\/style>/)?.[1];
+      assert.ok(layoutStyle);
+      const tableStyle=readFileSync("src/app/(app)/admin/users/users-layout.css","utf8");
+      await page.setContent(`<!doctype html><html data-theme="dark"><meta charset="utf-8"><style>${compiledCss}${fixtureCss}${layoutStyle}${densityCss}${tableStyle}</style><body>${markup}<span data-fixture-label>DATI DI ESEMPIO</span></body></html>`);
+      for(const [width,height] of [[1366,768],[390,844]]){
+        await page.setViewportSize({width,height});
+        await painted();
+        assert.equal(await page.locator(".adm-users-row").count(),14);
+        assert.equal(await page.getByRole("searchbox",{name:"Cerca utenti, email o codice"}).isVisible(),true);
+        assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth<=el.clientWidth+1), "Users does not overflow the outer workspace");
+        await page.screenshot({path:join(process.env.SYSTEM_PREVIEW,`Utenti-${width}.png`)});
+      }
     }
     console.log("PASS dashboard browser fixture: compact mobile top, KPIs early, clear bottom nav, readable CV modal");
   }finally{await browser.close();}

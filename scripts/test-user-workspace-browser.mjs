@@ -188,7 +188,21 @@ try {
     assert.equal(await page.getByText('Application sent for Senior React Engineer',{exact:true}).count(),0);
     assert.equal(await page.evaluate(()=>window.__requests.filter(r=>r.url==='/api/applications/apply').length),1);
   };
-  if (process.argv.includes('--request-evidence-check')) {
+  if (process.argv.includes('--cohesion-only')) {
+    for(const [w,h] of [[1366,768],[390,844]]){
+      await page.setViewportSize({width:w,height:h});
+      for(const path of ['discover','materiali']){
+        await page.goto(base+'/'+path+'?locale=it');
+        await page.locator('.lavorai-main h1').first().waitFor();
+        assert.equal(await page.locator('.cohesive-workspace .workspace-topbar').count(),1);
+        assert.match(await page.locator('.lavorai-main').evaluate(e=>getComputedStyle(e).backgroundImage),/radial-gradient/);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),path+' horizontal overflow');
+        await page.screenshot({path:join(out,path+'-'+w+'.png'),animations:'disabled'});
+      }
+    }
+    assert.deepEqual(errors,[]); assert.deepEqual(external,[]);
+    console.log("PASS Discover and CV by job inherit the shared shell at desktop and mobile, no external traffic.");
+  } else if (process.argv.includes('--request-evidence-check')) {
     await verifyPendingRequest();assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
     console.log('PASS a pending-consent application request does not claim submission; one mocked user-requested API call, no external requests.');
   } else if (process.argv.includes('--discover-layout-checks')) {
