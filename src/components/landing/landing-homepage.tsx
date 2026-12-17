@@ -16,6 +16,7 @@ import { SectionLeadMagnet } from "@/components/sections/lead-magnet-banner";
 import { Reveal } from "./landing-reveal";
 import { ProblemSection } from "./problem-section";
 import { GhostScannerSection } from "./ghost-scanner-section";
+import { RoleLanyardShowcase } from "./role-lanyard-showcase";
 import { GlowCard, GlowGrid } from "@/components/ui/glow-card";
 import { AnalyticsEvent, trackEvent } from "@/lib/analytics";
 import { TIERS } from "@/lib/billing";
@@ -25,9 +26,6 @@ const displayFont = localFont({ src: "./fonts/InstrumentSerif-Regular.ttf", weig
 
 /* Below-the-fold motion is split into its own chunks; the reserved boxes keep
  * the page from shifting while they load. */
-const ShowcaseCarousel = dynamic(() => import("./showcase-section").then(m => m.ShowcaseCarousel), {
-  loading: () => <div className={styles.carouselPlaceholder} aria-hidden="true" />,
-});
 const StepTimeline = dynamic(() => import("@/components/ui/step-timeline").then(m => m.StepTimeline), {
   loading: () => <div className={styles.timelinePlaceholder} aria-hidden="true" />,
 });
@@ -178,14 +176,13 @@ export function LandingHomepage() {
 
       <section className={styles.tailoring}>
         <div className={styles.container}>
-          <Reveal className={styles.centerHeading}><h2>{l("Un CV su misura.", "A tailored CV.")}<br /><span>{l("Per ogni ruolo.", "For every role.")}</span></h2></Reveal>
           <div className={styles.cvShowcase}>
-            <ShowcaseCarousel l={l} jobs={demoJobs} />
+            <RoleLanyardShowcase l={l} />
             <div className={styles.cvOptions}>
               {[l("Analisi del CV", "CV analysis"), l("CV in DOCX", "CV in DOCX"), l("Lettera di presentazione", "Cover letter")].map((text,i) => <Link key={text} href="#lead-magnet" className={i===0 ? styles.cvOptionActive : ""}><FileText size={18} strokeWidth={1.4} aria-hidden="true" /><span>{text}</span></Link>)}
             </div>
           </div>
-          <p className={styles.visualNote}>{l("Anteprima illustrativa · le tue esperienze, valorizzate per l’annuncio.", "Illustrative preview · your experience, tailored to the job.")}</p>
+          <p className={styles.visualNote}>{l("Esempio illustrativo. Profilo e posizioni fittizi.", "Illustrative example. Fictional profile and roles.")}</p>
         </div>
       </section>
 

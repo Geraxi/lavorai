@@ -1,0 +1,37 @@
+.demo { width: 100%; min-width: 0; display: grid; gap: 20px; justify-items: center; }
+.rail {
+  /* shadcn demo tokens; scoped aliases bridge its Tailwind v4 inline variables
+     to this application's existing Tailwind v3 CSS, without changing its code. */
+  --background: 0 0% 100%;
+  --foreground: 0 0% 9%;
+  --card: 0 0% 100%;
+  --card-foreground: 0 0% 9%;
+  --muted: 0 0% 96%;
+  --muted-foreground: 0 0% 45%;
+  --border: 0 0% 90%;
+  --ring: 0 0% 56%;
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  color-scheme: light;
+  border-radius: 14px;
+}
+.rail:global([data-slot="team-lanyard-rail"]) h2 {
+  font: 500 clamp(20px, 2.5vw, 30px)/1.2 var(--font-inter,Arial), sans-serif;
+  letter-spacing: -.025em;
+}
+.rail :global(.text-chart-1) { color: oklch(.646 .222 41.116); }
+.rail :global(.text-chart-2) { color: oklch(.6 .118 184.704); }
+.rail :global(.text-chart-3) { color: oklch(.398 .07 227.392); }
+.rail :global(.text-chart-4) { color: oklch(.828 .189 84.429); }
+.rail :global(.text-chart-5) { color: oklch(.769 .188 70.08); }
+.document { width: min(100%, 700px); background: #fcfdf9; color: #172a22; border-radius: 10px; padding: 18px 22px; display: grid; gap: 10px; line-height: 1.48; font-size: 13px; overflow-wrap: anywhere; scroll-margin-top: 40px; }
+.identity { border-bottom: 1px solid #d6e5dc; padding-bottom: 8px; }
+.identity span { color: #216452; font-size: 10px; font-weight: 720; letter-spacing: .08em; }
+.identity h3 { font-size: 23px; line-height: 1.15; font-weight: 720; }
+.identity p { color: #216452; font-weight: 650; }
+.document h4 { font-size: 12px; font-weight: 720; margin-bottom: 2px; }
+@media (max-width: 600px) {
+  .document { padding: 14px; }
+}
