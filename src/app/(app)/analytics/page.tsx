@@ -56,10 +56,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
     { key: "replies", label: "Prime risposte", tone: "neutral", values: windows.map((w) => w.replies) },
   ];
   const outside = data.providerAccepted + data.pending + data.legacyUnverified + data.deliveryProblems;
-  const recorded = data.sent + outside;
   const outcomes = [
     { label: "Accettate dall’ATS", count: data.portalConfirmed, confirmed: true },
-    { label: "Email consegnate", count: data.emailDelivered, confirmed: true },
+    { label: "Email consegnate", count: data.emailDelivered },
     { label: "Accettate dal provider", count: data.providerAccepted },
     { label: "Inviate, nessun rimbalzo", count: data.sentNoBounce },
     { label: "Esito sconosciuto", count: data.outcomeUnknown },
@@ -67,6 +66,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
     { label: "Esito da verificare", count: data.pending },
     { label: "Problemi di consegna", count: data.deliveryProblems },
   ].filter(outcome => outcome.count > 0);
+  const recorded = outcomes.reduce((total, outcome) => total + outcome.count, 0);
 
   const needsFocus = data.match !== null && data.match < 60;
   const hasUnverified = !data.sent && outside > 0;
@@ -105,7 +105,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
           <ol className="an-steps">
             <li>
               <PeakKpiCard id="analytics-sent" metricId="cohort-sent" label="Invii confermati" value={number(data.sent)}
-                hint={`${data.portalConfirmed} ricevute ATS · ${data.emailDelivered} email consegnate`}
+                hint={`${number(data.portalConfirmed)} ricevute ATS`}
                 icon={<Send size={15} strokeWidth={1.6} aria-hidden />} accent="mint"
                 badge={`${data.days} giorni`} series={windows.map((w) => w.sent)} chartLabel={`Invii confermati, ${periodLabel}`} />
             </li>
@@ -143,7 +143,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
           </Card>
 
           <Card className="an-outcomes-card" labelledBy="an-outcomes-title">
-            <CardHead id="an-outcomes-title" icon={ListChecks} title="Esito degli invii registrati" actions={<span className="pm-count">{recorded}</span>} />
+            <CardHead id="an-outcomes-title" icon={ListChecks} title="Esito degli invii registrati" actions={<span className="pm-count" data-metric="recorded-outcomes">{number(recorded)}</span>} />
             <div className="an-outcomes">
               {recorded === 0 && outcomes.length === 0 ? (
                 <p className="pm-foot">Nessun invio registrato nel periodo.</p>
@@ -154,7 +154,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams?: P
                   </li>
                 ))}</ul>
               )}
-              <p className="pm-foot">Una conferma HTTP generica non prova la consegna; un’email consegnata non risulta necessariamente letta.</p>
+              <p className="pm-foot">Un’email consegnata al server non è una ricevuta ATS. Una risposta HTTP generica non prova la consegna.</p>
             </div>
           </Card>
         </div>

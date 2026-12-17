@@ -38,6 +38,7 @@ const records=company.map((name,i)=>({id:`synthetic-${i}`,createdAt:new Date(+no
 const weeks=Array.from({length:8},(_,i)=>({start:iso(-56+i*7),end:iso(-50+i*7),sent:[0,4,2,5,4,8,7,10][i],replies:[0,1,1,2,1,3,3,4][i]}));
 const daily=(tail:number[])=>[...Array<number>(30-tail.length).fill(0),...tail];
 let fixturePath = "/dashboard";
+let deliveryOnlyAnalytics = false;
 const fixtures=new Map<string,unknown>([
   ["@/lib/session",{getCurrentUser:async()=>({id:"synthetic",name:"Sofia Marini",emailVerified:now,subscriptionStatus:"active"})}],
   ["next-intl/server",{getLocale:async()=>"it"}],
@@ -70,10 +71,15 @@ const fixtures=new Map<string,unknown>([
     applicationStage:(r:(typeof records)[number])=>r.stage,
     getApplicationStageCounts:async()=>({total:135,stages:Object.fromEntries(STAGE_ORDER.map((stage,i)=>[stage,stage==="sent"?42:stage==="sent_unverified"?13:i===0?2:i+3]))}),
     getAnalyticsCohort:async()=>({
-      days:30,sent:42,replied:8,interviews:3,portalConfirmed:34,emailDelivered:8,responseRate:19,match:72,tailored:64,
+      days:30,sent:42,replied:8,interviews:3,portalConfirmed:42,emailDelivered:8,responseRate:19,match:72,tailored:64,
       providerAccepted:5,pending:1,legacyUnverified:13,deliveryProblems:0,sentNoBounce:2,outcomeUnknown:3,
       buckets:Array.from({length:30},(_,i)=>({date:new Date(iso(i-29)),sent:i%5===0?4:i%3===0?2:0,replies:i%4===0?1:0})),
       roles:[{role:"Product Designer",sent:42,match:72,replies:8}],segments:[{count:24,responses:6,rate:25},{count:18,responses:2,rate:11.1}],
+      ...(deliveryOnlyAnalytics ? {
+        sent:0,replied:0,interviews:0,portalConfirmed:0,emailDelivered:1,responseRate:0,match:null,tailored:null,
+        providerAccepted:0,pending:0,legacyUnverified:0,deliveryProblems:0,sentNoBounce:1,outcomeUnknown:1,
+        roles:[],segments:[],buckets:[],
+      } : {}),
     }),
     getRecruiterReplies:async()=>9,getInterviewInvites:async()=>3,getOffers:async()=>1,getMatchingOpportunityCount:async()=>24,
     getDashboardTimeSeries:async()=>({
@@ -514,7 +520,9 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
           assert.ok(cardsFit,`${name} ${theme} ${width}: card text fits`);
           if (width>=1280) assert.ok(await page.locator(first).evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),`${name}: KPI row and primary controls fit the first view`);
           if(name==="analytics") {
-            assert.ok(await page.getByText("34 Accettate dall’ATS", {exact:true}).isVisible(),"ATS receipts must not include email deliveries");
+            assert.ok(await page.getByText("42 Accettate dall’ATS", {exact:true}).isVisible(),"ATS receipts must not include email deliveries");
+            assert.equal(await page.locator('[data-metric="recorded-outcomes"]').innerText(),"74");
+            assert.deepEqual(await page.locator('.an-outcomes [data-confirmed=true]').allTextContents(),["42 Accettate dall’ATS"]);
             assert.ok(await page.getByText("8 Email consegnate", {exact:true}).isVisible());
             assert.equal(await page.getByRole("link",{name:"Vedi candidature"}).getAttribute("href"),"/applications");
             if(width>=1280) {
@@ -538,6 +546,17 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
         if(width===1440 && process.env.DASHBOARD_FIXTURE_OTHER_SCREENSHOTS) await page.screenshot({path:join(process.env.DASHBOARD_FIXTURE_OTHER_SCREENSHOTS,`LavorAI-${name}.png`)});
       }
     }
+    deliveryOnlyAnalytics = true;
+    fixturePath = "/analytics";
+    const deliveryOnly = renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro"}},await Analytics({searchParams:Promise.resolve({days:"30"})})));
+    deliveryOnlyAnalytics = false;
+    await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}</style><body>${deliveryOnly}</body>`);
+    assert.equal(await page.locator('[data-metric="recorded-outcomes"]').innerText(),"3","All three displayed outcomes contribute to the panel total");
+    assert.equal(await page.locator("[data-kpi=analytics-sent] .peak-kpi-value").innerText(),"0");
+    assert.equal(await page.locator(".an-outcomes [data-confirmed=true]").count(),0);
+    assert.deepEqual(await page.locator(".an-outcomes li").allTextContents(),["1 Email consegnate","1 Inviate, nessun rimbalzo","1 Esito sconosciuto"]);
+    assert.equal(await page.locator(".an-trend .pm-trend-plot").count(),0,"Mail server outcomes do not become proof-qualified chart points");
+    console.log("PASS Analisi: all displayed outcomes summed, no email-server delivery counted as proof");
     const fakeUser = { id:"fixture-owner", name:"Sofia Marini", email:"demo@example.invalid", tier:"pro", subscriptionStatus:"active", createdAt:now, onboardedAt:now, signupSource:"google" };
     const fakeApps = records.map((rec,i)=>({ ...rec, status:i%2?"success":"failed", replyCount:i%2, lastReplyKind:i===1?"colloquio":null, userStatus:null, atsScore:84, user:fakeUser }));
     const fakePrisma = new Proxy({}, {get:(_,table)=>({
