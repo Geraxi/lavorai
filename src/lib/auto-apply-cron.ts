@@ -296,14 +296,17 @@ async function ensureRecruiteeSendableForAutoApply(
 ): Promise<boolean> {
   if (portalFamily(job.url) !== "recruitee") return true;
   if (job.applicationFormCapability === "standard") return true;
+  const reject = (reason: "questions" | "unsupported" | "closed" | "unavailable" | "budget") => {
+    stats.skippedUnprovenChannel++;
+    const counter = `rejected:recruitee:recruitee_precheck_${reason}`;
+    stats.provenChannelAdmissions[counter] = (stats.provenChannelAdmissions[counter] ?? 0) + 1;
+    return false;
+  };
   if (isRecruiteeKnownNonSendable(job)) {
-    stats.skippedUnprovenChannel++;
-    return false;
+    const capability = job.applicationFormCapability;
+    return reject(capability === "questions" || capability === "closed" ? capability : "unsupported");
   }
-  if (formBudget.remaining <= 0) {
-    stats.skippedUnprovenChannel++;
-    return false;
-  }
+  if (formBudget.remaining <= 0) return reject("budget");
   formBudget.remaining -= 1;
   const observation = await inspectRecruiteeOffer(job.url).catch(() => ({
     at: new Date(),
@@ -315,9 +318,9 @@ async function ensureRecruiteeSendableForAutoApply(
     observation,
   ).catch(() => undefined);
   job.applicationFormCapability = observation.capability;
-  if (observation.capability === "standard") return true;
-  stats.skippedUnprovenChannel++;
-  return false;
+  const result = observation.capability;
+  if (result === "standard") return true;
+  return reject(result === "questions" || result === "closed" || result === "unsupported" ? result : "unavailable");
 }
 
 export async function runAutoApplyCron(): Promise<RunStats> {
@@ -412,11 +415,13 @@ export async function runAutoApplyCron(): Promise<RunStats> {
     "skippedMonthlyPaywall", "skippedJobClosed", "skippedSessionPaused", "errors",
   ] as const;
   const paidStages = Object.fromEntries(paidStageKeys.map((key) => [key, 0])) as Record<(typeof paidStageKeys)[number], number>;
+  const paidChannelAdmissions: Record<string, number> = {};
   const paidScanDeadline = Date.now() + 60_000;
   const paidThresholdRejects: PaidThresholdRejectCounts = { gap1To5: 0, gap6To15: 0, gapOver15: 0, zeroScore: 0 };
   for (const user of orderedUsers) {
     const isCurrentStripePlan = !isTestAccount(user.email) && isCurrentPaidPlan(user, now);
     const before = isCurrentStripePlan ? paidStageKeys.map((key) => stats[key]) : null;
+    const beforeChannels = isCurrentStripePlan ? { ...stats.provenChannelAdmissions } : null;
     try {
       stats.usersProcessed++;
       await processUser(
@@ -428,9 +433,15 @@ export async function runAutoApplyCron(): Promise<RunStats> {
       stats.errors++;
     } finally {
       if (before) paidStageKeys.forEach((key, index) => { paidStages[key] += stats[key] - before[index]; });
+      if (beforeChannels) {
+        for (const [key, count] of Object.entries(stats.provenChannelAdmissions)) {
+          const delta = count - (beforeChannels[key] ?? 0);
+          if (delta > 0) paidChannelAdmissions[key] = (paidChannelAdmissions[key] ?? 0) + delta;
+        }
+      }
     }
   }
-  console.info("[auto-apply-cron] active paid plans (matching, not delivery)", { ...paidStages, paidThresholdRejects });
+  console.info("[auto-apply-cron] active paid plans (matching, not delivery)", { ...paidStages, paidThresholdRejects, paidChannelAdmissions });
 
   // Daily summary: al termine, invia un'email onesta a ogni utente con
   // attività nelle 24h ("N inviate + N preparate"). Idempotente lato
