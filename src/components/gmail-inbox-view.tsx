@@ -243,7 +243,7 @@ export function GmailInboxView({ messages: initialMessages, gmailConnected, user
             {current.remindAt && <small>{tr("In-app reminder:", "Promemoria in app:")} {new Date(current.remindAt).toLocaleString(locale)}</small>}
             {current.handledAt && <small>{tr("Marked handled by you; this is not a send receipt.", "Segnato gestito da te; non è una ricevuta di invio.")}</small>}
           </div>
-          <div className="mail-conversation"><h2 className="mail-thread-subject">{current.subject || tr("(no subject)", "(senza oggetto)")}</h2>
+          <section className="mail-conversation" tabIndex={0} aria-labelledby="mail-thread-subject"><h2 id="mail-thread-subject" className="mail-thread-subject">{current.subject || tr("(no subject)", "(senza oggetto)")}</h2>
             {conversation.length > conversationLimit && <button type="button" className="mail-text-button" onClick={() => setConversationLimit(value => value + 20)}>{tr("Show earlier messages", "Mostra messaggi precedenti")} ({conversation.length - conversationLimit})</button>}
             {conversation.slice(-conversationLimit).map(item => <article className={`mail-letter${item.reply ? " mail-letter-outgoing" : ""}`} key={item.reply?.id ?? item.message!.id}>
               <header><span className="mail-avatar" aria-hidden="true">{item.reply ? <Send size={16} /> : senderName(item.message!.from).slice(0,2).toUpperCase()}</span><div><strong>{item.reply ? tr("You", "Tu") : senderName(item.message!.from)}</strong><small>{item.reply ? `${tr("To", "A")} ${item.reply.recipient}` : item.message!.from}</small></div><time>{fmtDate(item.date,en,true)}</time></header>
@@ -252,7 +252,7 @@ export function GmailInboxView({ messages: initialMessages, gmailConnected, user
               {item.reply?.failureCode && <p className="mail-notice">{errorText(item.reply.failureCode,en)}</p>}
             </article>)}
             {applicationCard && <div className="mail-inline-context">{applicationCard}</div>}
-          </div>
+          </section>
           {current.source === "application_reply" && <div className="mail-compose-dock"><ReplyComposer key={`${current.id}:${activeOutgoing?.id ?? "reply"}`} message={current} ownerId={ownerId} en={en} initial={draft} onDiscarded={id => { setDiscarded(previous => [...previous,id]); startRefresh(() => router.refresh()); }} onSaved={row => { setLocalOutgoing(previous => ({ ...previous, [row.id]: row })); startRefresh(() => router.refresh()); }} /></div>}
           {current.source === "gmail" && <footer className="mail-reader-footer">{current.gmailMessageId && <a className="mail-reply-button" href={`https://mail.google.com/mail/u/?authuser=${encodeURIComponent(userEmail ?? "")}#all/${encodeURIComponent(current.gmailMessageId)}`} target="_blank" rel="noopener noreferrer"><Reply size={17} />{tr("Reply in Gmail", "Rispondi in Gmail")}</a>}<span>{tr("Gmail is read-only here. Reading this copy does not mark the original as read.", "Gmail è in sola lettura qui. Aprire questa copia non segna l'originale come letto.")}</span></footer>}
 

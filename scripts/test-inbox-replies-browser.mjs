@@ -18,8 +18,7 @@ const entry = `
 import React from 'react'; import {createRoot} from 'react-dom/client';
 import {NextIntlClientProvider} from 'next-intl'; import {SWRConfig} from 'swr';
 import {AppShell} from './src/components/design/app-shell'; import {AppTopbar} from './src/components/design/topbar'; import {GmailInboxView} from './src/components/gmail-inbox-view';
-import {PeakKpiCard} from './src/components/ui-premium/peak-kpi';
-import './src/components/ui-premium/peak-kpi.css';
+import {InboxSummary} from './src/app/(app)/inbox/inbox-summary';
 import './src/app/(app)/inbox/inbox.css';
 import it from './messages/it.json'; import en from './messages/en.json';
 const locale = new URLSearchParams(location.search).get('locale') || 'it';
@@ -40,11 +39,11 @@ window.fetch=async(url,options={})=>{
  return Response.json({applications:56,inbox:3,matches:12,questions:0});
 };
 function Preview(){const[rows,setRows]=React.useState(messages);window.__long=()=>setRows([{...base,id:'application_reply:long',bodyText:('Long untrusted message <img src="https://tracker.invalid/pixel"><script>alert(1)</script> '+ 'https://evil.invalid ').repeat(1000)},...messages]);window.__empty=()=>setRows([]);return <GmailInboxView messages={rows} outgoing={outgoing} ownerId="fixture-owner" gmailConnected={true} userEmail="alex@example.test" locale={locale}/>;}
-createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={locale==='it'?it:en}><SWRConfig value={{provider:()=>new Map(),dedupingInterval:999999}}><AppShell sidebarProps={{userName:'Alex Example',userPlan:'Piano Pro',isAdmin:false}}><AppTopbar title="Inbox" breadcrumb="Lavoro"/><div className="inbox-page"><section className="inbox-stats" aria-label="Inbox summary">
-<div className="inbox-stat"><PeakKpiCard id="inbox-replies" label="Risposte recruiter" value={54} hint="Candidature con almeno una risposta" accent="cyan"/></div>
-<div className="inbox-stat"><PeakKpiCard id="inbox-unread" label="Da leggere" value={18} hint="Messaggi di lavoro non ancora aperti" accent="mint"/></div>
-<div className="inbox-stat"><PeakKpiCard id="inbox-drafts" label="Bozze" value={0} hint="Risposte salvate, non inviate" accent="violet"/></div>
-</section><Preview/></div></AppShell></SWRConfig></NextIntlClientProvider>);
+createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale={locale} messages={locale==='it'?it:en}><SWRConfig value={{provider:()=>new Map(),dedupingInterval:999999}}><AppShell sidebarProps={{userName:'Alex Example',userPlan:'Piano Pro',isAdmin:false}}><AppTopbar title="Inbox" breadcrumb="Lavoro"/><div className="inbox-page"><InboxSummary label={locale==='it'?'Riepilogo inbox':'Inbox summary'} locale={locale} metrics={[
+ {key:'replies',label:locale==='it'?'Risposte recruiter':'Recruiter replies',value:54,hint:locale==='it'?'candidature con almeno una risposta':'applications with at least one reply'},
+ {key:'unread',label:locale==='it'?'Da leggere':'Unread',value:18,hint:locale==='it'?'messaggi di lavoro non ancora aperti':'job messages not opened yet'},
+ {key:'drafts',label:locale==='it'?'Bozze':'Drafts',value:0,hint:locale==='it'?'risposte salvate, non inviate':'saved replies, not sent'}
+]}/><Preview/></div></AppShell></SWRConfig></NextIntlClientProvider>);
 `;
 await build({stdin:{contents:entry,resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'browser',format:'iife',jsx:'automatic',outfile:join(out,'preview.js'),plugins:[{name:'fixture-boundaries',setup(builder){builder.onResolve({filter:/.*/},args=>args.path in stubs?{path:args.path,namespace:'stub'}:undefined);builder.onLoad({filter:/.*/,namespace:'stub'},args=>({contents:stubs[args.path],loader:'tsx',resolveDir:process.cwd()}));}}]});
 execFileSync(process.execPath,['node_modules/tailwindcss/lib/cli.js','-i','src/app/globals.css','-o',join(out,'global.css')],{stdio:'pipe'});
@@ -59,8 +58,12 @@ try{
  await page.waitForFunction(()=>document.querySelector('.mail-recipient')?.textContent.includes('sara@example.test'));
  assert.equal(await page.locator('.mail-row').count(),20);
  assert.equal(await page.locator('select').count(),0);
- assert.equal(await page.locator('.peak-kpi-card').count(),3);
- assert.equal(await page.locator('.peak-kpi-plot').count(),0);
+ assert.equal(await page.locator('dl.inbox-stats').count(),1);
+ assert.deepEqual(await page.locator('.inbox-stat-value').allTextContents(),['54','18','0']);
+ assert.equal(await page.locator('.inbox-stat-hint:visible').count(),3);
+ assert.equal(await page.locator('.inbox-stats svg').count(),0);
+ assert.equal(await page.locator('.mail-letter').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+ assert.equal(await page.locator('.mail-context-card').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
  const selected=await page.locator('.mail-row[aria-pressed="true"]').evaluate(n=>getComputedStyle(n).backgroundColor);
  const unread=await page.locator('.mail-row[data-unread=true]:not([aria-pressed=true])').first().evaluate(n=>({row:getComputedStyle(n).backgroundColor,dot:getComputedStyle(n,'::before').backgroundColor}));
  assert.notEqual(selected,unread.row);
@@ -70,10 +73,12 @@ try{
  await page.screenshot({path:join(out,'inbox-target-revised-1440.png'),fullPage:false});
  await page.setViewportSize({width:1366,height:768});await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await page.screenshot({path:join(out,'inbox-target-revised-1366.png'),fullPage:false});
  assert.ok(await page.evaluate(()=>document.body.scrollHeight<=innerHeight+2));
+ assert.ok(await page.locator('.inbox-stats').evaluate(el=>el.getBoundingClientRect().height<=52));
+ assert.ok(await page.locator('.mail-compose-dock').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
  await page.evaluate(()=>document.documentElement.dataset.theme='light');
  await page.screenshot({path:join(out,'inbox-light-1366.png'),fullPage:false});
  await page.evaluate(()=>document.documentElement.dataset.theme='dark');
- await page.getByRole('button',{name:'Pagina successiva',exact:true}).click();assert.match(await page.locator('.mail-pagination').innerText(),/21–40/);assert.equal(await page.locator('.mail-row').count(),20);await page.getByRole('button',{name:'Pagina precedente',exact:true}).click();
+ await page.getByRole('button',{name:'Pagina successiva',exact:true}).focus();await page.keyboard.press('Enter');assert.match(await page.locator('.mail-pagination').innerText(),/21–40/);assert.equal(await page.locator('.mail-row').count(),20);await page.getByRole('button',{name:'Pagina precedente',exact:true}).click();
  await page.getByRole('textbox',{name:'Testo risposta'}).fill('Grazie Sara, giovedì mattina sono disponibile.');
  await page.getByRole('button',{name:'Invia risposta',exact:true}).click();await page.getByRole('status').filter({hasText:'Limite di invio'}).waitFor();assert.equal(await page.getByRole('textbox',{name:'Testo risposta'}).inputValue(),'Grazie Sara, giovedì mattina sono disponibile.');
  await page.screenshot({path:join(out,'inbox-quota-draft-preserved.png'),fullPage:false});
@@ -85,15 +90,18 @@ try{
  await page.getByRole('textbox',{name:'Cerca nella inbox'}).fill('no match');await page.getByText('Nessun messaggio trovato').waitFor();
  await page.getByRole('textbox',{name:'Cerca nella inbox'}).fill('');await page.evaluate(()=>window.__long());
  await page.locator('.mail-row').first().click();assert.equal(await page.locator('[data-testid="message-body"] img,[data-testid="message-body"] script').count(),0);assert.ok(await page.evaluate(()=>document.body.scrollHeight<=innerHeight+2));assert.ok(await page.locator('.mail-conversation').evaluate(el=>el.scrollHeight>el.clientHeight));
+ await page.locator('.mail-conversation').focus();
+ await page.keyboard.press('PageDown');
+ await page.waitForFunction(()=>document.querySelector('.mail-conversation').scrollTop > 0);
  await page.screenshot({path:join(out,'inbox-long-message.png'),fullPage:false});
- await page.goto('http://127.0.0.1:'+port+'/inbox?locale=en');await page.setViewportSize({width:390,height:844});await page.locator('.mail-row').first().waitFor();await page.screenshot({path:join(out,'inbox-mobile-list.png'),fullPage:false});
- assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));await page.locator('.mail-row').first().click();await page.getByRole('textbox',{name:'Reply message'}).waitFor();await page.screenshot({path:join(out,'inbox-mobile-conversation.png'),fullPage:false});assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+ await page.goto('http://127.0.0.1:'+port+'/inbox');await page.setViewportSize({width:390,height:844});await page.locator('.mail-row').first().waitFor();await page.screenshot({path:join(out,'inbox-mobile-list.png'),fullPage:false});
+ assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));await page.locator('.mail-row').first().focus();await page.keyboard.press('Enter');await page.getByRole('textbox',{name:'Testo risposta'}).waitFor();await page.getByRole('button',{name:'Chiudi avviso'}).click();await page.screenshot({path:join(out,'inbox-mobile-conversation.png'),fullPage:false});assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
  assert.equal(await page.locator('.mail-inline-context .mail-context-job').isVisible(),true);
  for(const width of [320,820,1100]){
    await page.setViewportSize({width,height:844});
    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),'No horizontal overflow at '+width);
  }
  await page.setViewportSize({width:390,height:844});
- await page.getByRole('button',{name:'Back to messages'}).click();await page.locator('.mail-row').first().waitFor();
+ await page.getByRole('button',{name:'Torna ai messaggi'}).click();await page.locator('.mail-row').first().waitFor();
  assert.deepEqual(external,[]);assert.deepEqual(errors,[]);console.log('[inbox-browser] PASS: 56-message pagination, desktop viewport bounds, mobile list/reader, no dropdowns, quota draft retention, send identity, Gmail fallback, safe text/zero external requests. '+out);
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
