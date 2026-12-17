@@ -44,28 +44,30 @@ export function PeakKpiCard({
   const body = (
     <>
       <span className="peak-kpi-field" aria-hidden="true" />
-      {renderPlot && <div className="peak-kpi-plot">
-        {visual ? <div className="peak-kpi-visual">{visual}</div> : curve ? (
-          <svg viewBox="0 0 200 47" preserveAspectRatio="none" role="img" aria-label={chartLabel ?? label}>
-            {stops && peak && <defs>
-              <linearGradient id={gradient!} gradientUnits="userSpaceOnUse" x1="0" x2="200" y1="0" y2="0">
-                {stops.map(t => <stop key={t} offset={t} stopColor="currentColor"
-                  stopOpacity={.23 + .77 * Math.exp(-Math.pow(Math.abs(t * 200 - peak.x) / 40, 1.44))} />)}
-              </linearGradient>
-            </defs>}
-            <path className="peak-kpi-stroke" d={curve.path} fill="none" stroke={stops ? `url(#${gradient})` : "currentColor"} strokeWidth="1.85" vectorEffect="non-scaling-stroke" />
-          </svg>
-        ) : <span className="peak-kpi-empty">{emptyLabel}</span>}
-        {peak && <span className="peak-kpi-dot" aria-hidden style={{ left: `${peak.x / 2}%`, top: `${peak.y / 47 * 100}%` }} />}
-        {overlay}
-      </div>}
       <div className="peak-kpi-top">
         <span className="peak-kpi-label">{label}</span>
         {icon && <span className="peak-kpi-icon" aria-hidden>{icon}</span>}
       </div>
-      <div className="peak-kpi-reading">
-        <strong className="peak-kpi-value" data-metric={metricId}>{typeof value === "number" ? value.toLocaleString(locale === "en" ? "en-GB" : "it-IT") : value}</strong>
-        {valueCaption && <span className="peak-kpi-caption">{valueCaption}</span>}
+      <div className="peak-kpi-main">
+        <div className="peak-kpi-reading">
+          <strong className="peak-kpi-value" data-metric={metricId}>{typeof value === "number" ? value.toLocaleString(locale === "en" ? "en-GB" : "it-IT") : value}</strong>
+          {valueCaption && <span className="peak-kpi-caption">{valueCaption}</span>}
+        </div>
+        {renderPlot && <div className="peak-kpi-plot">
+          {visual ? <div className="peak-kpi-visual">{visual}</div> : curve ? (
+            <svg viewBox="0 0 200 47" preserveAspectRatio="none" role="img" aria-label={chartLabel ?? label}>
+              {stops && peak && <defs>
+                <linearGradient id={gradient!} gradientUnits="userSpaceOnUse" x1="0" x2="200" y1="0" y2="0">
+                  {stops.map(t => <stop key={t} offset={t} stopColor="currentColor"
+                    stopOpacity={.23 + .77 * Math.exp(-Math.pow(Math.abs(t * 200 - peak.x) / 40, 1.44))} />)}
+                </linearGradient>
+              </defs>}
+              <path className="peak-kpi-stroke" d={curve.path} fill="none" stroke={stops ? `url(#${gradient})` : "currentColor"} strokeWidth="1.85" vectorEffect="non-scaling-stroke" />
+            </svg>
+          ) : <span className="peak-kpi-empty">{emptyLabel}</span>}
+          {peak && <span className="peak-kpi-dot" aria-hidden style={{ left: `${peak.x / 2}%`, top: `${peak.y / 47 * 100}%` }} />}
+          {overlay}
+        </div>}
       </div>
       {(hint || badge) && <div className="peak-kpi-footer">
         {hint && <span className="peak-kpi-hint">{hint}</span>}
