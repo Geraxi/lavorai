@@ -187,6 +187,22 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
 
           <ReferralCard />
 
+          <SectionCard id="product-tour">
+            <SectionHead icon={<Icon name="sparkles" size={14} />} title={user.locale === "en" ? "Product tour" : "Tour del prodotto"} />
+            <SectionBody>
+              <div className="flex items-center justify-between gap-4">
+                <p style={{ fontSize: 12.5, color: "var(--fg-muted)", margin: 0 }}>
+                  {user.locale === "en"
+                    ? "Replay the quick walkthrough of your dashboard and key sections."
+                    : "Rivedi il tour veloce della dashboard e delle sezioni principali."}
+                </p>
+                <a href="/dashboard?tour=1" className="ds-btn ds-btn-sm" style={{ whiteSpace: "nowrap" }}>
+                  {user.locale === "en" ? "Replay tour" : "Rivedi il tour"}
+                </a>
+              </div>
+            </SectionBody>
+          </SectionCard>
+
           <SectionCard id="privacy-consent">
             <SectionHead icon={<Icon name="eye" size={14} />} title={user.locale === "en" ? "Privacy consent" : "Consenso privacy"} />
             <SectionBody><PrivacyConsentForm recorded={Boolean(me?.privacyConsentAt)} locale={user.locale} /></SectionBody>

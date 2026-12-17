@@ -63,7 +63,7 @@ const fixtures=new Map<string,unknown>([
     {id:"draft",kind:"message",title:"Orizzonte",detail:"Bozza salvata da completare",href:"/inbox?message=draft",unread:true},
   ]})}],
   ["@/lib/onboarding",{getOnboardingState:async()=>({hasVerifiedEmail:true,hasUploadedCv:true,hasSetPreferences:true})}],
-  ["@/lib/db",{prisma:{cVProfile:{findUnique:async()=>profile},cVDocument:{findFirst:async()=>({originalFilename:"Sofia_Marini_CV.pdf",createdAt:now})},
+  ["@/lib/db",{prisma:{user:{findUnique:async()=>({productTourSeenAt:now})},cVProfile:{findUnique:async()=>profile},cVDocument:{findFirst:async()=>({originalFilename:"Sofia_Marini_CV.pdf",createdAt:now})},
     application:{findMany:async({take}:{take:number})=>records.slice(0,take)}}}],
   ["@/lib/cv-profile-types",{rowToProfile:()=>profile}],
   ["@/lib/dashboard-metrics-shared",{
@@ -83,6 +83,7 @@ const fixtures=new Map<string,unknown>([
   }],
   ["@/components/new-search-button",{NewSearchButton:()=>h("a",{href:"/discover",className:"ds-btn pm-topbar-btn"},h("svg",{"aria-hidden":true,width:14,height:14,viewBox:"0 0 24 24"},h("path",{d:"M12 5v14M5 12h14",fill:"none",stroke:"currentColor"})),"Nuova ricerca")}],
   ["@/components/welcome-modal",{WelcomeModal:()=>null}],
+  ["@/components/product-tour",{ProductTour:({seen}:{seen:boolean})=>{assert.equal(seen,true);return null;}}],
   ["@/components/dashboard-live-refresh",{DashboardLiveRefresh:()=>null}],
   ["@/components/post-login-checkout",{PostLoginCheckout:()=>null}],
   ["next/link",{__esModule:true,default:({children,...props}:React.ComponentProps<"a">)=>h("a",props,children)}],
@@ -186,6 +187,13 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     await weekly.hover();
     await page.locator(".dash-chart-key b").first().waitFor();
     assert.deepEqual(await page.locator(".dash-chart-key b").allTextContents(),["10","4"]);
+    await page.setViewportSize({width:1024,height:768});
+    await painted();
+    assert.equal(await desktopRows(),1,"The already-live 1024px KPI breakpoint stays in one row");
+    assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth===el.clientWidth),"No horizontal overflow at the 1024px breakpoint");
+    await page.setViewportSize({width:1280,height:800});
+    await painted();
+    await resetDashboardScroll();
     await page.locator(".workspace-topbar").hover();
     await weekly.focus();
     await weekly.press("Enter");

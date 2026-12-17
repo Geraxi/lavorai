@@ -376,9 +376,8 @@
   .dash-activity .pm-pill { max-inline-size: 9.5rem; }
 }
 
-@media (max-width: 1180px) {
-  .dash-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
+/* KPI cards keep a single row down to small laptops (>=1024px). They wrap to
+   3 columns only at <=1023px (tablet) and 2 at <=768px (see blocks below). */
 
 @media (max-width: 1100px) {
   /* Avoid a crushed two-column layout when the sidebar still eats width. */
