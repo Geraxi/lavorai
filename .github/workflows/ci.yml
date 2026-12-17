@@ -148,6 +148,9 @@ jobs:
           npm run test:job-catalogue
           npm run test:job-catalogue-postgres
 
+      - name: Public job 404 and active-offers navigation (synthetic catalogue)
+        run: node scripts/test-public-job-not-found.mjs
+
       - name: MCP protocol tests
         run: npm run test:mcp
 
