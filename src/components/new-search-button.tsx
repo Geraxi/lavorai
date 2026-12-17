@@ -10,6 +10,7 @@ export function NewSearchButton({ locale = "it" }: { locale?: string }) {
     <>
       <button
         type="button"
+        data-tour="new-search"
         className="ds-btn pm-topbar-btn"
         onClick={() => setOpen(true)}
       >

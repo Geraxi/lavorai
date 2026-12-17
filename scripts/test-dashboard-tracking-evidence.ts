@@ -189,7 +189,7 @@ async function main() {
   };
   const components: Record<string, string[]> = {
     "design/topbar": ["AppTopbar"], "design/icon": ["Icon"], "design/company-logo": ["CompanyLogo", "companyColor"],
-    "onboarding-checklist": ["OnboardingChecklist"], "welcome-modal": ["WelcomeModal"], "dashboard-live-refresh": ["DashboardLiveRefresh"],
+    "onboarding-checklist": ["OnboardingChecklist"], "welcome-modal": ["WelcomeModal"], "product-tour": ["ProductTour"], "dashboard-live-refresh": ["DashboardLiveRefresh"],
     "post-login-checkout": ["PostLoginCheckout"], "auto-apply-toggle": ["AutoApplyToggle"], "new-search-button": ["NewSearchButton"],
     "dashboard-globe-map": ["DashboardGlobeMap"], "dashboard-focus": ["DashboardFocusProvider"], "dashboard-region-panel": ["DashboardRegionPanel"],
     "auto-apply-readiness": ["AutoApplyReadinessCard"],
