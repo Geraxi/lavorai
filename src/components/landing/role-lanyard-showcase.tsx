@@ -1,104 +1,93 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowDownRight, Component, FileText, PenTool, Search } from "lucide-react";
+import { useMemo, useState } from "react";
+import type { LanyardMember } from "@/components/ui/team-lanyard-rail";
+import TeamLanyardRail from "@/components/ui/team-lanyard-rail";
+import { rolePortraits } from "./role-lanyard-portraits";
 import styles from "./role-lanyard-showcase.module.css";
 
 type Label = (italian: string, english: string) => string;
-type Bilingual = readonly [italian: string, english: string];
+type Pair = readonly [italian: string, english: string];
+type Example = {
+  id: string; name: string; role: string; company: string; tone: LanyardMember["tone"];
+  focus: Pair; summary: Pair; experience: Pair; skills: readonly [Pair, Pair, Pair];
+};
 
-const evidence = {
-  product: ["Ha progettato flussi di onboarding e prototipi in collaborazione con il team di sviluppo.", "Designed onboarding flows and prototypes with the engineering team."],
-  research: ["Ha condotto interviste e test di usabilità, sintetizzando i risultati per il team.", "Ran interviews and usability tests, then shared the findings with the team."],
-  systems: ["Ha documentato componenti riutilizzabili e criteri di accessibilità nel design system.", "Documented reusable components and accessibility criteria in the design system."],
-} as const satisfies Record<string, Bilingual>;
-
-const roles = [
-  {
-    id: "product", role: "Product Designer", icon: PenTool,
-    focus: ["Onboarding e prototipi", "Onboarding and prototypes"],
-    profile: ["Progetto flussi semplici e accessibili, dal primo prototipo al rilascio, insieme al team di sviluppo.", "I design simple, accessible flows from first prototype to launch, working with engineering."],
-    order: ["product", "research", "systems"], skills: [["Figma", "Figma"], ["Prototipazione", "Prototyping"], ["Accessibilità", "Accessibility"]],
-  },
-  {
-    id: "research", role: "UX Researcher", icon: Search,
-    focus: ["Interviste e test", "Interviews and testing"],
-    profile: ["Uso interviste e test di usabilità per capire dove le persone si bloccano e aiutare il team a scegliere cosa migliorare.", "I use interviews and usability tests to learn where people get stuck and help teams decide what to improve."],
-    order: ["research", "product", "systems"], skills: [["Interviste", "Interviews"], ["Test di usabilità", "Usability testing"], ["Sintesi dei risultati", "Research synthesis"]],
-  },
-  {
-    id: "systems", role: "Design Systems Designer", icon: Component,
-    focus: ["Componenti e accessibilità", "Components and accessibility"],
-    profile: ["Documento componenti riutilizzabili e criteri di accessibilità per rendere le interfacce coerenti.", "I document reusable components and accessibility criteria to keep interfaces consistent."],
-    order: ["systems", "product", "research"], skills: [["Figma", "Figma"], ["Design system", "Design systems"], ["Accessibilità", "Accessibility"]],
-  },
-] as const;
+const examples: readonly Example[] = [
+  { id: "product", name: "Giulia Rossi", role: "Product Designer", company: "Studio Linea", tone: 1,
+    focus: ["Onboarding e prototipi accessibili.", "Onboarding and accessible prototypes."],
+    summary: ["Progetto flussi semplici e accessibili, dal prototipo al rilascio.", "I design simple, accessible flows from prototype to launch."],
+    experience: ["Ha progettato flussi di onboarding e prototipi con il team di sviluppo.", "Designed onboarding flows and prototypes with the engineering team."],
+    skills: [["Figma","Figma"],["Prototipazione","Prototyping"],["Accessibilità","Accessibility"]] },
+  { id: "front-end", name: "Luca Conti", role: "Frontend Engineer", company: "Studio Pixel", tone: 2,
+    focus: ["Interfacce React e accessibilità.", "Accessible React interfaces."],
+    summary: ["Sviluppo interfacce accessibili e componenti riutilizzabili in React.", "I build accessible interfaces and reusable React components."],
+    experience: ["Ha realizzato componenti responsive e verificato i flussi con test end-to-end.", "Built responsive components and verified user flows with end-to-end tests."],
+    skills: [["React","React"],["TypeScript","TypeScript"],["Playwright","Playwright"]] },
+  { id: "data", name: "Sara Neri", role: "Data Analyst", company: "Nodo Analisi", tone: 3,
+    focus: ["Analisi dei dati e dashboard.", "Data analysis and dashboards."],
+    summary: ["Rendo leggibili i dati operativi con dashboard e analisi mirate.", "I make operational data easier to understand through dashboards and analysis."],
+    experience: ["Ha unito dati di vendita e assistenza in dashboard usate dal team operativo.", "Combined sales and support data into dashboards used by the operations team."],
+    skills: [["SQL","SQL"],["Excel","Excel"],["Power BI","Power BI"]] },
+  { id: "research", name: "Elena Costa", role: "UX Researcher", company: "Traccia Digitale", tone: 4,
+    focus: ["Interviste e test di usabilità.", "Interviews and usability testing."],
+    summary: ["Studio dove si bloccano le persone e aiuto il team a scegliere cosa migliorare.", "I study where people get stuck and help teams decide what to improve."],
+    experience: ["Ha condotto interviste e test di usabilità, condividendo i risultati con il team.", "Ran interviews and usability tests and shared findings with the team."],
+    skills: [["Interviste","Interviews"],["Usabilità","Usability"],["Sintesi","Synthesis"]] },
+  { id: "marketing", name: "Anna Serra", role: "Growth Marketer", company: "Studio Aurora", tone: 5,
+    focus: ["Campagne e test sulle landing.", "Campaigns and landing-page tests."],
+    summary: ["Misuro dove le campagne perdono utenti e testo nuovi messaggi sulle landing.", "I measure where campaigns lose users and test new landing-page messaging."],
+    experience: ["Ha collegato le campagne ai dati di conversione e organizzato test delle pagine.", "Connected campaign and conversion data and organised landing-page tests."],
+    skills: [["GA4","GA4"],["Test A/B","A/B tests"],["Copywriting","Copywriting"]] },
+  { id: "sales", name: "Marco Villa", role: "Account Executive", company: "Studio Quadro", tone: 2,
+    focus: ["Vendite B2B e demo di prodotto.", "B2B sales and product demos."],
+    summary: ["Gestisco la trattativa B2B dai primi incontri alla proposta commerciale.", "I manage B2B deals from the first meeting to the commercial proposal."],
+    experience: ["Ha condotto demo, documentato i bisogni dei clienti e preparato proposte.", "Led demos, documented customer needs and prepared proposals."],
+    skills: [["CRM","CRM"],["Demo","Demos"],["Negoziazione","Negotiation"]] },
+  { id: "operations", name: "Sofia Galli", role: "Operations Specialist", company: "Punto Operativo", tone: 1,
+    focus: ["Processi, procedure e scadenze.", "Processes, procedures and deadlines."],
+    summary: ["Organizzo procedure e scadenze per ridurre i passaggi manuali.", "I organise procedures and deadlines to reduce manual work."],
+    experience: ["Ha standardizzato le checklist operative e aggiornato i report settimanali.", "Standardised operational checklists and updated weekly reporting."],
+    skills: [["Excel","Excel"],["Processi","Processes"],["Report","Reporting"]] },
+  { id: "customer", name: "Davide Riva", role: "Customer Success", company: "Studio Ponte", tone: 3,
+    focus: ["Onboarding e supporto clienti.", "Onboarding and customer support."],
+    summary: ["Aiuto i clienti ad adottare il prodotto e porto al team i problemi ricorrenti.", "I help customers adopt the product and relay recurring issues to the team."],
+    experience: ["Ha guidato l’onboarding dei clienti e creato guide per risolvere i problemi più comuni.", "Led customer onboarding and wrote guides for common issues."],
+    skills: [["Onboarding","Onboarding"],["Supporto","Support"],["Guide","Guides"]] },
+];
 
 export function RoleLanyardShowcase({ l }: { l: Label }) {
-  const [selected, setSelected] = useState<0 | 1 | 2>(0);
-  const [flipped, setFlipped] = useState(false);
-  const current = roles[selected];
-  const localized = (value: Bilingual) => l(...value);
-  return (
-    <div className={styles.demo} data-role-demo>
-      <div className={styles.choices}>
-        <span className={styles.kicker}>{l("PROVA CON UN RUOLO", "TRY A ROLE")}</span>
-        <div className={styles.rail} role="group" aria-label={l("Ruoli di esempio", "Example roles")}>
-          {roles.map((item, index) => {
-            const active = selected === index;
-            const back = active && flipped;
-            const RoleIcon = item.icon;
-            const ordinal = String(index + 1).padStart(2, "0");
-            return (
-              <button key={item.id} type="button" className={styles.badge} data-tone={item.id}
-                data-face={back ? "back" : "front"} aria-pressed={active} aria-controls="landing-tailored-cv" aria-label={item.role}
-                onClick={() => {
-                  if (active) setFlipped(!flipped);
-                  else { setSelected(index as 0 | 1 | 2); setFlipped(true); }
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape" && back) { event.stopPropagation(); setFlipped(false); }
-                }}>
-                <span className={styles.ribbon} aria-hidden="true" />
-                <span className={styles.clip} aria-hidden="true" />
-                <span className={styles.flip} aria-hidden="true">
-                  <span className={`${styles.face} ${styles.front}`}>
-                    <span className={styles.mark}><RoleIcon size={20} strokeWidth={1.6} /><span>{ordinal}</span></span>
-                    <strong>{item.role}</strong>
-                    <span className={styles.badgeFoot}>{l("RUOLO", "ROLE")} <ArrowDownRight size={13} /></span>
-                  </span>
-                  <span className={`${styles.face} ${styles.back}`}>
-                    <span className={styles.mark}><FileText size={19} strokeWidth={1.6} /><span>{ordinal}</span></span>
-                    <strong>{localized(item.focus)}</strong>
-                    <span className={styles.badgeFoot}>{l("NEL CV", "ON THE CV")} <ArrowDownRight size={13} /></span>
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <p className={styles.caption}>{l("Stesso profilo, esperienze in un ordine diverso. In primo piano ciò che conta per il ruolo.", "Same profile, different order. The most relevant experience comes first.")}</p>
+  const [last, setLast] = useState(0);
+  const current = examples[last] ?? examples[0];
+  const items = useMemo<LanyardMember[]>(() => examples.map((item, index) => ({
+    id: item.id, name: item.name, role: item.role, team: l("Esempio LavorAI", "LavorAI sample"),
+    image: rolePortraits[index], bio: l(...item.focus), tags: item.skills.map(skill => l(...skill)),
+    links: [{ label: l("Vedi CV", "View CV"), href: "#landing-tailored-cv" }], tone: item.tone,
+  })), [l]);
+
+  return <div className={styles.demo} data-role-demo>
+    <TeamLanyardRail items={items} className={styles.rail}
+      eyebrow={l("Un CV su misura · Otto ruoli", "A tailored CV · Eight roles")}
+      heading={l("Gira un badge. Guarda il CV per quel ruolo.", "Flip a badge. See the CV for that role.")}
+      caption={l("Passa sui badge, tira il cordino o clicca per girarli.", "Brush along the rail, tug a badge or click to flip it.")}
+      autoplay
+      onActiveChange={(index) => { if (index !== null) setLast(index); }}
+      onFlippedChange={(index) => { if (index !== null) setLast(index); }}
+      labels={{
+        flip: l("Clicca o premi Invio per girare il badge", "Click or press Enter to flip the badge"),
+        back: l("Clicca di nuovo o premi Esc per tornare al fronte", "Click again or press Esc to turn it back"),
+        show: l("Mostra", "Show"),
+      }}
+    />
+    <article className={styles.document} id="landing-tailored-cv" aria-labelledby="landing-cv-name" data-role={current.id} tabIndex={-1}>
+      <div className={styles.identity}>
+        <span>{l("CV DI ESEMPIO", "SAMPLE CV")}</span>
+        <h3 id="landing-cv-name">{current.name}</h3>
+        <p>{current.role}</p>
       </div>
-      <div className={styles.documentWrap} data-tone={current.id}>
-        <article className={styles.document} id="landing-tailored-cv" aria-labelledby="landing-cv-name">
-          <div className={styles.docLabel}><FileText size={13} aria-hidden="true" />{l("CV DI ESEMPIO", "SAMPLE CV")}</div>
-          <div className={styles.identity}>
-            <h3 id="landing-cv-name">Giulia Rossi</h3>
-            <p aria-live="polite">{current.role}</p>
-          </div>
-          <section><h4>{l("Profilo", "Profile")}</h4><p>{localized(current.profile)}</p></section>
-          <section>
-            <h4>{l("Esperienza", "Experience")}</h4>
-            <div className={styles.employer}><strong>Product Designer, Studio Linea</strong><span>2022–2026</span></div>
-            <ul>{current.order.map((key) => <li key={key} data-evidence={key}>{localized(evidence[key])}</li>)}</ul>
-          </section>
-          <section>
-            <h4>{l("Competenze", "Skills")}</h4>
-            <p>{current.skills.map(localized).join(" · ")}</p>
-          </section>
-          <section><h4>{l("Formazione", "Education")}</h4><p>{l("Laurea in Design della comunicazione", "BA in Communication Design")}</p></section>
-        </article>
-      </div>
-    </div>
-  );
+      <section><h4>{l("Profilo", "Profile")}</h4><p>{l(...current.summary)}</p></section>
+      <section><h4>{l("Esperienza in evidenza", "Highlighted experience")}</h4><strong>{current.company}</strong><p>{l(...current.experience)}</p></section>
+      <section><h4>{l("Competenze", "Skills")}</h4><p>{current.skills.map(skill => l(...skill)).join(" · ")}</p></section>
+    </article>
+  </div>;
 }

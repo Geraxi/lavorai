@@ -176,7 +176,6 @@ export function LandingHomepage() {
 
       <section className={styles.tailoring}>
         <div className={styles.container}>
-          <Reveal className={styles.centerHeading}><h2>{l("Un CV su misura.", "A tailored CV.")}<br /><span>{l("Per ogni ruolo.", "For every role.")}</span></h2></Reveal>
           <div className={styles.cvShowcase}>
             <RoleLanyardShowcase l={l} />
             <div className={styles.cvOptions}>
