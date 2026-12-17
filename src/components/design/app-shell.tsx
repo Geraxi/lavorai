@@ -58,7 +58,6 @@ export function AppShell({
         background: "var(--bg)",
         color: "var(--fg)",
         fontSize: 14,
-        minHeight: "100vh",
         position: "relative",
       }}
     >
@@ -140,12 +139,15 @@ export function AppShell({
       <style>{`
         .lavorai-app-shell {
           display: grid;
-          grid-template-columns: 232px 1fr;
+          grid-template-columns: 232px minmax(0, 1fr);
+          grid-template-rows: minmax(0, 1fr);
           height: 100vh;
+          height: 100dvh;
         }
         .lavorai-sidebar-desktop {
           display: block;
-          height: 100vh;
+          height: 100%;
+          min-width: 0;
           overflow-y: auto;
         }
         .lavorai-main {
@@ -164,7 +166,7 @@ export function AppShell({
 
         @media (max-width: 1023px) {
           .lavorai-app-shell {
-            grid-template-columns: 1fr;
+            grid-template-columns: minmax(0, 1fr);
           }
           .lavorai-sidebar-desktop {
             display: none;
@@ -202,6 +204,7 @@ export function AppShell({
           }
           .lavorai-main {
             padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+            scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
           }
           /* Il main è lo scroller del documento su mobile: i figli non devono
              restringersi sotto il contenuto, altrimenti l'ultima sezione

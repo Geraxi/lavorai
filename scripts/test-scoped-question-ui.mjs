@@ -31,6 +31,11 @@ const stub = {
 await build({
   stdin: { contents: `import React from 'react'; import { createRoot } from 'react-dom/client'; import { QuestionsView } from './src/app/(app)/questions/questions-view'; import { PrivacyConsentForm } from './src/components/privacy-consent-form'; import { continuationGuidance } from './src/lib/application-continuation-guidance';
   window.__requests = []; window.__fail = false; window.__resumed = false; window.__cards = ${JSON.stringify(cards)};
+  if (new URLSearchParams(location.search).has('dense')) window.__cards.push(...${JSON.stringify(Array.from({length:82},(_,i)=>card(
+    `synthetic-${i}`, "Sample Studio – International Product Engineering Operations", "Senior systems reliability engineer and technical lead", 
+    `Question ${i+5}: describe your experience implementing a multi-stage workflow for teams with long names and several responsibilities.`, "textarea", []
+  )))});
+
   window.fetch = async (url, options) => { window.__requests.push({url, options});
     if(url === '/api/account/privacy-consent') return {ok: !window.__privacyFailure};
     if (!options?.method) { const appId = new URL(url, location.origin).searchParams.get('applicationId'); const visible = window.__cards.filter(card => !appId || card.applicationId === appId); if (appId && !visible.length) return {ok:false,status:404}; return { ok: true, json: async () => ({ questions: visible, waitingApplications: visible.length, locale: 'en', continuations: [{ applicationId: 'alpha', company: 'Alpha Studio', title: 'Product Designer', canResume: !window.__resumed && window.__cards[0].answer === 'Yes', reason: 'answers_incomplete', proofDigest: 'a'.repeat(64) }, { applicationId: 'beta', company: 'Beta Company', title: 'UX Researcher', canResume: false, reason: 'continuation_proof_missing', proofDigest: null, guidance: continuationGuidance('continuation_proof_missing', 'beta', true) }, { applicationId: 'delta', company: 'Delta Agency', title: 'Developer', canResume: false, reason: 'privacy_consent_missing', proofDigest: null, guidance: continuationGuidance('privacy_consent_missing', 'delta', true) }].filter(app => (!appId || app.applicationId === appId) && !(app.applicationId === 'alpha' && window.__resumed)) }) }; }
@@ -49,8 +54,14 @@ await build({
   } }],
 });
 execFileSync(process.execPath, ['node_modules/tailwindcss/lib/cli.js', '-i', 'src/app/globals.css', '-o', join(out, 'base.css')], { stdio: 'pipe' });
-await writeFile(join(out, 'questions.css'), await readFile(join(out, 'base.css'), 'utf8') + '\n' + await readFile('src/app/(app)/questions/questions.css', 'utf8'));
-await writeFile(join(out, 'index.html'), '<!doctype html><html lang="it" data-theme="light"><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/questions.css"></head><body style="font-family:Arial,sans-serif"><main id="root"></main><script src="/questions.js"></script></body></html>');
+const shellSource = await readFile('src/components/design/app-shell.tsx','utf8');
+const shellCss = shellSource.split('<style>{`')[1].split('`}</style>')[0];
+await writeFile(join(out, 'questions.css'), (await Promise.all([
+  join(out, 'base.css'),'src/components/ui-premium/premium.css','src/components/ui-premium/shell.css',
+  'src/components/design/product-workspace.css','src/app/(app)/questions/questions.css',
+].map(path=>readFile(path,'utf8')))).join('\n')+'\n'+shellCss);
+
+await writeFile(join(out, 'index.html'), '<!doctype html><html lang="it" data-theme="light"><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/questions.css"></head><body style="font-family:Arial,sans-serif"><div class="lavorai-app-shell product-workspace"><aside class="lavorai-sidebar-desktop"></aside><div id="root" class="lavorai-main"></div><nav class="lavorai-mobile-bottom-nav"></nav></div><script src="/questions.js"></script></body></html>');
 const server = createServer(async (request, response) => {
   const file = request.url === '/questions.js' ? 'questions.js' : request.url === '/questions.css' ? 'questions.css' : 'index.html';
   response.setHeader('Content-Type', file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html');
@@ -145,6 +156,32 @@ try {
   await page.screenshot({ path: join(out, 'mobile-scoped-question.png'), fullPage: true });
   const widths = await page.evaluate(() => ({ body: document.body.scrollWidth, viewport: innerWidth }));
   assert.ok(widths.body <= widths.viewport, `Mobile overflow: ${JSON.stringify(widths)}`);
+  for (const [width,height] of [[1440,900],[1366,768],[1024,640],[390,844],[320,640]]) {
+    await page.setViewportSize({width,height});
+    await page.goto(`http://127.0.0.1:${port}/questions?dense=1`);
+    await page.getByText('1–5 di 86 domande',{exact:true}).waitFor();
+    assert.equal(await page.locator('.qa-row').count(),5);
+    for(let i=0;i<17;i++) await page.getByRole('button',{name:'Pagina successiva',exact:true}).click();
+    assert.match(await page.locator('.qa-row').last().innerText(),/Question 86/);
+    await page.locator('.qa-row-head').last().click();
+    const save = page.getByRole('button',{name:'Salva risposta',exact:true}).last();
+    await save.scrollIntoViewIfNeeded();
+    assert.equal(await save.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight+1;
+    }),true,`Reach last answer at ${width}×${height}`);
+    const main=page.locator('.lavorai-main');
+    assert.equal(await main.evaluate(el=>el.scrollWidth-el.clientWidth),0,`No sideways clipping at ${width}×${height}`);
+    assert.equal(await page.locator('.qa-list').evaluate(el=>el.scrollHeight-el.clientHeight),0,'The list must never become a second scroller');
+    await page.getByText('Le risposte valgono solo per questa candidatura.',{exact:false}).scrollIntoViewIfNeeded();
+    assert.equal(await page.getByText('Le risposte valgono solo per questa candidatura.',{exact:false}).evaluate(el=>{
+      const r=el.getBoundingClientRect();return r.right<=innerWidth+1&&r.bottom<=innerHeight+1;
+    }),true,`Complete privacy note reachable at ${width}×${height}`);
+    if(width===1366) await page.screenshot({path:join(out,'last-question-1366.png')});
+    await page.getByRole('textbox',{name:'Cerca domande',exact:true}).fill('Question 86:');
+    assert.equal(await page.locator('.qa-row').count(),1,'Search includes records outside the first page');
+    assert.equal(await page.evaluate(()=>window.__requests.filter(request=>request.options?.body).length),0,'Layout and navigation never submit a response');
+  }
   assert.deepEqual(errors, []); assert.deepEqual(external, []);
   console.log(`[scoped-question-ui] Real desktop/mobile rendering, independent employer consent, app+fingerprint payloads, distinct options and conflict state passed. Screenshots: ${out}`);
 } finally { if (browser) await browser.close(); await new Promise(resolve => server.close(resolve)); }
