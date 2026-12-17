@@ -135,6 +135,9 @@ model User {
 
   // Onboarding / lifecycle
   welcomeSeenAt    DateTime?
+  /// First-run product tour (spotlight walkthrough) dismissed/completed.
+  /// Cross-device "seen" flag for <ProductTour>; null = not yet shown.
+  productTourSeenAt DateTime?
   /// Anteprima gratuita CV + lettera generata nel percorso di attivazione.
   /// Serve a far vedere valore prima di chiedere il metodo di pagamento.
   demoGeneratedAt  DateTime?

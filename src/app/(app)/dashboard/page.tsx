@@ -4,6 +4,7 @@ import { getLocale } from "next-intl/server";
 import { ArrowRight, ArrowUpRight, Briefcase, CalendarCheck, ChevronRight, CircleAlert, FileText, Inbox, LayoutGrid, MessageSquare, Send, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
 import { AppTopbar } from "@/components/design/topbar";
 import { WelcomeModal } from "@/components/welcome-modal";
+import { ProductTour } from "@/components/product-tour";
 import { DashboardLiveRefresh } from "@/components/dashboard-live-refresh";
 import { PostLoginCheckout } from "@/components/post-login-checkout";
 import { NewSearchButton } from "@/components/new-search-button";
@@ -56,7 +57,7 @@ export default async function DashboardPage() {
   const tr = (it: string, english: string) => en ? english : it;
   const lang = en ? "en" : "it";
 
-  const [stageData, replies, interviews, offers, opportunities, latestCv, cvProfileRow, onboarding, attention, recent, series] = await Promise.all([
+  const [stageData, replies, interviews, offers, opportunities, latestCv, cvProfileRow, onboarding, attention, recent, series, tourMeta] = await Promise.all([
     getApplicationStageCounts(user.id),
     getRecruiterReplies(user.id),
     getInterviewInvites(user.id),
@@ -78,6 +79,7 @@ export default async function DashboardPage() {
       },
     }),
     getDashboardTimeSeries(user.id).catch(() => null),
+    prisma.user.findUnique({ where: { id: user.id }, select: { productTourSeenAt: true } }),
   ]);
   const recentApps = recent.slice(0, 3);
   const activityItems = buildDashboardActivityFeed({
@@ -133,6 +135,7 @@ export default async function DashboardPage() {
   return (
     <>
       <WelcomeModal show={false} />
+      <ProductTour userKey={user.id} seen={Boolean(tourMeta?.productTourSeenAt)} />
       <DashboardLiveRefresh />
       <PostLoginCheckout />
       <AppTopbar title="Dashboard" actions={<NewSearchButton locale={locale} />} />
