@@ -150,7 +150,7 @@ async function main(){
   if(process.env.WORKSPACE_SHELL_ONLY) return;
 
   const rendered=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await dashboard()));
-  assert.ok(rendered.indexOf('class="dash-command"')<rendered.indexOf('class="dash-kpis"'), "The primary task precedes reports in the DOM");
+  assert.ok(rendered.indexOf('class="dash-kpis"')<rendered.indexOf('class="dash-command"') && rendered.indexOf('class="dash-command"')<rendered.indexOf('class="dash-grid"'), "Key metrics, actions and reports follow the same visual and keyboard order");
   assert.ok(checkedActivityProps, "The dashboard fixture renders the populated activity panel");
   const font = readFileSync("src/components/landing/fonts/InstrumentSerif-Regular.ttf").toString("base64");
   const compiledCss=buildDashboardFixtureCss(cssFiles).replace(
@@ -272,6 +272,12 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     }));
     assert.ok(await metricRegionsSeparate(),"Overview chart and value have their own columns and the context remains underneath");
     assert.equal(await desktopRows(),1,"Desktop KPIs share one row");
+    assert.ok(await page.locator(".dash").evaluate(dash => {
+      const kpis=dash.querySelector(".dash-kpis")!.getBoundingClientRect();
+      const actions=dash.querySelector(".dash-command")!.getBoundingClientRect();
+      return kpis.bottom<=actions.top;
+    }),"KPIs lead visually and in document order");
+    assert.equal(await page.locator(".dash .has-history .peak-kpi-plot").count(),3,"Only genuine historical KPI series are drawn");
     const signature=() => page.locator(".peak-kpi-card").first().evaluate(node=>{
       const css=getComputedStyle(node);
       const label=getComputedStyle(node.querySelector(".peak-kpi-label")!);
@@ -283,7 +289,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.deepEqual(await page.locator(".dash-stat-period").allTextContents(),["16 eventi · 30 gg","8 eventi · 30 gg","3 eventi · 30 gg"]);
     assert.equal(await page.locator('.pm-sidebar a[aria-current="page"]').getAttribute("href"),"/dashboard");
     // KPI tiles + panels share radius; command-jobs is intentionally a mint focal surface.
-    const radii=()=>page.locator(".dash-panel, .dash-command-next").evaluateAll(nodes=>new Set(nodes.map(el=>getComputedStyle(el).borderTopLeftRadius)).size);
+    const radii=()=>page.locator(".dash-panel").evaluateAll(nodes=>new Set(nodes.map(el=>getComputedStyle(el).borderTopLeftRadius)).size);
     assert.equal(await radii(),1,"Primary cards share one radius in dark mode");
     assert.equal(await page.locator(".dash-command-jobs").evaluate(el=>getComputedStyle(el).backgroundImage),await page.locator(".dash-panel").first().evaluate(el=>getComputedStyle(el).backgroundImage),"Matching roles shares the existing surface instead of introducing a separate highlight");
     const noPanelOverlap = async () => {
@@ -426,7 +432,7 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     const mobileOffer = page.locator('.dash-stat[data-kpi="offers"]');
     assert.equal(await mobileOffer.locator(".peak-kpi-plot").count(),0,"The compact offer tile has no fabricated history");
     const mobileOfferHeight=await mobileOffer.evaluate(el=>el.getBoundingClientRect().height);
-    assert.ok(mobileOfferHeight<=112,`The full-width offer total stays compact on a phone: ${mobileOfferHeight}px`);
+    assert.ok(mobileOfferHeight<=80,`The full-width offer total stays compact on a phone: ${mobileOfferHeight}px`);
     assert.ok(mobileLayout.offersBottom<=mobileLayout.navTop-4,`Offerte tile must clear bottom nav: offers ${mobileLayout.offersBottom} vs nav ${mobileLayout.navTop}`);
     const kpiValueTops=await page.locator(".dash-stat .peak-kpi-value").evaluateAll(nodes=>nodes.slice(0,2).map(el=>Math.round(el.getBoundingClientRect().top)));
     assert.ok(Math.abs(kpiValueTops[0]-kpiValueTops[1])<=2,`Paired KPI values should share a baseline: ${kpiValueTops}`);

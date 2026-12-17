@@ -238,7 +238,7 @@ async function testInteractions(messages: InboxMessage[]) {
       return [states[index], (value: any) => { states[index] = typeof value === "function" ? value(states[index]) : value; }];
     },
     useRef(initial: any) { const index = cursor++; return states[index] ?? (states[index] = { current: initial }); },
-    useMemo: (factory: () => unknown) => factory(), useEffect() {},
+    useMemo: (factory: () => unknown) => factory(), useEffect() {}, useLayoutEffect() {},
     useTransition: () => [false, (callback: () => void) => callback()],
   };
   const deps = componentDependencies(react, { refresh: () => { refreshCalls++; } }, (url: string, options: any) => {

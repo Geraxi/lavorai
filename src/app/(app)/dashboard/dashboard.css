@@ -678,3 +678,66 @@
   .dash .dash-command-jobs > span:not(.dash-command-icon) { font-size: 11px; line-height: 1.15; overflow-wrap: anywhere; }
   .dash .dash-command-jobs .dash-command-icon { display: none; }
 }
+
+/* The metrics lead. A single, low-profile action band below them separates
+   what to do next from the underlying activity, without a second hero. */
+.dash .dash-command { gap: 0; }
+.dash .dash-command-next {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+  border-inline-start-width: 1px;
+  box-shadow: none;
+}
+.dash .dash-command-jobs {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-inline-start: 0;
+  box-shadow: none;
+}
+.dash .dash-command-copy .pm-eyebrow { color: var(--pm-fg-2); }
+.dash .dash-command-jobs .dash-command-icon {
+  margin-inline-start: auto;
+  border-color: transparent;
+  background: transparent;
+  color: var(--pm-fg-2);
+}
+.dash .dash-grid > :is(.dash-trend, .dash-feed) :is(.pm-card-head, .pm-activity-head) {
+  border-block-end: 1px solid var(--pm-line);
+}
+.dash .dash-cv-trigger:focus-visible { outline-offset: -2px; }
+
+@media (min-width: 1024px) and (max-width: 1100px) {
+  .dash .dash-command { grid-template-columns: var(--dash-columns); }
+}
+@media (min-width: 641px) and (max-width: 1023px) {
+  .dash .dash-command-next {
+    border-start-end-radius: var(--dash-radius);
+    border-end-start-radius: 0;
+  }
+  .dash .dash-command-jobs {
+    border-start-end-radius: 0;
+    border-end-start-radius: var(--dash-radius);
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--dash-border);
+  }
+  .dash .dash-command-jobs:hover { border-inline-start-color: var(--pm-green); }
+}
+@media (max-width: 640px) {
+  .dash .dash-command { grid-template-columns: minmax(0, 1fr) minmax(0, .45fr); }
+  .dash .dash-command .pm-btn-primary { min-block-size: 40px; }
+}
+
+@media (max-width: 640px) {
+  /* The unpaired, history-free total does not need a blank chart column. */
+  .dash .dash-kpis > .dash-stat.is-static:last-child {
+    grid-template-columns: minmax(0, 1fr) minmax(0, .5fr);
+    grid-template-rows: auto auto;
+    align-content: center;
+    min-block-size: 64px;
+    column-gap: 12px;
+  }
+  .dash .dash-stat.is-static:last-child .peak-kpi-top { grid-area: 1 / 1; align-items: center; justify-content: flex-start; }
+  .dash .dash-stat.is-static:last-child .peak-kpi-main { grid-area: 1 / 2 / span 2; align-self: center; }
+  .dash .dash-stat.is-static:last-child .peak-kpi-reading { justify-items: end; }
+  .dash .dash-stat.is-static:last-child .peak-kpi-footer { grid-area: 2 / 1; padding-block-start: 0; border-block-start: 0; }
+}

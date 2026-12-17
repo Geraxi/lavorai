@@ -1,7 +1,7 @@
 "use client";
 
 import useSWR from "swr";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CompanyLogo } from "@/components/design/company-logo";
 import { Icon } from "@/components/design/icon";
 import { toast } from "sonner";
@@ -54,12 +54,18 @@ export function DetailDrawer({
     { shouldRetryOnError: false, revalidateOnFocus: false },
   );
   const drawerRef = useRef<HTMLElement>(null);
+  const titleId = useId();
   const tr = (it: string, en: string) => locale === "en" ? en : it;
 
   useEffect(() => {
     if (!open) return;
     const previousFocus = document.activeElement as HTMLElement | null;
-    drawerRef.current?.querySelector<HTMLButtonElement>("button[data-close]")?.focus();
+    const drawer = drawerRef.current;
+    const previousSiblings = [...(drawer?.parentElement?.children ?? [])].filter(
+      (el): el is HTMLElement => el instanceof HTMLElement && el !== drawer && !el.classList.contains("ds-drawer-backdrop") && !el.inert,
+    );
+    drawer?.querySelector<HTMLButtonElement>("button[data-close]")?.focus({ preventScroll: true });
+    previousSiblings.forEach(el => { el.inert = true; });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
       if (e.key !== "Tab") return;
@@ -69,7 +75,11 @@ export function DetailDrawer({
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
     };
     window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("keydown", onKey); previousFocus?.focus(); };
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      previousSiblings.forEach(el => { el.inert = false; });
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    };
   }, [open, onClose]);
 
   return (
@@ -78,26 +88,26 @@ export function DetailDrawer({
         className={`ds-drawer-backdrop${open ? " open" : ""}`}
         onClick={onClose}
       />
-      <aside ref={drawerRef} role="dialog" aria-modal={open || undefined} aria-hidden={!open} inert={!open} aria-label={tr("Dettaglio candidatura", "Application details")} className={`ds-drawer${open ? " open" : ""}`}>
+      <aside ref={drawerRef} role="dialog" aria-modal={open || undefined} aria-hidden={!open} inert={!open} aria-labelledby={open ? titleId : undefined} aria-label={tr("Dettaglio candidatura", "Application details")} className={`ds-drawer apps-drawer${open ? " open" : ""}`}>
         {app && (
           <>
             <div
-              className="flex items-center justify-between border-b"
+              className="apps-drawer-header"
               style={{
                 padding: "14px 20px",
                 borderColor: "var(--border-ds)",
               }}
             >
-              <div className="flex items-center gap-3">
+              <div className="apps-drawer-identity">
                 <CompanyLogo company={app.company} color={app.color} size={36} />
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: 15 }}>{app.role}</div>
+                  <h2 id={titleId} className="apps-drawer-title">{app.role}</h2>
                   <div style={{ fontSize: 12.5, color: "var(--fg-muted)" }}>
                     {app.company} · {app.location} · {app.mode}
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="apps-drawer-actions">
                 {app.jobUrl && (
                   <a
                     className="ds-btn ds-btn-sm ds-btn-ghost"
