@@ -4,21 +4,6 @@ import { usePathname } from "next/navigation";
 import { AppTopbar } from "@/components/design/topbar";
 import { AdminBell } from "@/components/admin-bell";
 import type { AdminAlert } from "@/lib/admin-alerts";
-import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
-import { AdminRangeSelect } from "@/components/admin-range-select";
-import { parseRange } from "@/components/admin-range";
-
-const RANGE_PAGES = ["/admin", "/admin/delivery", "/admin/jobs"];
-
-function RangeControlInner({ defaultDays }: { defaultDays: number }) {
-  const sp = useSearchParams();
-  return <AdminRangeSelect value={parseRange(sp.get("range") ?? undefined, defaultDays)} />;
-}
-function RangeControl({ defaultDays }: { defaultDays: number }) {
-  return <Suspense fallback={null}><RangeControlInner defaultDays={defaultDays} /></Suspense>;
-}
-
 const TITLES: Record<string, string> = {
   "/admin": "Panoramica",
   "/admin/reports": "Segnalazioni utenti",
@@ -46,8 +31,6 @@ export function AdminTopbar({ userName, email, alerts = [] }: { userName: string
   const pathname = usePathname() ?? "/admin";
   return (
     <AppTopbar title={TITLES[pathname] ?? "Area admin"} breadcrumb="Admin" actions={<>
-      {RANGE_PAGES.includes(pathname) && <RangeControl defaultDays={14} />}
-      <span className="adm-pill good adm-topbar-live"><span className="dot" />Live</span>
       <AdminBell alerts={alerts} />
       <span className="adm-avatar" aria-label={userName} title={email || userName}>{getInitials(userName)}</span>
     </>} />

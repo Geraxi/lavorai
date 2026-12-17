@@ -113,6 +113,7 @@ export default async function AdminJobsPage({ searchParams }: { searchParams?: P
     <div className="adm-page adm-jobs-page">
       <PageTitle
         title="Job pool & motore"
+        actions={<AdminRangeSelect value={DAYS} />}
       />
 
       <div className="adm-overview-kpis">
@@ -131,7 +132,6 @@ export default async function AdminJobsPage({ searchParams }: { searchParams?: P
               <div className="adm-card-title">Andamento annunci nel pool</div>
               <div className="adm-overview-chart-tools">
                 <ChartLegend items={[{ label: "Totale", color: "hsl(var(--primary))" }, { label: "Nuovi", color: "#60a5fa" }, { label: "Scaduti", color: "#f87171" }]} />
-                <AdminRangeSelect value={DAYS} />
               </div>
             </div>
             <div className="adm-card-body">
