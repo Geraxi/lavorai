@@ -29,7 +29,9 @@ const EMPLOYMENT_LABEL: Record<string, string> = { FULL_TIME: "Tempo pieno", PAR
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { id } = await params;
   const job = await prisma.job.findUnique({ where: { id } });
-  if (!job || !catalogueJobVisible(job)) return {};
+  if (!job || !catalogueJobVisible(job)) {
+    return { title: "Annuncio non disponibile", robots: { index: false, follow: true } };
+  }
   const closed = !!job.closedAt || jobValidThrough(job) < new Date();
   const where = isRemoteJob(job) ? "Remoto" : job.location ?? "Italia";
   const title = `${job.title} · ${job.company ?? "Azienda"} · ${where}`;
@@ -116,7 +118,10 @@ export default async function PublicJobPage({ params }: { params: Promise<Params
           </div>
 
           {closed ? (
-            <p className="gd-lead">Questo annuncio non è più attivo. LavorAI trova ogni giorno offerte simili e si candida al posto tuo.</p>
+            <div>
+              <p className="gd-lead">Questo annuncio non è più attivo.</p>
+              <Link href="/lavoro" className="gd-cta-btn" prefetch={false}>Vedi le offerte attive</Link>
+            </div>
           ) : (
             <aside className="gd-cta" style={{ marginTop: 0 }}>
               <h2 style={{ marginTop: 0 }}>Candidati a questa offerta in un clic</h2>
