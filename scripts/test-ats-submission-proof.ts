@@ -14,6 +14,7 @@ import {
 } from "../src/lib/portal-adapters/submission-proof";
 import * as securityCode from "../src/lib/application-security-code";
 import * as captcha from "../src/lib/portal-adapters/captcha";
+import { greenhouseCanonicalFormUrl } from "../src/lib/portal-adapters/greenhouse-form-url";
 import * as proofModule from "../src/lib/portal-adapters/submission-proof";
 
 // Synthetic fixtures only. Every browser, HTTP response and OTP mailbox is
@@ -356,7 +357,13 @@ async function testRealAshbyAndOtp() {
     assert.equal(result.ok, success); assert.equal(page.clicks, 1);
     if (success) assert.ok(result.receipt);
   }
-  const { submitWithSecurityCode } = loadAdapter("greenhouse", deps);
+  const { submitWithSecurityCode, buildApplyUrlCandidates } = loadAdapter("greenhouse", {
+    ...deps,
+    "./greenhouse-form-url": { greenhouseCanonicalFormUrl },
+  });
+  const targets = buildApplyUrlCandidates("https://boards.greenhouse.io/acme/jobs/4321?gh_src=fixture");
+  assert.equal(targets[0], "https://job-boards.greenhouse.io/acme/jobs/4321?gh_src=fixture");
+  assert.ok(targets.includes("https://boards.greenhouse.io/acme/jobs/4321/apply"), "legacy fallback retained");
   let reads = 0;
   const page = new MockPage(); page.codeVisible = true;
   page.snapshots.before.url = restFixtures[0][1]; page.snapshots.after.url = restFixtures[0][1];
