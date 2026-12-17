@@ -187,13 +187,6 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     await weekly.hover();
     await page.locator(".dash-chart-key b").first().waitFor();
     assert.deepEqual(await page.locator(".dash-chart-key b").allTextContents(),["10","4"]);
-    await page.setViewportSize({width:1024,height:768});
-    await painted();
-    assert.equal(await desktopRows(),1,"The already-live 1024px KPI breakpoint stays in one row");
-    assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth===el.clientWidth),"No horizontal overflow at the 1024px breakpoint");
-    await page.setViewportSize({width:1280,height:800});
-    await painted();
-    await resetDashboardScroll();
     await page.locator(".workspace-topbar").hover();
     await weekly.focus();
     await weekly.press("Enter");
@@ -318,6 +311,13 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     await assertFullOverview();
     await noPanelOverlap();
     assert.ok(await page.locator(".dash-command").evaluate(el=>el.getBoundingClientRect().bottom<=480),"Laptop KPIs + command stay high");
+    await page.setViewportSize({width:1024,height:768});
+    await painted();
+    assert.equal(await desktopRows(),1,"The already-live 1024px KPI breakpoint stays in one row");
+    assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth===el.clientWidth),"No horizontal overflow at the 1024px breakpoint");
+    await page.setViewportSize({width:1280,height:800});
+    await painted();
+    await resetDashboardScroll();
     await page.locator(".workspace-topbar").hover();
     await page.evaluate(()=>document.documentElement.dataset.theme="light");
     await painted();
