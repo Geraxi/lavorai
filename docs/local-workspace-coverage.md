@@ -18,6 +18,12 @@ This matrix covers synthetic fixtures only. No external platform test or product
 | Submission truth | accepted only after fixture201 and exact receipt; fixture422 is rejected, unknown never automatically retried |
 | Isolation | loopback/development/flag/origin API guards; per-owner Chromium context; fixture interception rejects external request; no production credentials/data |
 
+## Owned application browser pilot
+
+The disabled worker-side composition in `owned-application-browser.ts` binds the synthetic application and its browser session to the authenticated account on each operation. It reuses the workspace engine for the per-account creation lock, one-browser cap, isolated contexts and expiry. Direct controls cannot simulate the final submit; the explicit reviewed revision and one process-local final boundary are separate. The Chromium test drives two synthetic accounts and checks cross-account isolation, stale controls, cookies and local storage, blocked external HTTP/WebSocket requests, expiry and a single correlated fixture receipt. No new HTTP route, production environment switch, employer destination, hosted browser service or applicant data.
+
+The fixture's in-memory bindings and final boundary are **not durable across replicas or restart**. Production still requires a separate worker/runtime, durable account/session leases, a durable one-click and receipt ledger, and approved data, destination and egress constraints. Do not register this pilot as a production route.
+
 ## Remaining limits
 
 No Obscura runtime, model reasoning, live video, persistent sessions, production authentication, VM isolation, arbitrary external navigation, universal form support or real PDF/DOCX validation. Browser snapshots are refreshed images. Documents are synthetic text files. Restart intentionally loses in-memory state and cannot resume an application; this is not a production durability guarantee. A user can create a new explicitly synthetic demo after closure; this is not permission to retry a real uncertain application.

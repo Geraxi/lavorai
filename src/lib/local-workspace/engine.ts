@@ -1,6 +1,6 @@
 import {checkControl} from './control';
 import { randomUUID,createHash } from 'node:crypto';
-import type { Browser, Page } from 'playwright';
+import type { Browser, LaunchOptions, Page } from 'playwright';
 import {documents,chooseDocument,digest,facts,validateAnswer,candidate,type DemoScenario,type DemoDocument,type Pending} from './facts';
 export type BrowserEngineId = 'chromium'|'obscura';
 export const browserEngines = {chromium:{available:true,mode:'local fixture'},obscura:{available:false,reason:'Not installed or validated'}} as const;
@@ -12,27 +12,37 @@ const fixture=`<!doctype html><html><head><style>body{font:16px system-ui;backgr
 export class WorkspaceEngine {
  sessions=new Map<string,State>();
  private creating=new Set<string>();
- constructor(private ttl=10*60_000){}
+ constructor(private ttl=10*60_000, private launch?: (options: LaunchOptions) => Promise<Browser>){}
  async create(owner:string,engineId:BrowserEngineId='chromium',scenario:DemoScenario='standard'){
   if(!['standard','ambiguous_cv','missing_letter','unsupported','upload_rejection'].includes(scenario))throw Error('Unknown synthetic scenario');
   if(engineId!=='chromium')throw Error('Obscura is unavailable; no silent engine substitution');
   if(this.creating.has(owner))throw Error('Session creation already in progress');
-  if([...this.sessions.values()].filter(s=>!['expired','closed','unknown','accepted'].includes(s.status)).length+this.creating.size>=3)throw Error('Local session capacity reached. Close an existing session.');
-  if([...this.sessions.values()].some(s=>s.owner===owner&&!['closed','expired'].includes(s.status)))throw Error('A session already exists for this local owner.');
+  // The outcome record can outlive its browser. A closed connection no longer
+  // occupies a slot, even if its verified receipt or rejection stays visible.
+  const active=[...this.sessions.values()].filter(s=>s.browser.isConnected());
+  if(active.length+this.creating.size>=3)throw Error('Local session capacity reached. Close an existing session.');
+  if(active.some(s=>s.owner===owner))throw Error('A session already exists for this local owner.');
   this.creating.add(owner);
   try {
-  const {chromium}=await import('playwright');
-  const browser=await chromium.launch({headless:true,env:{PATH:process.env.PATH||'/usr/bin:/bin',HOME:process.env.HOME||'',TMPDIR:process.env.TMPDIR||'/tmp'}});
-  const context=await browser.newContext({viewport:{width:800,height:720},serviceWorkers:'block'});const page=await context.newPage();
+  const launch=this.launch ?? (async (options: LaunchOptions) => (await import('playwright')).chromium.launch(options));
+  const browser=await launch({headless:true,args:['--disable-background-networking'],env:{PATH:process.env.PATH||'/usr/bin:/bin',HOME:process.env.HOME||'',TMPDIR:process.env.TMPDIR||'/tmp'}});
+  try {
+  const context=await browser.newContext({viewport:{width:800,height:720},serviceWorkers:'block',acceptDownloads:false});
+  await context.routeWebSocket('**/*',socket=>socket.close());
+  const page=await context.newPage();
   const s={scenario,docs:documents(scenario).filter(d=>scenario!=='missing_letter'||d.kind!=='letter'),selected:[],pending:[],uploadEvidence:[],receiptEvidence:null,id:'demo_'+randomUUID(),owner,revision:0,controller:'agent',status:'ready',expiresAt:Date.now()+this.ttl,answer:'',posts:0,submitStarted:false,receipt:null,events:['Local Chromium connected. Only synthetic fixture data is available.'],browser,page,busy:false} as State;
   await context.route('**/*',async route=>{const r=route.request();if(r.url()===fixtureUrl&&r.method()==='GET')return route.fulfill({contentType:'text/html; charset=utf-8',body:fixture});if(r.url()==='https://fixture.invalid/candidate'&&r.method()==='POST'&&s.submitStarted&&s.status==='submitting'&&Date.now()<s.expiresAt&&s.posts===0){s.posts++;try{const payload=r.postDataBuffer();if(!payload)throw Error('Missing multipart payload');const form=await new Request('http://fixture.invalid',{method:'POST',headers:{'content-type':r.headers()['content-type']},body:new Uint8Array(payload)}).formData();const received=[];for(const d of s.selected){const file=form.get(d.kind==='cv'?'cv':'letter');if(!file||typeof file==='string')throw Error('Required file missing');const bytes=Buffer.from(await file.arrayBuffer());const hash=createHash('sha256').update(bytes).digest('hex');if(file.name!==d.name||file.type!==d.type||hash!==digest(d).sha256)throw Error('Fixture rejected mismatched document');received.push({...digest(d),received:true});}if(received.length!==2||s.scenario==='upload_rejection')throw Error('Fixture rejected upload');s.receiptEvidence={documents:received,answers:{headline:form.get('headline'),years:form.get('years'),start:form.get('start'),contact:form.get('contact'),figma:form.get('figma')==='on',arrangement:form.get('arrangement')}};return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({id:'fixture_'+s.id,evidence:s.receiptEvidence})});}catch{return route.fulfill({status:422,contentType:'application/json',body:JSON.stringify({error:'Fixture upload validation rejected'})});}}return route.abort();});
   browser.on('disconnected',()=>{if(!['accepted','rejected','closed','expired','unknown'].includes(s.status)){s.status=s.submitStarted?'unknown':'disconnected';s.controller='none';s.revision++;s.events.push('Local browser disconnected. No automatic restart or submission retry.');}});
-  try{await page.goto(fixtureUrl);this.sessions.set(s.id,s);s.timer=setTimeout(()=>{s.status=['accepted','rejected','closed'].includes(s.status)?s.status:s.submitStarted&&!s.receipt?'unknown':'expired';s.controller='none';s.revision++;void browser.close();},this.ttl);s.timer.unref();return this.view(s);}catch(e){await browser.close();throw e;}
+  await page.goto(fixtureUrl);
+  if(Date.now()>=s.expiresAt)throw Error('Local browser expired during startup');
+  this.sessions.set(s.id,s);s.timer=setTimeout(()=>{s.status=['accepted','rejected','closed'].includes(s.status)?s.status:s.submitStarted&&!s.receipt?'unknown':'expired';s.controller='none';s.revision++;void browser.close().catch(()=>{});},s.expiresAt-Date.now());s.timer.unref();return this.view(s);
+  }catch(e){await browser.close().catch(()=>{});throw e;}
   } finally {this.creating.delete(owner);}
  }
  private get(id:string,owner:string){const s=this.sessions.get(id);if(!s||s.owner!==owner)throw Error('Session unavailable');return s;}
  private view(s:State){return {pending:s.pending,documents:s.docs.map(digest),selectedDocuments:s.selected.map(d=>({...digest(d),content:d.content})),facts,uploadEvidence:s.uploadEvidence,receiptEvidence:s.receiptEvidence,id:s.id,revision:s.revision,controller:s.controller,status:s.status,expiresAt:s.expiresAt,answer:s.answer,posts:s.posts,receipt:s.receipt,events:[...s.events],engine:'Chromium · real local fixture',obscura:'Unavailable — not installed or tested'};}
- async snapshot(id:string,owner:string){const s=this.get(id,owner);const image=['closed','expired','unknown','disconnected'].includes(s.status)?null:await s.page.screenshot({type:'jpeg',quality:65}).then(b=>'data:image/jpeg;base64,'+b.toString('base64')).catch(()=>null);return {...this.view(s),image};}
+ inspect(id:string,owner:string){return this.view(this.get(id,owner));}
+ async snapshot(id:string,owner:string){const s=this.get(id,owner);const image=!s.browser.isConnected()||['closed','expired','unknown','disconnected'].includes(s.status)?null:await s.page.screenshot({type:'jpeg',quality:65}).then(b=>'data:image/jpeg;base64,'+b.toString('base64')).catch(()=>null);return {...this.view(s),image};}
  async act(id:string,owner:string,revision:number,action:Action,answer?:string,input?:BrowserInput,resolution?:{key:string;value:unknown}){
   const s=this.get(id,owner);if(s.busy||revision!==s.revision)throw Error('Control changed. Refresh before acting.');
   if(action==='close'){s.controller='none';s.status=s.submitStarted&&!s.receipt&&s.status!=='rejected'?'unknown':'closed';s.revision++;clearTimeout(s.timer);await s.browser.close();return this.view(s);}
@@ -89,7 +99,7 @@ export class WorkspaceEngine {
    }
    else if(action==='submit'||action==='uncertain'){
     if(s.controller!=='agent'||s.status!=='prepared'||!s.answer||s.submitStarted)throw Error('Prepared data, answer and agent control required');
-    await this.verifyReady(s);s.submitStarted=true;s.status='submitting';
+    await this.verifyReady(s);if(Date.now()>=s.expiresAt)throw Error('Local browser expired before submission');s.submitStarted=true;s.status='submitting';
     if(action==='uncertain'){s.status='unknown';s.controller='none';s.events.push('Simulated transport uncertainty. Submission marker retained; retry is blocked.');await s.browser.close();}
     else {await s.page.evaluate(()=>{(window as unknown as {fixtureSubmitAllowed:boolean}).fixtureSubmitAllowed=true;});await s.page.locator('button').click();await s.page.waitForFunction(()=>/Fixture receipt:|Fixture rejected upload/.test(document.querySelector('#result')?.textContent||''),{},{timeout:3000});if(s.posts!==1)throw Error('Unexpected fixture POST count');if(!s.receiptEvidence){s.status='rejected';s.controller='none';s.events.push('Local fixture rejected upload with HTTP 422. No success claimed and no automatic retry.');return this.view(s);}s.receipt='fixture_'+s.id;s.status='accepted';s.controller='none';s.events.push('Local fixture returned HTTP 201 with a receipt. No employer was contacted.');}
    }else throw Error('Unsupported action');
