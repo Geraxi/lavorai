@@ -7,6 +7,8 @@ import { ROLLOUT_BUDGET_HELD_MESSAGE } from "../src/lib/application-rollout";
 import { JOB_CLOSED_HELD_MESSAGE, JOB_LIVENESS_UNKNOWN_HELD_MESSAGE } from "../src/lib/job-liveness";
 import { SKIPPED_ATS_MANUAL_MESSAGE } from "../src/lib/ats-skip-hosts";
 import { submissionSubjectKey } from "../src/lib/application-submission-budget";
+import { applicationDeliveryView } from "../src/lib/application-delivery-view";
+import { PREPARED_MATERIALS_REVIEW_MESSAGE, resolvePreparedMaterialsReuse } from "../src/lib/prepared-application-reuse";
 
 // ── posting keys ───────────────────────────────────────────────────────
 const gh = ["https://boards.greenhouse.io/acme/jobs/123", "https://job-boards.greenhouse.io/acme/jobs/123?gh_src=abc", "https://careers.acme.example/?gh_jid=123", "https://boards.greenhouse.io/embed/job_app?for=acme&token=123"];
@@ -195,5 +197,38 @@ const me = { id: "a1", userId: "u1", jobId: "j1", job: { url: "https://boards.gr
   assert(begin.includes("errorMessage: DUPLICATE_POSTING_MESSAGE"));
   const rollout = readFileSync(new URL("../src/lib/application-rollout.ts", import.meta.url), "utf8");
   assert(/export function historicalRetriesBlocked\(\): boolean \{ return true; \}/.test(rollout), "historicalRetriesBlocked() must stay");
+  // No files, credentials, or workers: exercise the retry material decision with synthetic buffers.
+  const paths = { cvDocxPath: "cv.docx", coverLetterPath: "letter.docx" };
+  const exactLetter = "  My approved letter.\n\nOriginal line breaks.  ";
+  const fakeRead = async (path: string) => Buffer.from(path);
+  const reusable = await resolvePreparedMaterialsReuse({ ...paths, coverLetterText: exactLetter }, fakeRead);
+  assert.equal(reusable.kind, "reuse");
+  if (reusable.kind === "reuse") {
+    assert.equal(reusable.coverLetterText, exactLetter);
+    assert.equal(reusable.cvBuffer.toString(), paths.cvDocxPath);
+    assert.equal(reusable.clBuffer.toString(), paths.coverLetterPath);
+  }
+  let reads = 0;
+  const countRead = async () => { reads++; return Buffer.from("document"); };
+  for (const badLetter of [null, "", "   ", "(reused)", "  (REUSED)\n"]) {
+    assert.equal((await resolvePreparedMaterialsReuse({ ...paths, coverLetterText: badLetter }, countRead)).kind, "review");
+  }
+  assert.equal((await resolvePreparedMaterialsReuse({ cvDocxPath: paths.cvDocxPath, coverLetterPath: null, coverLetterText: exactLetter }, countRead)).kind, "review");
+  assert.equal((await resolvePreparedMaterialsReuse({ cvDocxPath: null, coverLetterPath: null, coverLetterText: null }, countRead)).kind, "new");
+  assert.equal(reads, 0, "Review decisions do not read invalid artifacts");
+  assert.equal((await resolvePreparedMaterialsReuse({ ...paths, coverLetterText: exactLetter }, async () => Buffer.alloc(0))).kind, "review");
+  assert.equal((await resolvePreparedMaterialsReuse({ ...paths, coverLetterText: exactLetter }, async () => { throw new Error("unreadable"); })).kind, "review");
+
+  const materialFailure = { ...base, status: "failed", errorMessage: PREPARED_MATERIALS_REVIEW_MESSAGE };
+  const materialLifecycle = deriveApplicationLifecycle(materialFailure);
+  assert.equal(materialLifecycle.failureReason, "prepared_materials_need_review");
+  assert.equal(materialLifecycle.nextAction, "apply_manually");
+  assert.equal(applicationDeliveryView(materialFailure).detail, PREPARED_MATERIALS_REVIEW_MESSAGE);
+  assert.equal(automaticRetryDecision(materialFailure, materialLifecycle, { retriesBlocked: false }).automatic, false);
+  const worker = readFileSync(new URL("../src/lib/application-worker.ts", import.meta.url), "utf8");
+  const preparationWrite = worker.slice(worker.indexOf("const prepared = await"), worker.indexOf("if (prepared.count"));
+  assert.match(preparationWrite, /\.\.\.\(result \? \{\s+atsScore: result\.atsScore,\s+suggestionsJson: JSON\.stringify\(result\.suggestions\),\s+coverLetterText,\s+\} : \{\}\)/,
+    "No score or cover letter write when optimization is skipped; null and real scores both survive");
+  assert.match(worker, /materials\.kind === "reuse" \? materials\.coverLetterText : result\?\.coverLetter/);
   console.log("PASS application lifecycle: explicit status mapping for every legacy shape, typed failures, evidence (no PII, internal-only screenshots), manual fallback, bounded retry rules (never after possible submission), one submission per user+posting.");
 })().catch((error) => { console.error(error); process.exit(1); });
