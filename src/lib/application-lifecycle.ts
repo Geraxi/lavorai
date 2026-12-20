@@ -21,6 +21,7 @@ import { JOB_CLOSED_HELD_MESSAGE, JOB_LIVENESS_UNKNOWN_HELD_MESSAGE } from "@/li
 import { isAiCreditFailure } from "@/lib/credit-failure-retry";
 import { DUPLICATE_POSTING_MESSAGE } from "@/lib/posting-key";
 import { SKIPPED_ATS_MANUAL_MESSAGE } from "@/lib/ats-skip-hosts";
+import { PREPARED_MATERIALS_REVIEW_MESSAGE } from "@/lib/prepared-application-reuse";
 import type { Prisma } from "@prisma/client";
 import { attemptOutcomeLabel, deriveAttemptOutcome, type AttemptOutcome } from "@/lib/attempt-outcome";
 
@@ -30,7 +31,7 @@ export const LIFECYCLE_STATUSES = [
 export type LifecycleStatus = (typeof LIFECYCLE_STATUSES)[number];
 
 export type FailureReason =
-  | "job_closed" | "duplicate_posting" | "ai_unavailable" | "transient_error" | "cv_missing"
+  | "job_closed" | "duplicate_posting" | "ai_unavailable" | "transient_error" | "cv_missing" | "prepared_materials_need_review"
   | "ats_form_unsupported" | "email_bounced" | "email_rejected" | "email_complaint" | "cancelled" | "unknown";
 
 export type ManualReason =
@@ -135,6 +136,7 @@ export const FAILURE_MESSAGES: Record<FailureReason, Localized> = {
   ai_unavailable: { it: "Il servizio che prepara CV e lettera non era disponibile. Nessun invio effettuato.", en: "The service that prepares your CV and letter was unavailable. Nothing was sent." },
   transient_error: { it: "Errore temporaneo prima dell'invio. Nessun invio effettuato.", en: "A temporary error happened before sending. Nothing was sent." },
   cv_missing: { it: "Manca il CV nel tuo profilo. Caricalo per preparare le candidature.", en: "Your profile has no CV. Upload one to prepare applications." },
+  prepared_materials_need_review: { it: PREPARED_MATERIALS_REVIEW_MESSAGE, en: "Previously prepared materials are incomplete or unreadable. Review your CV and cover letter before applying on the employer’s site; no new automatic submission." },
   ats_form_unsupported: { it: "Il modulo del portale non è compilabile in automatico. Nessun invio effettuato.", en: "The portal form could not be filled automatically. Nothing was sent." },
   email_bounced: { it: "L'email al recruiter è tornata indietro (indirizzo non valido). Non la reinviamo.", en: "The email to the recruiter bounced. We will not resend it." },
   email_rejected: { it: "Il provider email ha rifiutato l'invio. Nessuna email consegnata.", en: "The email provider rejected the send. No email was delivered." },
@@ -176,6 +178,7 @@ export function classifyFailure(input: Pick<LifecycleInput, "status" | "submitCo
   if (input.submitConfirmation === "JOB_CLOSED" || input.submitConfirmation === "EXPIRED" || message === JOB_CLOSED_HELD_MESSAGE || /annuncio (?:non più online|chiuso)/i.test(message)) return "job_closed";
   if (message === DUPLICATE_POSTING_MESSAGE) return "duplicate_posting";
   if (isAiCreditFailure(message)) return "ai_unavailable";
+  if (message === PREPARED_MATERIALS_REVIEW_MESSAGE) return "prepared_materials_need_review";
   if (/^CV utente mancante/i.test(message)) return "cv_missing";
   if (/form_not_found|Submit sul portale .* non confermato|^Portal [^:]+:/i.test(message)) return "ats_form_unsupported";
   if (TRANSIENT_PATTERN.test(message)) return "transient_error";
@@ -326,6 +329,7 @@ export function deriveApplicationLifecycle(
   } else if (input.status === "failed" || input.status === "cancelled") {
     status = "failed";
     failureReason = classifyFailure(input);
+    if (failureReason === "prepared_materials_need_review") nextAction = "apply_manually";
   } else if (input.status === "needs_answers") {
     status = "draft"; nextAction = "answer_questions";
     messageOverride = { it: "Il modulo ha domande a cui solo tu puoi rispondere. Rispondi per completare l'invio.", en: "The form has questions only you can answer. Answer them to complete the submission." };

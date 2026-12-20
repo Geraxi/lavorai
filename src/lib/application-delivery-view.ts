@@ -1,5 +1,6 @@
 import { hasVerifiedSubmissionReceipt } from "@/lib/submission-receipt";
 import { ROLLOUT_BUDGET_HELD_MESSAGE } from "@/lib/application-rollout";
+import { PREPARED_MATERIALS_REVIEW_MESSAGE } from "@/lib/prepared-application-reuse";
 
 export interface DeliveryView {
   phase: "confirmed" | "accepted" | "delivered" | "failed" | "unconfirmed" | "pending" | "manual";
@@ -71,6 +72,9 @@ export function applicationDeliveryView(app: {
   if (app.submitConfirmation === "UNCONFIRMED" || app.submitConfirmation === "SUBMISSION_STARTED" || email?.status === "unknown" || app.status === "success") {
     return { phase: "unconfirmed", label: "Esito da verificare", tone: "warning",
       detail: "Manca una prova verificabile. Non effettuiamo un nuovo invio per evitare duplicati; controlla il portale o le email ricevute." };
+  }
+  if (app.status === "failed" && app.errorMessage === PREPARED_MATERIALS_REVIEW_MESSAGE) {
+    return { phase: "failed", label: "Materiali da verificare", tone: "warning", detail: PREPARED_MATERIALS_REVIEW_MESSAGE };
   }
   if (app.status === "failed" || app.status === "cancelled" || app.submitConfirmation === "JOB_CLOSED") {
     return { phase: "failed", label: "Non inviata", tone: "warning", detail: "La preparazione o l'invio è stato fermato. Non è un rifiuto da parte dell'azienda." };
