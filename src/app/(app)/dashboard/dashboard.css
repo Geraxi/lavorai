@@ -631,3 +631,50 @@
 }
 
 
+
+/* Working hierarchy: the next action leads, metrics and activity explain it,
+   and the personal CV/recents sit on quiet surfaces below. */
+.dash .dash-greeting h1 {
+  font-family: var(--font-inter), system-ui, sans-serif;
+  letter-spacing: -.035em;
+}
+.dash .dash-command-next {
+  background: var(--dash-surface);
+  border-inline-start: 2px solid color-mix(in srgb, var(--pm-green) 75%, var(--dash-border));
+}
+.dash .dash-command-copy .pm-eyebrow { color: var(--pm-green); }
+.dash .dash-command .pm-btn-primary {
+  border-radius: var(--wk-control-radius,8px);
+  background: var(--wk-primary-fill,hsl(var(--primary)));
+  color: var(--wk-primary-ink,var(--primary-fg-ds));
+}
+.dash .dash-command .pm-btn-primary:hover {
+  filter: none;
+  background: color-mix(in srgb,var(--wk-primary-fill,hsl(var(--primary))) 93%,var(--wk-primary-ink,#041d13));
+}
+.dash .dash-command-jobs {
+  border-color: var(--dash-border);
+}
+.dash .dash-command-jobs strong {
+  border: 0; background: transparent; padding: 0;
+  min-inline-size: 27px; min-block-size: 24px;
+}
+.dash .dash-grid > :is(.dash-activity,.dash-cv-panel) {
+  background: color-mix(in srgb,var(--workspace-surface) 73%,transparent);
+  box-shadow: none;
+}
+.dash .dash-cv-action {
+  color: var(--pm-fg);
+  background: transparent;
+  border-radius: 6px;
+  border: 1px solid var(--dash-border);
+}
+.dash .dash-cv-action svg { color: var(--pm-muted); }
+@media (max-width: 640px) {
+  .dash .dash-command { grid-template-columns: minmax(0, 2.45fr) minmax(0, 1fr); gap: 7px; }
+  .dash .dash-command-next { padding: 8px; gap: 7px; }
+  .dash .dash-command h2 { font-size: 13px; }
+  .dash .dash-command-jobs { flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; padding: 8px; }
+  .dash .dash-command-jobs > span:not(.dash-command-icon) { font-size: 11px; line-height: 1.15; overflow-wrap: anywhere; }
+  .dash .dash-command-jobs .dash-command-icon { display: none; }
+}

@@ -26,3 +26,10 @@ La lettura usa due colonne e tiene i dati della candidatura in linea, senza una 
 ### Card KPI
 
 Panoramica admin è il riferimento visivo. Dashboard, Analisi, Candidature, Inbox e pagine amministrative riusano `PeakKpiCard`: fondo neutro, etichetta, icona, valore e contesto sotto la linea. Le pagine definiscono la griglia, non l'aspetto della card. Le tinte identificano gli stati o le serie, non cambiano la superficie. I totali privi di storico restano senza grafico; il contesto dei contatori Inbox è disponibile anche senza aggiungere testo visibile.
+
+### Gerarchia operativa
+
+- Dashboard: il prossimo passo viene prima dei riepiloghi anche nell’ordine da tastiera. Andamento e Attività restano in prima vista su desktop; storico recente e CV hanno superfici più discrete. Non spostare controlli con il mouse e non trasformare ogni icona in un accento.
+- Impostazioni: un indice separa account, posta, password, piano, privacy e dati. Su telefono diventa una riga di collegamenti che va a capo; non apre un nuovo menu.
+- Admin: l’intestazione mette insieme titolo e azioni. Diagnostica mostra lo stato delle connessioni, non un report grezzo. Le metriche, i filtri, le autorizzazioni e le azioni restano gli stessi.
+- In tutto lo spazio autenticato, i controlli condividono altezza minima, raggio, focus leggibile e stati disabilitato/errore, eccetto controlli volutamente densi come la paginazione. La landing pubblica mantiene la sua identità separata.

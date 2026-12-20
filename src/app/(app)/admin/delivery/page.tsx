@@ -227,7 +227,6 @@ export default async function AdminDeliveryPage({ searchParams }: { searchParams
         <div className="adm-card">
           <div className="adm-card-head" style={{ alignItems: "center" }}>
             <div className="adm-card-title">Consegne per portale</div>
-            <AdminRangeSelect value={DAYS} />
           </div>
           <div className="adm-th adm-delivery-portal-head">
             <div>Portale</div><div style={{ textAlign: "right" }}>Tentate</div><div style={{ textAlign: "right" }}>Confermate</div><div style={{ textAlign: "right" }}>Tasso</div>
