@@ -29,18 +29,20 @@
   transition: border-color .16s ease, background-color .16s ease;
 }
 
+/* Main's cohesive-workspace keeps a quiet near-opaque tile surface in dark mode. */
 :root:not([data-theme="light"]) .cohesive-workspace .peak-kpi-card {
   --peak-surface: color-mix(in srgb, #12181a 97%, #f2f7f4);
   --peak-border: rgba(200, 245, 225, .16);
 }
-/* Distinguish evidence and warnings; ordinary metrics share the quiet default.
-   Steel/teal tones are used for the chart ink, not a different-colored tile. */
-.peak-kpi-card.accent-mint { --peak-color: var(--pm-green); --peak-icon-ink: var(--pm-green); }
-.peak-kpi-card.accent-amber { --peak-color: var(--pm-amber); --peak-icon-ink: var(--pm-amber); }
-.peak-kpi-card.accent-red { --peak-color: var(--pm-red); --peak-icon-ink: var(--pm-red); }
-.peak-kpi-card.accent-blue,
-.peak-kpi-card.accent-cyan,
-.peak-kpi-card.accent-violet { --peak-color: color-mix(in srgb, #80a8cc 72%, var(--pm-fg)); }
+/* Mo-glass: each metric category carries its own pastel accent on the icon
+   chip and its sparkline; the tile surface stays neutral (set above).
+   See DESIGN.mo-glass.md. */
+.peak-kpi-card.accent-mint { --peak-color: var(--acc-mint); --peak-icon-ink: var(--acc-mint); }
+.peak-kpi-card.accent-amber { --peak-color: var(--acc-peach); --peak-icon-ink: var(--acc-peach); }
+.peak-kpi-card.accent-red { --peak-color: var(--acc-rose); --peak-icon-ink: var(--acc-rose); }
+.peak-kpi-card.accent-cyan { --peak-color: var(--acc-sky); --peak-icon-ink: var(--acc-sky); }
+.peak-kpi-card.accent-blue { --peak-color: var(--acc-sky); --peak-icon-ink: var(--acc-sky); }
+.peak-kpi-card.accent-violet { --peak-color: var(--acc-violet); --peak-icon-ink: var(--acc-violet); }
 .peak-kpi-field {
   position: absolute;
   inset: 0;
@@ -61,11 +63,11 @@
   display: grid;
   place-items: center;
   flex: none;
-  inline-size: 23px;
-  block-size: 23px;
-  border-radius: 6px;
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 8px;
   color: var(--peak-icon-ink);
-  background: color-mix(in srgb, var(--peak-icon-ink) 9%, var(--pm-inset));
+  background: color-mix(in srgb, var(--peak-icon-ink) 16%, transparent);
 }
 .peak-kpi-label { color: var(--peak-muted); font-size: 12px; font-weight: 620; line-height: 1.3; overflow-wrap: anywhere; }
 .peak-kpi-main { min-inline-size: 0; display: grid; align-items: start; }

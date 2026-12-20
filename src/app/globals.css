@@ -89,6 +89,34 @@
     --radius: 8px;
     --radius-sm: 4px;
     --radius-lg: 12px;
+
+    /* ── Mo-glass tokens (dark) — see DESIGN.mo-glass.md ─────────────── */
+    --glass-canvas:
+      radial-gradient(1000px 720px at 100% 0%, #1b2b52 0%, transparent 56%),
+      radial-gradient(900px 720px at 2% 96%, #3a1c36 0%, transparent 56%),
+      radial-gradient(880px 720px at 100% 100%, #0f3b30 0%, transparent 56%),
+      linear-gradient(150deg, #0c1020 0%, #0a0b12 48%, #0a1310 100%);
+    --glass-surface: rgba(255, 255, 255, 0.055);
+    --glass-surface-2: rgba(255, 255, 255, 0.085);
+    --glass-hairline: rgba(255, 255, 255, 0.10);
+    --glass-hairline-top: rgba(255, 255, 255, 0.14);
+    --glass-blur: 18px;
+    --radius-card: 20px;
+    --radius-control: 12px;
+    --shadow-card: inset 0 1px 0 rgba(255,255,255,0.05), 0 20px 50px -26px rgba(0,0,0,0.72);
+    --shadow-card-hover: inset 0 1px 0 rgba(255,255,255,0.08), 0 28px 64px -24px rgba(0,0,0,0.82);
+    --ink: #f3f5f9;
+    --ink-2: #c3c9d6;
+    --ink-muted: #8b93a3;
+    --ink-faint: #5b6476;
+    --acc-violet: #a99bff; --acc-violet-bg: rgba(140, 124, 246, 0.16);
+    --acc-mint: #4fe0a6;   --acc-mint-bg: rgba(52, 211, 153, 0.16);
+    --acc-peach: #ffb080;  --acc-peach-bg: rgba(251, 146, 60, 0.16);
+    --acc-sky: #6fc8f7;    --acc-sky-bg: rgba(56, 189, 248, 0.16);
+    --acc-amber: #f2c14e;  --acc-amber-bg: rgba(234, 179, 8, 0.16);
+    --acc-rose: #ff8aa0;   --acc-rose-bg: rgba(244, 63, 94, 0.16);
+    --ease-glass: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --dur-1: 160ms; --dur-2: 220ms; --dur-3: 320ms;
   }
 
   /* Tema CHIARO: attivato dal toggle (localStorage "lavorai-theme" =
@@ -150,6 +178,34 @@
     --border: 150 8% 88%;
     --input: 150 8% 88%;
     --ring: 155 50% 34%;
+
+    /* ── Mo-glass tokens (light) — see DESIGN.mo-glass.md ────────────── */
+    --glass-canvas:
+      radial-gradient(880px 680px at 100% 0%, #e4daff 0%, transparent 52%),
+      radial-gradient(820px 640px at 0% 100%, #ffdfce 0%, transparent 54%),
+      radial-gradient(840px 660px at 100% 100%, #c9f1dc 0%, transparent 54%),
+      linear-gradient(135deg, #ded4f8 0%, #d9e6f7 48%, #d6efe8 100%);
+    --glass-surface: rgba(255, 255, 255, 0.72);
+    --glass-surface-2: rgba(255, 255, 255, 0.86);
+    --glass-hairline: rgba(17, 24, 39, 0.07);
+    --glass-hairline-top: rgba(255, 255, 255, 0.90);
+    --glass-blur: 18px;
+    --radius-card: 20px;
+    --radius-control: 12px;
+    --shadow-card: inset 0 1px 0 rgba(255,255,255,0.8), 0 2px 8px rgba(23,32,56,0.04), 0 16px 40px -22px rgba(23,32,56,0.18);
+    --shadow-card-hover: inset 0 1px 0 rgba(255,255,255,0.95), 0 4px 12px rgba(23,32,56,0.06), 0 24px 56px -22px rgba(23,32,56,0.24);
+    --ink: #1a2030;
+    --ink-2: #434b5c;
+    --ink-muted: #697186;
+    --ink-faint: #99a0b0;
+    --acc-violet: #7c6cf0; --acc-violet-bg: #efeafe;
+    --acc-mint: #10b981;   --acc-mint-bg: #dcfaed;
+    --acc-peach: #f97316;  --acc-peach-bg: #ffede0;
+    --acc-sky: #0ea5e9;    --acc-sky-bg: #e2f3ff;
+    --acc-amber: #d97706;  --acc-amber-bg: #fdf0d9;
+    --acc-rose: #e11d6b;   --acc-rose-bg: #ffe4ee;
+    --ease-glass: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --dur-1: 160ms; --dur-2: 220ms; --dur-3: 320ms;
   }
 }
 

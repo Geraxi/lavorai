@@ -53,11 +53,50 @@ const config: Config = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        // Mo-glass pastel category accents (see DESIGN.mo-glass.md).
+        glass: {
+          surface: "var(--glass-surface)",
+          hairline: "var(--glass-hairline)",
+        },
+        ink: {
+          DEFAULT: "var(--ink)",
+          2: "var(--ink-2)",
+          muted: "var(--ink-muted)",
+          faint: "var(--ink-faint)",
+        },
+        acc: {
+          violet: "var(--acc-violet)",
+          "violet-bg": "var(--acc-violet-bg)",
+          mint: "var(--acc-mint)",
+          "mint-bg": "var(--acc-mint-bg)",
+          peach: "var(--acc-peach)",
+          "peach-bg": "var(--acc-peach-bg)",
+          sky: "var(--acc-sky)",
+          "sky-bg": "var(--acc-sky-bg)",
+          amber: "var(--acc-amber)",
+          "amber-bg": "var(--acc-amber-bg)",
+          rose: "var(--acc-rose)",
+          "rose-bg": "var(--acc-rose-bg)",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
+        xl: "calc(var(--radius-card) - 6px)",
+        "2xl": "var(--radius-card)",
+        card: "var(--radius-card)",
+        control: "var(--radius-control)",
+      },
+      boxShadow: {
+        glass: "var(--shadow-card)",
+        "glass-hover": "var(--shadow-card-hover)",
+      },
+      backdropBlur: {
+        glass: "var(--glass-blur)",
+      },
+      transitionTimingFunction: {
+        glass: "var(--ease-glass)",
       },
       keyframes: {
         "accordion-down": {

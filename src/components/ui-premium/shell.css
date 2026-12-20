@@ -24,10 +24,15 @@
   --primary-foreground: 150 70% 5%;
 }
 
-/* The aurora canvas is fixed at z-index:-10 behind the shell; shell and main must be
-   transparent or they paint over it. The page colour stays on <body> as the base. */
+/* The Mo-glass pastel canvas paints on the shell; main stays transparent so the
+   canvas shows through behind the glass cards. See DESIGN.mo-glass.md. */
 .lavorai-app-shell.product-workspace .lavorai-main { background: transparent !important; }
-.lavorai-app-shell.product-workspace { background: transparent !important; color: var(--pm-fg) !important; }
+.lavorai-app-shell.product-workspace {
+  background-image: var(--glass-canvas) !important;
+  background-color: var(--bg) !important;
+  background-attachment: fixed !important;
+  color: var(--pm-fg) !important;
+}
 
 /* ── Sidebar ──────────────────────────────────────────────────────────── */
 .lavorai-app-shell .pm-sidebar {

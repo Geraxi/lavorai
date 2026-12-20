@@ -65,6 +65,13 @@
 .lavorai-app-shell .qa-focus-main h2 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
 .lavorai-app-shell .qa-empty svg { color: var(--pm-faint); }
 .lavorai-app-shell .qa-empty a { color: var(--pm-fg); }
+/* Frost the glass panels so they match .pm-card (translucent surface + backdrop blur). */
+.lavorai-app-shell :is(.qa-list, .qa-aside-card, .qa-focus-aside, .qa-batch, .qa-impact) {
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+}
+[data-theme="light"] .lavorai-app-shell :is(.qa-tabs button.is-active, .qa-tabs button span, .qa-row.is-expanded, .qa-row-head:hover, .qa-options label.is-selected) { background: rgba(15, 16, 18, 0.05); }
+[data-theme="light"] .lavorai-app-shell .qa-category-progress i { background: var(--pm-green); }
 @media (max-width: 760px) { .lavorai-app-shell .qa-page { padding: 20px 12px 32px; } }
 /* List hugs its rows (still shrinks and scrolls inside the fit-to-viewport layout). */
 .lavorai-app-shell.product-workspace .qa-list { flex: 0 1 auto; }

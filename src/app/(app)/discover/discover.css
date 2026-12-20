@@ -147,21 +147,7 @@
   .lavorai-app-shell .pm-discover .discover-actions { max-width: none; }
 }
 
-/* Reference: charcoal workspace, centered deck, open evidence rail. */
-:root:not([data-theme="light"]) .lavorai-app-shell:has(.pm-discover) {
-  --pm-sidebar: #191d1f;
-  --pm-sidebar-border: #fff2;
-  --pm-sidebar-active-bg: #ffffff10;
-  --pm-sidebar-active-border: #ffffff0d;
-  --pm-sidebar-active-indicator: #79e7b6;
-}
-:root:not([data-theme="light"]) .lavorai-app-shell .lavorai-main:has(> .pm-discover) {
-  background: radial-gradient(ellipse at 42% 42%, #203630 0%, #171d1d 40%, #14181a 78%) !important;
-}
-:root:not([data-theme="light"]) .lavorai-main:has(> .pm-discover) :is(.workspace-topbar, .lavorai-mobile-topbar) {
-  background: #191d1f !important;
-  border-bottom-color: #ffffff14 !important;
-}
+/* Centered deck + open evidence rail on the unified glass canvas (both themes). */
 :root:not([data-theme="light"]) .pm-discover {
   --pm-fg: #f0f3f2;
   --pm-muted: #b6c1be;

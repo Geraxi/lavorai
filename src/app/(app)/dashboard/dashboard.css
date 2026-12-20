@@ -19,7 +19,7 @@
   display: grid;
   --dash-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   --dash-gap: 12px;
-  --dash-radius: 14px;
+  --dash-radius: 18px;
   --dash-border: var(--pm-line-strong);
   --dash-surface: var(--pm-card);
   gap: var(--dash-gap);
@@ -56,6 +56,8 @@
   border-radius: var(--dash-radius);
   background: var(--dash-surface);
   box-shadow: var(--pm-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(135%);
 }
 .dash-stat-period { white-space: normal; }
 
@@ -548,11 +550,8 @@
   --pm-sidebar-active-indicator: #00efa0;
 }
 :root:not([data-theme="light"]) .lavorai-app-shell .lavorai-main:has(> .dash) {
-  background:
-    radial-gradient(70% 55% at 100% -5%, rgba(0, 239, 160, 0.14), transparent 70%),
-    radial-gradient(80% 60% at 0% 10%, rgba(40, 60, 70, 0.28), transparent 72%),
-    radial-gradient(50% 40% at 50% 100%, rgba(0, 40, 30, 0.18), transparent 65%),
-    var(--dash-ink) !important;
+  /* Let the shell's Mo-glass canvas show through (see shell.css). */
+  background: transparent !important;
 }
 :root:not([data-theme="light"]) .lavorai-main:has(.dash) .workspace-topbar,
 :root:not([data-theme="light"]) .lavorai-main:has(.dash) .pm-topbar {
@@ -560,25 +559,14 @@
   border-bottom-color: rgba(0, 239, 160, 0.1) !important;
   backdrop-filter: blur(10px);
 }
+/* Dashboard inherits the Mo-glass --pm-* tokens (premium.css); only the
+   green accent is set here. See DESIGN.mo-glass.md. */
 :root:not([data-theme="light"]) .dash {
-  --pm-fg: #f2f7f4;
-  --pm-fg-2: #c5d0cc;
-  --pm-muted: #95a39e;
-  --pm-card: #12181a;
-  --pm-inset: #0b1012;
-  --pm-green: #00efa0;
-  --pm-line: rgba(200, 245, 225, 0.1);
-  --pm-line-strong: rgba(200, 245, 225, 0.18);
-  --pm-highlight: inset 0 1px 0 rgba(240, 255, 244, 0.04);
-  --dash-border: rgba(200, 245, 225, 0.16);
-  --dash-surface: color-mix(in srgb, var(--pm-card) 97%, var(--pm-fg));
+  --pm-green: #3ecf8e;
 }
 [data-theme="light"] .lavorai-app-shell .lavorai-main:has(> .dash) {
-  background:
-    radial-gradient(75% 55% at 100% -5%, rgba(15, 159, 99, 0.12), transparent 68%),
-    radial-gradient(70% 50% at 0% 15%, rgba(40, 80, 100, 0.07), transparent 70%),
-    radial-gradient(55% 40% at 50% 100%, rgba(15, 100, 70, 0.06), transparent 65%),
-    linear-gradient(180deg, #eef5f1 0%, #f4f7f5 40%, #e8f0eb 100%) !important;
+  /* Let the shell's Mo-glass canvas show through (see shell.css). */
+  background: transparent !important;
 }
 [data-theme="light"] .lavorai-main:has(.dash) .workspace-topbar,
 [data-theme="light"] .lavorai-main:has(.dash) .pm-topbar {
@@ -586,24 +574,34 @@
   border-bottom-color: rgba(15, 80, 50, 0.1) !important;
   backdrop-filter: blur(10px);
 }
+/* Dashboard inherits the Mo-glass --pm-* tokens (premium.css); only the
+   green accent is set here. See DESIGN.mo-glass.md. */
 [data-theme="light"] .dash {
-  --dash-surface: linear-gradient(155deg, #ffffff, #f4faf6);
-  --pm-highlight: 0 1px 2px rgba(15, 50, 35, 0.06);
-  --dash-border: rgba(15, 50, 35, 0.14);
   --pm-green: #0f9f63;
-  --pm-card: #ffffff;
-  --pm-inset: #e8f0eb;
 }
 
 
 /* Geometry from the approved overview screenshot, in either existing theme. */
 .dash {
-  --dash-radius: 14px;
+  --dash-radius: 18px;
 }
 .dash :is(.dash-panel, .dash-command-next, .dash-command-jobs) {
   border-radius: var(--dash-radius);
 }
-.dash .dash-panel { background: var(--dash-surface); }
+.dash .dash-panel {
+  background: var(--dash-surface);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+}
+/* KPI tiles use container queries (container-type blocks backdrop-filter),
+   so they take a more opaque glass surface instead of blur. Main drives the
+   tile surface via --peak-surface; this wins by specificity on the dashboard. */
+.dash .dash-stat {
+  background: var(--glass-surface-2);
+  border-color: var(--dash-border);
+  box-shadow: var(--pm-highlight);
+}
+.dash .dash-stat .peak-kpi-plot::before { opacity: .1; }
 .dash .dash-cv-action {
   justify-self: start;
   border-radius: 999px;
