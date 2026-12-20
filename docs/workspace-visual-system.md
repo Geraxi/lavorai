@@ -22,3 +22,7 @@ Mantieni un solo accento pieno per l'azione primaria; usa superficie neutra e bo
 ### Inbox
 
 La lettura usa due colonne e tiene i dati della candidatura in linea, senza una terza colonna ripetitiva. Le cartelle si distinguono con un indicatore sottile, ispirato ai [Tabs di Origin UI su 21st.dev](https://21st.dev/originui/tabs). Sono mantenuti i pulsanti nativi e la semantica di navigazione esistenti, senza importare codice o dipendenze. Su mobile, tornando dalla conversazione il focus torna al messaggio aperto.
+
+### Card KPI
+
+Panoramica admin è il riferimento visivo. Dashboard, Analisi, Candidature, Inbox e pagine amministrative riusano `PeakKpiCard`: fondo neutro, etichetta, icona, valore e contesto sotto la linea. Le pagine definiscono la griglia, non l'aspetto della card. Le tinte identificano gli stati o le serie, non cambiano la superficie. I totali privi di storico restano senza grafico; il contesto dei contatori Inbox è disponibile anche senza aggiungere testo visibile.

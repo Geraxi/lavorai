@@ -6,7 +6,7 @@
   --adm-surface: #102033;
   --adm-line: #b6d6f029;
 }
-:root:not([data-theme="light"]) .adm-root :is(.adm-card, .peak-kpi-card) {
+:root:not([data-theme="light"]) .adm-root .adm-card {
   background: var(--adm-surface);
   border-color: var(--adm-line);
 }
@@ -69,9 +69,6 @@
   .adm-root .adm-pagetitle { align-items: center !important; }
   .adm-root .adm-pagetitle-actions { padding-block-start: 0 !important; }
   .adm-root .adm-pagetitle-copy > p { line-height: 1.35; }
-  .adm-root .peak-kpi-card { min-block-size: 93px; padding-block: 7px; gap: 3px; grid-template-rows: auto minmax(33px, 1fr) auto; }
-  .adm-root .peak-kpi-card .peak-kpi-top { min-block-size: 23px; }
-  .adm-root .peak-kpi-card .peak-kpi-value { font-size: clamp(24px, 17cqi, 35px); }
   .adm-root .adm-automation-page { padding-block: 0 12px; gap: 8px; }
   .adm-root .adm-automation-card { padding: 12px; }
   .adm-overview .adm-funnel-row { gap: 5px; padding-block: 3px; font-size: 11.5px; }

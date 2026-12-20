@@ -46,7 +46,9 @@ export function PeakKpiCard({
       <span className="peak-kpi-field" aria-hidden="true" />
       <div className="peak-kpi-top">
         <span className="peak-kpi-label">{label}</span>
-        {icon && <span className="peak-kpi-icon" aria-hidden>{icon}</span>}
+        <span className="peak-kpi-icon" aria-hidden>
+          {icon ?? <svg className="workspace-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h16M8 16v-4m4 4V8m4 8V5" /></svg>}
+        </span>
       </div>
       <div className="peak-kpi-main">
         <div className="peak-kpi-reading">

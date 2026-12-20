@@ -75,7 +75,6 @@
 .analytics .an-header .pm-page-actions > a { white-space: nowrap; }
 .analytics .an-overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
 .analytics .an-overview .an-steps { padding: 0; gap: 10px; }
-.analytics .an-steps .peak-kpi-card { min-block-size: 104px; }
 .analytics .an-cohort { padding: 0 2px; font-size: 12px; line-height: 1.45; }
 .analytics .an-grid { grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); gap: 12px; }
 .analytics .an-grid > * { min-width: 0; }
@@ -118,8 +117,6 @@
 @media (min-width: 1050px) {
   .analytics { padding-block-start: 10px; gap: 9px; }
   .analytics .pm-card-head { padding-block: 9px; }
-  .analytics .an-steps .peak-kpi-card { grid-template-rows: auto minmax(30px,1fr) auto; gap: 3px; padding-block: 7px; }
-  .analytics .an-steps .peak-kpi-top { min-height: 23px; }
   .analytics .an-trend .pm-trend-plot { height: clamp(88px, calc(16vh - 16px), 136px); }
   .lavorai-app-shell .analytics .an-meters { padding-block: 10px !important; gap: 9px; }
   .analytics .an-table th, .analytics .an-table td { padding-block: 6px; }

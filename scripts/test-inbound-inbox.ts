@@ -132,12 +132,16 @@ async function testPage(messages: InboxMessage[]) {
   assert.equal(view.props.messages.length, messages.length, "No Gmail connection must not blank the inbox or discard cached Gmail");
   const summary = find(page, "InboxSummary");
   assert.ok(summary, "Inbox renders the customer metrics");
-  const Summary = loadModule("src/app/(app)/inbox/inbox-summary.tsx", { "react/jsx-runtime": jsx }).InboxSummary;
+  const Summary = loadModule("src/app/(app)/inbox/inbox-summary.tsx", {
+    "react/jsx-runtime": jsx,
+    "lucide-react": { FilePenLine: "FilePenLine", Mail: "Mail", MessageSquareReply: "MessageSquareReply" },
+    "@/components/ui-premium/peak-kpi": { PeakKpiCard: "PeakKpiCard" },
+  }).InboxSummary;
   const stats = Summary(summary.props);
-  assert.equal(stats.type, "dl");
-  assert.deepEqual(Array.from(stats.props.children, (row: any) => row.props["data-stat"]), ["replies", "unread", "drafts"]);
+  assert.equal(stats.type, "section");
+  assert.deepEqual(Array.from(stats.props.children, (row: any) => row.props.id), ["inbox-replies", "inbox-unread", "inbox-drafts"]);
   assert.deepEqual(
-    Array.from(stats.props.children, (row: any) => row.props.children[1].props.children),
+    Array.from(stats.props.children, (row: any) => row.props.value),
     ["3", "2", "0"],
   );
   assert.ok(find(page, "AppTopbar"), "Inbox has the standard top bar");
