@@ -319,6 +319,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           subject: "Benvenuto in LavorAI 🎯",
           html: renderWelcomeEmail(siteUrl),
         });
+        if (!error) await recordEmailSent("welcome", user.email);
       } catch (err) {
         console.error("[auth.events.createUser] welcome email failed", err);
       }
