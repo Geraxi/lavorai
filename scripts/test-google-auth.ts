@@ -82,7 +82,7 @@ async function main() {
   let config: any;
   const deps: Record<string, unknown> = {
     "@/lib/analytics": { AnalyticsEvent: { TRIAL_STARTED: "trial_started" } },
-    "@/lib/conversion-events": { recordConversionEvent: async () => undefined },
+    "@/lib/conversion-events": { recordConversionEvent: async () => undefined }, "@/lib/email-quota": { recordEmailSent: async () => undefined },
     "@/lib/registration-conversion": { createRegistrationConversion: async (_db: unknown, userId: string, method: string) => { registrations.push([userId, method]); return true; } },
     "next-auth": { __esModule: true, CredentialsSignin, default: (options: any) => {
       config = options;

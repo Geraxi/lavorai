@@ -12,7 +12,7 @@ import { prisma } from "@/lib/db";
 import { moveFile } from "@/lib/storage";
 import { effectiveTier, type Tier } from "@/lib/billing";
 import { CredentialsSignin } from "next-auth";
-import { createHash } from "node:crypto";
+import { createHash } from "node:crypto"; import { recordEmailSent } from "@/lib/email-quota";
 
 /**
  * NextAuth v5 config — Email magic link via Resend.
@@ -175,7 +175,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           text: `Accedi a LavorAI\n\nClicca per completare l'accesso: ${url}\n\nIl link scade tra 24 ore.\n\n— LavorAI`,
         });
         if (error) {
-          console.error("[auth] Resend error", error);
+          console.error("[auth] Resend error", error); } else { await recordEmailSent("magic_link", identifier); } if (error) {
           throw new Error("Invio email fallito. Riprova tra qualche minuto.");
         }
       },
@@ -313,12 +313,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const resend = new Resend(apiKey);
         const siteUrl =
           process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-        await resend.emails.send({
+        const { error } = await resend.emails.send({
           from: EMAIL_FROM,
           to: user.email,
           subject: "Benvenuto in LavorAI 🎯",
           html: renderWelcomeEmail(siteUrl),
         });
+        if (!error) await recordEmailSent("welcome", user.email);
       } catch (err) {
         console.error("[auth.events.createUser] welcome email failed", err);
       }
