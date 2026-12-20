@@ -80,16 +80,18 @@
 .analytics .an-grid > * { min-width: 0; }
 .analytics .an-trend .pm-trend-plot { height: clamp(110px, 17vh, 174px); }
 .analytics .an-trend .pm-pad { padding-block: 4px; }
-.analytics .an-outcomes {
-  border-top: 1px solid var(--pm-line); margin: 0 14px; padding: 7px 0 9px;
-  display: grid; row-gap: 4px;
+.analytics .an-outcomes { padding: 2px 14px 9px; }
+.analytics .an-outcomes ul { margin: 0; padding: 0; list-style: none; }
+.analytics .an-outcomes li {
+  display: grid; grid-template-columns: 6ch minmax(0, 1fr);
+  gap: 8px; align-items: baseline; padding-block: 4px;
+  border-bottom: 1px solid var(--pm-line);
+  font-size: 12px; line-height: 1.3; color: var(--pm-fg-2);
 }
-.analytics .an-outcomes h3 { margin: 0; font-size: 12px; color: var(--pm-fg); }
-.analytics .an-outcomes ul {
-  margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 3px 13px;
-  font-size: 11.5px; color: var(--pm-fg-2);
-}
-.analytics .an-outcomes .pm-foot { font-size: 11px; }
+.analytics .an-outcomes li b { text-align: end; font-variant-numeric: tabular-nums; color: var(--pm-fg); }
+.analytics .an-outcomes li[data-confirmed=true] b { color: var(--pm-green); }
+.analytics .an-outcomes .pm-foot { font-size: 11px; margin-block-start: 7px; }
+.analytics .an-chart-note { padding: 4px 14px 9px; font-size: 11px; }
 .analytics .an-quality-note { margin: 2px 14px 10px; border-top: 1px solid var(--pm-line); padding-top: 8px; }
 .analytics .an-tiles { margin: 0; padding: 8px 13px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr); gap: 6px 12px; }
 .analytics .an-compare { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; font-size: 12px; min-width: 0; }
@@ -121,4 +123,25 @@
   .lavorai-app-shell .analytics .an-meters { padding-block: 10px !important; gap: 9px; }
   .analytics .an-table th, .analytics .an-table td { padding-block: 6px; }
   .analytics .an-tiles { padding-block: 6px; }
+}
+
+
+/* Analisi uses the same workspace edges, with the chart as the widest panel.
+   Proof labels stay visible but never compete with the plot. */
+.lavorai-app-shell .analytics .an-grid { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: start; }
+.lavorai-app-shell .analytics .an-delivery-grid { align-items: stretch; }
+.analytics .an-delivery-grid .pm-trend-plot { height: clamp(132px, 22vh, 194px); }
+.analytics .an-detail-grid .an-tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.analytics .an-detail-grid .an-caveat { grid-column: 1 / -1; }
+.analytics .an-trend .pm-card-head { flex-wrap: wrap; row-gap: 4px; }
+@media (max-width: 1160px) {
+  .analytics .an-inline-meter .an-track { display: none; }
+}
+@media (max-width: 900px) {
+  .lavorai-app-shell .analytics .an-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 1050px) {
+  .lavorai-app-shell .analytics .an-detail-grid .an-meters { padding-block: 7px !important; gap: 7px; }
+  .analytics .an-detail-grid .an-meter { gap: 3px; }
+  .analytics .an-detail-grid .an-quality-note { margin-block-end: 8px; padding-top: 6px; font-size: 11.5px; }
 }
