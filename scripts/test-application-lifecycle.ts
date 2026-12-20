@@ -5,7 +5,10 @@ import { automaticRetryDecision, classifyFailure, deriveApplicationLifecycle, LI
 import { postingAlreadyClaimed, NOT_SUBMITTED, SUBMISSION_STARTED } from "../src/lib/application-worker-gates";
 import { ROLLOUT_BUDGET_HELD_MESSAGE } from "../src/lib/application-rollout";
 import { JOB_CLOSED_HELD_MESSAGE, JOB_LIVENESS_UNKNOWN_HELD_MESSAGE } from "../src/lib/job-liveness";
+import { SKIPPED_ATS_MANUAL_MESSAGE } from "../src/lib/ats-skip-hosts";
 import { submissionSubjectKey } from "../src/lib/application-submission-budget";
+import { applicationDeliveryView } from "../src/lib/application-delivery-view";
+import { PREPARED_MATERIALS_REVIEW_MESSAGE, resolvePreparedMaterialsReuse } from "../src/lib/prepared-application-reuse";
 
 // ── posting keys ───────────────────────────────────────────────────────
 const gh = ["https://boards.greenhouse.io/acme/jobs/123", "https://job-boards.greenhouse.io/acme/jobs/123?gh_src=abc", "https://careers.acme.example/?gh_jid=123", "https://boards.greenhouse.io/embed/job_app?for=acme&token=123"];
@@ -36,6 +39,7 @@ assert.equal(confirmed.evidence.httpStatus, 201);
 assert.equal(confirmed.evidence.receiptId, "998877");
 assert.equal(confirmed.evidence.at, now.toISOString());
 assert.equal(confirmed.tone, "positive");
+assert.equal(confirmed.attemptOutcome, "APPLIED");
 assert.equal(confirmed.retry.automatic, false);
 assert.equal(confirmed.evidence.screenshotKey, undefined, "screenshot keys are internal-only");
 assert.equal(s({ status: "success", submittedVia: "portal_greenhouse", submissionReceiptJson: receipt, canaryLog: JSON.stringify({ preSubmitScreenshotUrl: "https://blob.example/s.png" }) }, true).evidence.screenshotKey, "https://blob.example/s.png");
@@ -52,7 +56,7 @@ assert.equal(s({ status: "success", submittedVia: "portal_lever", submissionRece
 // email channel
 const email = (status: string, providerEmailId: string | null = "re_1") => s({ status: "success", submittedVia: "email_recruiter", submitConfirmation: "EMAIL_SENT", submittedAt: now,
   emailAttempts: [{ status, providerEmailId, acceptedAt: now, createdAt: now, lastEventAt: now, lastEventType: `email.${status}` }] });
-assert.equal(email("delivered").status, "confirmed_submitted");
+assert.equal(email("delivered").status, "submitted_unverified", "Resend delivered is not an employer receipt");
 assert.equal(email("delivered").evidence.type, "email_delivered");
 assert.equal(email("accepted").status, "submitted_unverified");
 assert.equal(email("delayed").status, "submitted_unverified");
@@ -61,6 +65,19 @@ assert.deepEqual([email("bounced").status, email("bounced").failureReason], ["fa
 assert.equal(email("complained").failureReason, "email_complaint");
 assert.equal(email("failed").failureReason, "email_rejected");
 assert.equal(email("unknown").status, "submitted_unverified");
+assert.equal(email("unknown").evidence.type, "outcome_unknown");
+const mailboxNoBounce = s({
+  status: "success", submittedVia: "mailbox_gmail", submitConfirmation: "MAILBOX_NO_BOUNCE",
+  submittedAt: now,
+});
+assert.equal(mailboxNoBounce.status, "submitted_unverified", "no-bounce is never ATS-accepted");
+assert.equal(mailboxNoBounce.evidence.type, "email_no_bounce");
+assert.notEqual(mailboxNoBounce.attemptOutcome, "APPLIED");
+const mailboxThenAts = s({
+  status: "success", submittedVia: "mailbox_gmail", submitConfirmation: "MAILBOX_NO_BOUNCE",
+  submittedAt: now, confirmedAt: now,
+});
+assert.equal(mailboxThenAts.status, "confirmed_submitted", "stored destination response stays ATS-accepted");
 assert.equal(s({ status: "applying", submitConfirmation: SUBMISSION_STARTED, emailAttempts: [{ status: "sending", providerEmailId: null }] }).status, "submitting");
 
 // in-flight and possibly-sent rows
@@ -98,11 +115,21 @@ const capped = s({ status: "ready_to_apply", submitConfirmation: NOT_SUBMITTED, 
 assert.deepEqual([capped.status, capped.held], ["approved", true]);
 const captcha = s({ status: "ready_to_apply", submitConfirmation: "CAPTCHA" });
 assert.deepEqual([captcha.status, captcha.manualReason, captcha.nextAction], ["needs_manual", "captcha", "apply_manually"]);
+assert.equal(captcha.attemptOutcome, "CAPTCHA");
+assert.equal(s({ status: "failed", submitConfirmation: "JOB_CLOSED", errorMessage: "Annuncio non più online." }).attemptOutcome, "EXPIRED");
+assert.equal(s({ status: "failed", submitConfirmation: "LOGIN_REQUIRED" }).attemptOutcome, "LOGIN_REQUIRED");
+assert.equal(s({ status: "failed", submitConfirmation: "NOT_ELIGIBLE" }).attemptOutcome, "NOT_ELIGIBLE");
+assert.equal(s({ status: "failed", submitConfirmation: "FAILED:stuck" }).attemptOutcome, "FAILED:stuck");
+assert.equal(s({ status: "needs_answers", submitConfirmation: "NEEDS_ANSWERS" }).attemptOutcome, "NEEDS_ANSWERS");
+assert.equal(s({ status: "success", submittedVia: "portal_greenhouse", submitConfirmation: null }).attemptOutcome, null, "success without confirmation is not APPLIED");
 assert.equal(captcha.manual?.applyUrl, "https://boards.greenhouse.io/acme/jobs/123");
 assert.deepEqual(captcha.manual?.documents, { cvPdf: true, cvDocx: true, coverLetter: true });
 assert.equal(s({ status: "ready_to_apply", completedAt: now, errorMessage: "Questo portale non è supportato per invio automatico." }).manualReason, "unsupported_route");
 assert.equal(s({ status: "ready_to_apply", submitConfirmation: NOT_SUBMITTED, errorMessage: "Destinazione ATS non correlabile con certezza a questo annuncio." }).manualReason, "destination_unverified");
 assert.equal(s({ status: "ready_to_apply", completedAt: now, errorMessage: "Acme usa un sistema di candidatura ufficiale (ATS)." }).manualReason, "ats_handoff");
+const skipList = s({ status: "ready_to_apply", completedAt: now, errorMessage: SKIPPED_ATS_MANUAL_MESSAGE, job: { url: "https://jobs.ashbyhq.com/acme/uuid", source: "ashby" } });
+assert.deepEqual([skipList.status, skipList.manualReason, skipList.nextAction], ["needs_manual", "skip_list", "apply_manually"]);
+assert.match(skipList.message.it, /Documenti pronti: invia sul sito dell'azienda/);
 assert.equal(s({ status: "needs_session" }).manualReason, "portal_session_required");
 assert.equal(s({ status: "ready_to_apply", job: { url: "javascript:alert(1)" }, submitConfirmation: "CAPTCHA" }).manual?.applyUrl, null, "only http(s) apply links");
 assert.equal(s({ status: "ready_to_apply" }).status, "approved");
@@ -170,5 +197,38 @@ const me = { id: "a1", userId: "u1", jobId: "j1", job: { url: "https://boards.gr
   assert(begin.includes("errorMessage: DUPLICATE_POSTING_MESSAGE"));
   const rollout = readFileSync(new URL("../src/lib/application-rollout.ts", import.meta.url), "utf8");
   assert(/export function historicalRetriesBlocked\(\): boolean \{ return true; \}/.test(rollout), "historicalRetriesBlocked() must stay");
+  // No files, credentials, or workers: exercise the retry material decision with synthetic buffers.
+  const paths = { cvDocxPath: "cv.docx", coverLetterPath: "letter.docx" };
+  const exactLetter = "  My approved letter.\n\nOriginal line breaks.  ";
+  const fakeRead = async (path: string) => Buffer.from(path);
+  const reusable = await resolvePreparedMaterialsReuse({ ...paths, coverLetterText: exactLetter }, fakeRead);
+  assert.equal(reusable.kind, "reuse");
+  if (reusable.kind === "reuse") {
+    assert.equal(reusable.coverLetterText, exactLetter);
+    assert.equal(reusable.cvBuffer.toString(), paths.cvDocxPath);
+    assert.equal(reusable.clBuffer.toString(), paths.coverLetterPath);
+  }
+  let reads = 0;
+  const countRead = async () => { reads++; return Buffer.from("document"); };
+  for (const badLetter of [null, "", "   ", "(reused)", "  (REUSED)\n"]) {
+    assert.equal((await resolvePreparedMaterialsReuse({ ...paths, coverLetterText: badLetter }, countRead)).kind, "review");
+  }
+  assert.equal((await resolvePreparedMaterialsReuse({ cvDocxPath: paths.cvDocxPath, coverLetterPath: null, coverLetterText: exactLetter }, countRead)).kind, "review");
+  assert.equal((await resolvePreparedMaterialsReuse({ cvDocxPath: null, coverLetterPath: null, coverLetterText: null }, countRead)).kind, "new");
+  assert.equal(reads, 0, "Review decisions do not read invalid artifacts");
+  assert.equal((await resolvePreparedMaterialsReuse({ ...paths, coverLetterText: exactLetter }, async () => Buffer.alloc(0))).kind, "review");
+  assert.equal((await resolvePreparedMaterialsReuse({ ...paths, coverLetterText: exactLetter }, async () => { throw new Error("unreadable"); })).kind, "review");
+
+  const materialFailure = { ...base, status: "failed", errorMessage: PREPARED_MATERIALS_REVIEW_MESSAGE };
+  const materialLifecycle = deriveApplicationLifecycle(materialFailure);
+  assert.equal(materialLifecycle.failureReason, "prepared_materials_need_review");
+  assert.equal(materialLifecycle.nextAction, "apply_manually");
+  assert.equal(applicationDeliveryView(materialFailure).detail, PREPARED_MATERIALS_REVIEW_MESSAGE);
+  assert.equal(automaticRetryDecision(materialFailure, materialLifecycle, { retriesBlocked: false }).automatic, false);
+  const worker = readFileSync(new URL("../src/lib/application-worker.ts", import.meta.url), "utf8");
+  const preparationWrite = worker.slice(worker.indexOf("const prepared = await"), worker.indexOf("if (prepared.count"));
+  assert.match(preparationWrite, /\.\.\.\(result \? \{\s+atsScore: result\.atsScore,\s+suggestionsJson: JSON\.stringify\(result\.suggestions\),\s+coverLetterText,\s+\} : \{\}\)/,
+    "No score or cover letter write when optimization is skipped; null and real scores both survive");
+  assert.match(worker, /materials\.kind === "reuse" \? materials\.coverLetterText : result\?\.coverLetter/);
   console.log("PASS application lifecycle: explicit status mapping for every legacy shape, typed failures, evidence (no PII, internal-only screenshots), manual fallback, bounded retry rules (never after possible submission), one submission per user+posting.");
 })().catch((error) => { console.error(error); process.exit(1); });

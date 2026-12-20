@@ -6,6 +6,7 @@ import * as scoped from "../src/lib/application-question-answers";
 import * as facts from "../src/lib/candidate-facts";
 import * as continuation from "../src/lib/application-answer-continuation";
 import * as guidance from "../src/lib/application-continuation-guidance";
+import * as customer from "../src/lib/customer-rollout";
 import * as answers from "../src/lib/application-answers";
 import { EMPTY_PROFILE } from "../src/lib/cv-profile-types";
 
@@ -22,10 +23,14 @@ const makeApp = (id = "owned", overrides: Record<string, any> = {}) => ({
 function setup(options: { apps?: any[]; authenticated?: boolean; profile?: any; saved?: any[]; privacy?: boolean; race?: (app: any) => void } = {}) {
   const apps = structuredClone(options.apps ?? [makeApp()]);
   let writes = 0, resumes = 0, queued = 0;
-  const equal = (a: any, b: any) => a instanceof Date && b instanceof Date ? +a === +b : a === b;
+  const equal = (a: any, b: any) => {
+    if (a instanceof Date && b instanceof Date) return +a === +b;
+    if (b && typeof b === "object" && "in" in b) return (b.in as unknown[]).includes(a);
+    return a === b;
+  };
   const prisma = {
     application: {
-      findMany: async ({ where }: any) => structuredClone(apps.filter(app => app.userId === where.userId && app.status === where.status)),
+      findMany: async ({ where }: any) => structuredClone(apps.filter(app => app.userId === where.userId && app.status === where.status && (!where.id || app.id === where.id))),
       updateMany: async ({ where, data }: any) => {
         const app = apps.find(app => app.id === where.id); if (!app) return { count: 0 };
         options.race?.(app);
@@ -40,6 +45,7 @@ function setup(options: { apps?: any[]; authenticated?: boolean; profile?: any; 
     userPreferences: { findUnique: async () => ({ applicationAnswersJson: '{}' }) },
   };
   const dependencies: Record<string, unknown> = {
+    "@/lib/customer-rollout": customer,
     "@/lib/application-answer-continuation": continuation,
     "@/lib/application-continuation-guidance": guidance,
     "@/lib/application-worker-gates": { queueAnswerContinuation: async (input: any) => { resumes++; assert.equal(input.userId, "owner"); return "continuation_proof_missing"; } },
@@ -49,16 +55,21 @@ function setup(options: { apps?: any[]; authenticated?: boolean; profile?: any; 
     "@/lib/application-queue": { enqueueApplication: async () => { queued++; } },
     "@/lib/application-question-answers": scoped,
     "@/lib/cv-answer-reuse": { reuseCvAnswers: async () => 0 },
+    "@/lib/reusable-standard-answers": { persistReusableStandardAnswers: async () => 0 },
     "@/lib/cv-profile-types": { rowToProfile: (row: any) => row },
+    "@/lib/auto-apply-preferences": { prefersRemoteOrHybrid: () => false },
   };
   const module = { exports: {} as any };
   const code = ts.transpileModule(readFileSync("src/app/api/questions/route.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(code, { module, exports: module.exports, Date, Map, Set, console,
     require: (id: string) => { assert.ok(id in dependencies, id); return dependencies[id]; }, fetch: () => { throw new Error("No network"); } });
-  return { apps, get counts() { return { writes, resumes, queued }; }, get: () => module.exports.GET(),
+  return { apps, get counts() { return { writes, resumes, queued }; }, get: (applicationId?: string) => module.exports.GET(applicationId === undefined ? undefined : { nextUrl: new URL(`https://lavorai.test/api/questions?${new URLSearchParams({ applicationId })}`) }),
     post: (body: any = { answers: [{ applicationId: "owned", fingerprint, answer: "Yes" }] }) => module.exports.POST({ json: async () => body }) };
 }
 async function main() {
+  const customerAttempt=setup({apps:[makeApp("owned",{userProvidedAnswersJson:JSON.stringify({version:1,applicationId:"owned",answers:[],customerRollout:{batchId:"customer:batch",leaseToken:"lease"}})})]});
+  assert.equal((await customerAttempt.post()).status,409);
+  assert.deepEqual(customerAttempt.counts,{writes:0,resumes:0,queued:0},"customer rollout cannot erase a grant or resume");
   const privacy = (await setup({ privacy: false }).get()).body.continuations[0];
   assert.equal(privacy.canResume, false); assert.equal(privacy.reason, "privacy_consent_missing");
   assert.equal(privacy.guidance.href, "/settings#privacy-consent");
@@ -95,6 +106,19 @@ async function main() {
   assert.equal(conflictCard.suggestion, null); assert.equal(conflictCard.conflict, true);
   const cards = (await setup({ apps: [makeApp("a"), makeApp("b")] }).get()).body.questions;
   assert.equal(cards.length, 2); assert.notEqual(cards[0].id, cards[1].id); assert.equal(cards[0].suggestion, null);
+  const scope = setup({ apps: [makeApp("a"), makeApp("b"), makeApp("foreign", { userId: "other" }), makeApp("sent", { status: "success" })] });
+  const scopedGet = await scope.get("a");
+  assert.equal(scopedGet.status, 200);
+  assert.deepEqual(Array.from(scopedGet.body.questions, (q: any) => q.applicationId), ["a"]);
+  assert.deepEqual(Array.from(scopedGet.body.continuations, (q: any) => q.applicationId), ["a"]);
+  for (const id of ["foreign", "sent", "missing"]) assert.equal((await scope.get(id)).status, 404);
+  assert.equal((await scope.get("")).status, 400);
+  assert.equal((await scope.get()).body.waitingApplications, 2);
+  assert.deepEqual(scope.counts, { writes: 0, resumes: 0, queued: 0 });
+  const needsAnswersSave = setup({ apps: [makeApp("owned", { submitConfirmation: "NEEDS_ANSWERS" })] });
+  assert.equal((await needsAnswersSave.post()).status, 200);
+  assert.equal(needsAnswersSave.counts.writes, 1, "NEEDS_ANSWERS paused rows can still save answers");
+
   console.log("PASS questions HTTP: authenticated ownership, scoped assertions/refusals, conflicts, stale form/save races, suggestions with provenance, no implicit resume or legacy permission.");
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

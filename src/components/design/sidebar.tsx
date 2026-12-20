@@ -87,6 +87,8 @@ export function AppSidebar({
     { href: "/admin/product", label: "Product", icon: "target" },
     { href: "/admin/traffic", label: "Traffico", icon: "chart" },
     { href: "/admin/delivery", label: "Consegna", icon: "send" },
+    { href: "/admin/email-test", label: "Email test", icon: "send" },
+    { href: "/admin/ats-test", label: "ATS test", icon: "briefcase" },
     { href: "/admin/jobs", label: "Job pool", icon: "briefcase" },
     { href: "/admin/automation", label: "Automazione & Utenti", icon: "zap" },
   ];
@@ -156,8 +158,9 @@ function AdminAssistantNavButton() {
   return (
     <button
       type="button"
-      className="ds-nav-item pm-nav-item"
-      onClick={() => window.dispatchEvent(new CustomEvent("lavorai:admin-assistant", { detail: { open: true } }))}
+      className="ds-nav-item pm-nav-item admin-ai-nav"
+      aria-controls="admin-ai-panel"
+      onClick={(event) => window.dispatchEvent(new CustomEvent("lavorai:admin-assistant", { detail: { opener: event.currentTarget } }))}
     >
       <Sparkles size={16} strokeWidth={1.75} aria-hidden />
       <span className="pm-nav-label">Assistente AI</span>

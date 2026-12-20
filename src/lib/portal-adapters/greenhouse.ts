@@ -1,3 +1,4 @@
+import { greenhouseCanonicalFormUrl } from "./greenhouse-form-url";
 import { observeSubmission } from "./submission-proof";
 import { extractApplicationSecurityCode, isGreenhouseSecurityMessage, SECURITY_CODE_FIELD } from "../application-security-code";
 import { findSubmitButton } from "./submit-button";
@@ -9,36 +10,9 @@ import type {
 } from "./types";
 import type { Page } from "playwright";
 import { detectBlockingCaptcha } from "./captcha";
-import { resolveCandidateFact } from "../candidate-facts";
-import { completesApplicationQuestion, resolveScopedQuestionAnswer } from "../application-question-answers";
-
-/**
- * Canary helper: scatta uno screenshot della page corrente e lo
- * carica su Vercel Blob. Ritorna l'URL pubblico, o null se fallisce
- * o se Blob non è configurato. Mai throws — la canary deve essere
- * non-distruttiva sul flow di submit.
- */
-async function uploadScreenshot(
-  page: Page,
-  label: string,
-  applicationId: string | undefined,
-): Promise<string | null> {
-  try {
-    if (!process.env.BLOB_READ_WRITE_TOKEN) return null;
-    const { put } = await import("@vercel/blob");
-    const buf = await page.screenshot({ type: "png", fullPage: false });
-    const filename = `canary/${applicationId ?? "noid"}-${label}-${Date.now()}.png`;
-    const blob = await put(filename, buf, {
-      access: "public",
-      contentType: "image/png",
-      addRandomSuffix: false,
-    });
-    return blob.url;
-  } catch (err) {
-    console.warn("[canary] screenshot upload failed", err);
-    return null;
-  }
-}
+import { uploadSubmitScreenshot } from "./submit-evidence";
+import { abortIfFieldsWrong, inspectLivePage } from "./page-guards";
+import { fillPhoneCountryCode } from "./phone-country-fill";
 
 /**
  * Canary helper: estrae lo stato attuale di TUTTI i campi form
@@ -221,28 +195,9 @@ export const greenhouseAdapter: PortalAdapter = {
       // has received no candidate field, search value, CV or cover letter.
       // Do not move this below any fill/upload (modern forms can autosave).
       if (input.onPreTransmissionPause) {
-        const { inspectRequiredQuestions } = await import("./ai-answer");
-        const { buildAnswerContext } = await import("./web-form");
-        const context = buildAnswerContext(input);
-        const questions = await inspectRequiredQuestions(page);
-        const missing = questions.filter(question => {
-          const scoped = resolveScopedQuestionAnswer(input.storedAnswers, question);
-          if (scoped.conflict) return true;
-          const fact = scoped.answer ? null : resolveCandidateFact(question, context, true);
-          const answer = scoped.answer ?? fact?.answer;
-          // A factual search value can be tried later; it never selects a
-          // choice now. The filler still verifies the resulting exact option.
-          if (!scoped.answer && fact?.answer && question.kind === "react-select") return false;
-          return !answer || !completesApplicationQuestion({ ...question, options: question.options ?? [] }, answer);
-        });
-        if (missing.length) {
-          if (!await input.onPreTransmissionPause(missing)) return { ok: false, status: "submission_unconfirmed", error: "Pausa non verificabile. Nessun dato candidato inserito; controlla lo stato prima di riprovare." };
-          return { ok: false, status: "needs_user_input", pendingQuestions: missing,
-            error: `${missing.length} risposte richieste. Pausa verificata prima di inserire dati o allegati nel portale.` };
-        }
-        // Durable, one-way boundary before the first candidate data can leave
-        // this process, including on-change autosave and asynchronous uploads.
-        if (!input.beforeCandidateData || !await input.beforeCandidateData()) return { ok: false, status: "submission_unconfirmed", error: "Invio fermato dai controlli attuali prima di inserire dati nel portale." };
+        const { blankFormPause } = await import("./blank-form-pause");
+        const stop = await blankFormPause(page, input, "Greenhouse");
+        if (stop) return stop;
       }
       // Fallback obbligatorio: se profile.email è vuoto (il parser AI non
       // l'ha estratto dal CV), uso l'email dell'account. Senza email il
@@ -272,6 +227,7 @@ export const greenhouseAdapter: PortalAdapter = {
           .fill(phoneToUse)
           .catch(() => void 0);
       }
+      await fillPhoneCountryCode(page, phoneToUse, input.answers?.country);
 
       // ============================================================
       // Upload CV — HARDENED contro le varianti Greenhouse.
@@ -394,6 +350,30 @@ export const greenhouseAdapter: PortalAdapter = {
         }
       }
 
+      // LinkedIn / portfolio when present as plain inputs (also covered by facts).
+      const linkedinUrl =
+        input.answers?.linkedinUrl ||
+        input.profile.links?.find((l) => /linkedin/i.test(`${l.label} ${l.url}`))?.url;
+      if (linkedinUrl) {
+        await page
+          .locator('input[name*="linkedin" i], input[placeholder*="linkedin" i], input[aria-label*="linkedin" i]')
+          .first()
+          .fill(linkedinUrl)
+          .catch(() => void 0);
+      }
+      const portfolioUrl =
+        input.answers?.portfolioUrl ||
+        input.profile.links?.find((l) => /portfolio|behance|dribbble|website/i.test(`${l.label} ${l.url}`))?.url;
+      if (portfolioUrl) {
+        await page
+          .locator(
+            'input[name*="portfolio" i], input[placeholder*="portfolio" i], input[aria-label*="portfolio" i], input[name*="website" i]',
+          )
+          .first()
+          .fill(portfolioUrl)
+          .catch(() => void 0);
+      }
+
       // Fill custom questions usando le risposte standard dell'utente
       // (work auth, salary, notice period, LinkedIn, EEO, ecc).
       // Eseguito PRIMA di check/submit così le validazioni required
@@ -433,10 +413,10 @@ export const greenhouseAdapter: PortalAdapter = {
         pendingQuestions = [{ label: "Verifica dei campi obbligatori non disponibile: controlla il form prima di inviare.", kind: "text" }];
       }
 
-      // Captcha: bloccante SOLO se interattivo (checkbox/challenge/hCaptcha/
-      // Turnstile visibili). Il badge reCAPTCHA invisibile — presente su quasi
-      // tutti i form Greenhouse — NON blocca: il token nasce al click su Invia.
-      // (Prima: badge + textarea vuota = "captcha" → 0 submit in produzione.)
+      // Captcha: blocking only when an interactive challenge is visible
+      // (bframe / checkbox / hCaptcha / Turnstile). The score-based
+      // enterprise.js?render= badge on every Greenhouse page (256×60,
+      // no data-sitekey, no challenge iframe) is reported, not blocking.
       const captcha = await detectBlockingCaptcha(page);
       console.log(`[greenhouse] captcha check: ${captcha.kind ?? "none"} → ${captcha.blocking ? "BLOCCANTE" : "ok"} (${captcha.detail})`);
       if (captcha.blocking) {
@@ -444,7 +424,7 @@ export const greenhouseAdapter: PortalAdapter = {
           ok: false,
           status: "captcha",
           error:
-            `Il form ha un captcha interattivo (${captcha.kind}) che blocca l'invio automatico (per design non aggirabile). CV e risposte pronti: completa il captcha e invia manualmente.`,
+            `Il form mostra un captcha interattivo (${captcha.kind}) che blocca l'invio automatico (per design non aggirabile). CV e risposte pronti: completa il captcha e invia manualmente.`,
         };
       }
 
@@ -461,6 +441,10 @@ export const greenhouseAdapter: PortalAdapter = {
         };
       }
 
+      const guarded = await inspectLivePage(page);
+      if (guarded) return guarded;
+      const wrong = await abortIfFieldsWrong(page, input);
+      if (wrong) return wrong;
       if (input.dryRun) {
         return { ok: true, status: "submitted", confirmation: "DRY_RUN" };
       }
@@ -485,7 +469,7 @@ export const greenhouseAdapter: PortalAdapter = {
           const [resumeFn, fields, screenshotUrl] = await Promise.all([
             readResumeFilename(page),
             captureFormFields(page),
-            uploadScreenshot(page, "pre-submit", input.applicationId),
+            uploadSubmitScreenshot(page, "pre-submit", input.applicationId),
           ]);
           canaryPre = {
             resumeAttachedFilename: resumeFn,
@@ -513,23 +497,25 @@ export const greenhouseAdapter: PortalAdapter = {
       const submittedAt = new Date();
       await submit.scrollIntoViewIfNeeded().catch(() => void 0);
       const observed = await observeSubmission(page, "greenhouse", input.jobUrl,
-        () => submit.click({ timeout: 8_000 }), input.beforeSubmit);
+        () => submit.click({ timeout: 8_000 }), input.beforeSubmit, { applicationId: input.applicationId });
       const submitHttpStatus = observed.response?.status ?? null;
       const submitHttpBody = observed.response?.body?.slice(0, 800).replace(/\s+/g, " ") ?? null;
       const finalUrl = page.url();
       const bodyText = await page.locator("body").innerText().catch(() => "");
-      let canaryFull: CanaryLog | undefined;
+      const observedCanary = "canary" in observed.outcome ? observed.outcome.canary : undefined;
+      let canaryFull: CanaryLog | undefined = observedCanary;
       if (canaryEnabled && canaryPre) {
         canaryFull = {
           resumeAttachedFilename: canaryPre.resumeAttachedFilename,
           preSubmitScreenshotUrl: canaryPre.preSubmitScreenshotUrl,
-          postSubmitScreenshotUrl: await uploadScreenshot(page, "post-submit", input.applicationId),
+          postSubmitScreenshotUrl: await uploadSubmitScreenshot(page, "post-submit", input.applicationId),
           fields: canaryPre.fields,
           submitHttpStatus,
           submitHttpBody,
           urlBeforeSubmit: canaryPre.urlBeforeSubmit,
           urlAfterSubmit: finalUrl,
           bodyTextAfterSubmit: bodyText.slice(0, 800).replace(/\s+/g, " "),
+          submitResponses: observedCanary?.submitResponses,
           capturedAt: canaryPre.capturedAt,
         };
       }
@@ -562,15 +548,17 @@ export const greenhouseAdapter: PortalAdapter = {
  *
  * Esempio input: https://boards.greenhouse.io/sumup/jobs/8427124002
  * Output:
- *   1. https://boards.greenhouse.io/sumup/jobs/8427124002/apply
- *   2. https://boards.greenhouse.io/embed/job_app?for=sumup&token=8427124002
- *   3. https://boards.greenhouse.io/sumup/jobs/8427124002 (originale)
+ *   1. https://job-boards.greenhouse.io/sumup/jobs/8427124002 (form nativo)
+ *   2. Percorsi legacy /apply e /embed, poi l'URL originale.
  */
-function buildApplyUrlCandidates(jobUrl: string): string[] {
+export function buildApplyUrlCandidates(jobUrl: string): string[] {
   const candidates: string[] = [];
   try {
     const u = new URL(jobUrl);
     if (!u.hostname.includes("greenhouse.io")) return [jobUrl];
+
+    const canonical = greenhouseCanonicalFormUrl(jobUrl);
+    if (canonical) candidates.push(canonical);
 
     // Path tipico: /<slug>/jobs/<id> o /jobs/<id>
     const m = u.pathname.match(/^\/([^/]+)\/jobs\/(\d+)/);
@@ -587,7 +575,7 @@ function buildApplyUrlCandidates(jobUrl: string): string[] {
   } catch {
     candidates.push(jobUrl);
   }
-  return candidates;
+  return [...new Set(candidates)];
 }
 
 /**
@@ -756,7 +744,7 @@ export async function submitWithSecurityCode(
   
   console.log(`[greenhouse/otp] ${applicationId} clicking submit with filled code...`);
   const observed = await observeSubmission(page, "greenhouse", jobUrl,
-    () => submit.click({ timeout: 8_000 }), beforeSubmit);
+    () => submit.click({ timeout: 8_000 }), beforeSubmit, { applicationId });
   
   console.log(`[greenhouse/otp] ${applicationId} verification submit result: ok=${observed.outcome.ok} status=${observed.outcome.status} confirmation=${('confirmation' in observed.outcome && observed.outcome.confirmation) || 'none'}`);
   return observed.outcome;

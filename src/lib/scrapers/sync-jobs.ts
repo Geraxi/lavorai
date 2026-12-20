@@ -1,3 +1,4 @@
+import { providerPolicy } from "@/lib/application-provider-policy";
 import { prisma } from "@/lib/db";
 import { fetchGreenhouseMulti } from "./greenhouse";
 import { fetchLeverMulti } from "./lever";
@@ -35,6 +36,9 @@ import {
   BAMBOOHR_COMPANIES,
 } from "./ats-companies";
 import type { JobListItem } from "@/lib/adzuna";
+import { shouldResetRecruiteeCatalogueEvidence } from "@/lib/recruitee-form-capability";
+import { backfillTruncatedDescriptions } from "./description-backfill";
+import { DESCRIPTION_TRUNCATED_LEN } from "./posting-description";
 
 /**
  * Sync job da Greenhouse + Lever pubblici — ogni URL restituito è
@@ -63,6 +67,7 @@ export async function syncAtsJobs(): Promise<{
   remote: number;
   workableSearch: number;
   total: number;
+  descriptionBackfill?: { scanned: number; updated: number; marked: number; skipped: number };
 }> {
   console.log(
     "[sync-jobs] starting Greenhouse + Lever + Ashby + SmartRecruiters + Workable + LinkedIn(Apify) + Demand(Adzuna) fetch...",
@@ -85,7 +90,8 @@ export async function syncAtsJobs(): Promise<{
     // hanno selezionato (es. "Meteorologo", "Analista Climatico"), non
     // solo i verticali design/dev hard-coded.
     fetchDemandJobs(),
-    fetchRecruiteeMulti(merge(RECRUITEE_COMPANIES, disc.recruitee), 4),
+    // The dedicated bounded form refresh owns Recruitee evidence in restricted mode.
+    providerPolicy().restricted ? Promise.resolve([]) : fetchRecruiteeMulti(merge(RECRUITEE_COMPANIES, disc.recruitee), 4),
     fetchPersonioMulti(merge(PERSONIO_COMPANIES, disc.personio), 4),
     fetchTeamtailorMulti(merge(TEAMTAILOR_COMPANIES, disc.teamtailor), 4),
     fetchBambooMulti(merge(BAMBOOHR_COMPANIES, disc.bamboohr), 3),
@@ -121,6 +127,10 @@ export async function syncAtsJobs(): Promise<{
   const all = [...gh, ...lv, ...ash, ...sr, ...wk, ...extraWorkable, ...li, ...demand.items, ...rc, ...pe, ...tt, ...bh, ...eu, ...bz, ...pp, ...jn, ...rb];
   const upserted = await upsertJobs(all);
   await closeMissingJobs(all);
+  const descriptionBackfill = await backfillTruncatedDescriptions().catch((err) => {
+    console.warn("[sync-jobs] description backfill failed (non-fatal)", err instanceof Error ? err.message : err);
+    return { scanned: 0, updated: 0, marked: 0, skipped: 0 };
+  });
   return {
     greenhouse: gh.length,
     lever: lv.length,
@@ -141,6 +151,7 @@ export async function syncAtsJobs(): Promise<{
     remote: rb.length,
     workableSearch: extraWorkable.length,
     total: upserted,
+    descriptionBackfill,
   };
 }
 
@@ -178,15 +189,58 @@ async function closeMissingJobs(items: JobListItem[]): Promise<number> {
   return closed;
 }
 
+function publishedWebsiteFields(item: JobListItem): { companyWebsite?: string } {
+  const website = item.companyWebsite?.trim();
+  return website ? { companyWebsite: website } : {};
+}
+
+async function publishedEmailFields(item: JobListItem): Promise<{
+  recruiterEmail?: string | null;
+  recruiterEmailSourceUrl?: string | null;
+  recruiterScrapedAt?: Date;
+}> {
+  if (item.recruiterEmail?.trim()) {
+    return {
+      recruiterEmail: item.recruiterEmail.trim().toLowerCase(),
+      recruiterEmailSourceUrl: item.recruiterEmailSourceUrl ?? item.url,
+      recruiterScrapedAt: new Date(),
+    };
+  }
+  const { extractPublishedRecruiterEmailFromText } = await import("@/lib/recruiter-email");
+  const found = extractPublishedRecruiterEmailFromText(item.description, item.company, item.url);
+  if (!found) return {};
+  return {
+    recruiterEmail: found.email,
+    recruiterEmailSourceUrl: found.sourceUrl,
+    recruiterScrapedAt: new Date(),
+  };
+}
+
 async function upsertJobs(items: JobListItem[]): Promise<number> {
   let count = 0;
   // Serial batches di 20 per non martellare Prisma
   const batchSize = 20;
   for (let i = 0; i < items.length; i += batchSize) {
     const batch = items.slice(i, i + batchSize);
+    // Recruitee board feeds do not prove form shape, but wiping evidence on
+    // every sync left all open rows unclassified while closed CLI stamps stuck.
+    // Only reset when URL/identity changed, the row was closed, or capability
+    // is already closed/unknown.
+    const recruiteeIds = batch.filter((j) => j.source === "recruitee").map((j) => j.externalId);
+    const existingRecruitee = recruiteeIds.length
+      ? await prisma.job.findMany({
+          where: { source: "recruitee", externalId: { in: recruiteeIds } },
+          select: { externalId: true, url: true, applicationFormCapability: true, closedAt: true },
+        })
+      : [];
+    const recruiteeByExternalId = new Map(existingRecruitee.map((row) => [row.externalId, row]));
     await Promise.all(
-      batch.map((j) =>
-        prisma.job
+      batch.map(async (j) => {
+        const published = { ...await publishedEmailFields(j), ...publishedWebsiteFields(j) };
+        const resetRecruitee =
+          j.source === "recruitee" &&
+          shouldResetRecruiteeCatalogueEvidence(recruiteeByExternalId.get(j.externalId), j.url);
+        return prisma.job
           .upsert({
             where: {
               externalId_source: {
@@ -195,10 +249,16 @@ async function upsertJobs(items: JobListItem[]): Promise<number> {
               },
             },
             update: {
+              ...(resetRecruitee
+                ? { publicationVerifiedAt: null, applicationFormCapability: null, catalogueCheckedAt: null }
+                : {}),
               title: j.title,
               company: j.company,
               location: j.location,
               description: j.description,
+              ...(j.description.trim() && j.description.length !== DESCRIPTION_TRUNCATED_LEN
+                ? { descriptionFetchedAt: new Date() }
+                : {}),
               url: j.url,
               contractType: j.contractType,
               remote: j.remote,
@@ -209,6 +269,7 @@ async function upsertJobs(items: JobListItem[]): Promise<number> {
               sourceSlug: (j as { sourceSlug?: string | null }).sourceSlug ?? null,
               cachedAt: new Date(),
               closedAt: null, // ricomparso sul board → riaperto
+              ...published,
             },
             create: {
               externalId: j.externalId,
@@ -217,6 +278,9 @@ async function upsertJobs(items: JobListItem[]): Promise<number> {
               company: j.company,
               location: j.location,
               description: j.description,
+              ...(j.description.trim() && j.description.length !== DESCRIPTION_TRUNCATED_LEN
+                ? { descriptionFetchedAt: new Date() }
+                : {}),
               url: j.url,
               contractType: j.contractType,
               remote: j.remote,
@@ -225,6 +289,7 @@ async function upsertJobs(items: JobListItem[]): Promise<number> {
               category: j.category,
               postedAt: j.postedAt,
               sourceSlug: (j as { sourceSlug?: string | null }).sourceSlug ?? null,
+              ...published,
             },
           })
           .then(() => {
@@ -232,8 +297,8 @@ async function upsertJobs(items: JobListItem[]): Promise<number> {
           })
           .catch((err) => {
             console.warn("[sync-jobs] upsert failed", j.url, err.message);
-          }),
-      ),
+          });
+      }),
     );
   }
   return count;

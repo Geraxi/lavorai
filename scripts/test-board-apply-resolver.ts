@@ -65,8 +65,6 @@ async function testResolveDestination() {
     "https://www.arbeitnow.com/r/acme-1": { status: 301, location: "https://boards.greenhouse.io/acme/jobs/4567890" },
     "https://www.arbeitnow.com/jobs/companies/custom/role-2/apply": { status: 302, location: "https://custom.example/careers/role-2" },
     "https://www.arbeitnow.com/jobs/companies/gone/role-3/apply": { status: 404 },
-    "https://weworkremotely.com/remote-jobs/zapier-sr-motion-designer": { status: 200, body: `<a id="job-cta-alt" href="https://jobs.ashbyhq.com/zapier/c0582311-18cb-4415-9c86-79014f1b74f6">Apply now</a>` },
-    "https://weworkremotely.com/remote-jobs/gone": { status: 404 },
   }, calls);
   const r1 = await resolveBoardApplyDestination({ source: "arbeitnow", url: listing }, fetchImpl);
   assert.equal(r1.kind, "ats");
@@ -76,9 +74,9 @@ async function testResolveDestination() {
   assert.deepEqual(await resolveBoardApplyDestination({ source: "arbeitnow", url: "https://www.arbeitnow.com/jobs/companies/custom/role-2" }, fetchImpl),
     { kind: "unsupported", reason: "destination_not_supported_ats" }, "Off-board non-ATS destinations are not followed further");
   assert.equal((await resolveBoardApplyDestination({ source: "arbeitnow", url: "https://www.arbeitnow.com/jobs/companies/gone/role-3" }, fetchImpl)).kind, "unsupported");
-  // weworkremotely is no longer resolvable due to ToS restrictions (removed from ResolvableBoardSource)
-  const r3 = await resolveBoardApplyDestination({ source: "weworkremotely" as any, url: "https://weworkremotely.com/remote-jobs/zapier-sr-motion-designer" }, fetchImpl);
-  assert.equal(r3.kind, "unsupported", "weworkremotely is not a resolvable source per ToS restrictions");
+  // weworkremotely is no longer resolvable due to ToS restrictions (disabled in commit df2a068)
+  assert.deepEqual(await resolveBoardApplyDestination({ source: "weworkremotely", url: "https://weworkremotely.com/remote-jobs/zapier-sr-motion-designer" }, fetchImpl),
+    { kind: "unsupported", reason: "source_not_resolvable" }, "weworkremotely is disabled due to ToS");
   const before = calls.length;
   // Sources we must not (WAF, login gate, robots, ToS) or cannot resolve: no request at all.
   for (const [source, url] of [["adzuna", "https://www.adzuna.it/details/5919310613"], ["jobicy", "https://jobicy.com/jobs/155561-sr-motion-designer"],
@@ -118,7 +116,7 @@ function testCanonical() {
 async function testResolvePass() {
   const now = new Date("2026-10-17T20:00:00.000Z");
   const rows = [
-    // weworkremotely removed: no longer resolvable due to ToS restrictions
+    // weworkremotely removed: no longer resolvable due to ToS (commit df2a068)
     { id: "an-1", source: "arbeitnow", url: "https://www.arbeitnow.com/jobs/companies/gismart/a", company: "Gismart" },
     { id: "an-2", source: "arbeitnow", url: "https://www.arbeitnow.com/jobs/companies/custom/b", company: "Custom" },
     { id: "an-3", source: "arbeitnow", url: "https://www.arbeitnow.com/jobs/companies/racy/c", company: "Racy" },

@@ -1,6 +1,8 @@
 import { observeSubmission } from "./submission-proof";
 import type { PortalAdapter, ApplyInput, ApplyOutcome } from "./types";
 import { detectBlockingCaptcha } from "./captcha";
+import { abortIfFieldsWrong, inspectLivePage } from "./page-guards";
+import { fillPhoneCountryCode } from "./phone-country-fill";
 
 /*
  * Workable ATS: apply.workable.com/<slug>/j/<id>/apply/
@@ -53,6 +55,7 @@ export const workableAdapter: PortalAdapter = {
         await page.locator('input[name="phone"], input[type="tel"]').first()
           .fill(phoneToUse).catch(() => void 0);
       }
+      await fillPhoneCountryCode(page, phoneToUse, input.answers?.country);
 
       // ----- CV (obbligatorio) -----
       // Workable ha spesso DUE input file: il primo è la FOTO (accept
@@ -136,6 +139,10 @@ export const workableAdapter: PortalAdapter = {
         return { ok: false, status: "missing_field", error: "CV non risultato attaccato (Workable)." };
       }
 
+      const guarded = await inspectLivePage(page);
+      if (guarded) return guarded;
+      const wrong = await abortIfFieldsWrong(page, input);
+      if (wrong) return wrong;
       if (input.dryRun) {
         return { ok: true, status: "submitted", confirmation: "DRY_RUN" };
       }
@@ -168,7 +175,7 @@ export const workableAdapter: PortalAdapter = {
       }
       await submit.first().scrollIntoViewIfNeeded().catch(() => void 0);
       return (await observeSubmission(page, "workable", input.jobUrl,
-        () => submit.first().click({ timeout: 8_000 }), input.beforeSubmit)).outcome;
+        () => submit.first().click({ timeout: 8_000 }), input.beforeSubmit, { applicationId: input.applicationId })).outcome;
     } catch (err) {
       return {
         ok: false,

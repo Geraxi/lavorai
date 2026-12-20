@@ -1,9 +1,16 @@
 import { receiptJobId as submissionJobId } from "../submission-receipt";
 export { receiptJobId as submissionJobId } from "../submission-receipt";
 import type { Page, Request, Response } from "playwright";
-import type { ApplyOutcome, SubmissionReceipt } from "./types";
-import { detectBlockingCaptcha } from "./captcha";
+import type { ApplyOutcome, CanaryLog, SubmissionReceipt } from "./types";
+import { challengeAppearedAfterSubmit, detectBlockingCaptcha } from "./captcha";
+import { captureSubmitEvidence } from "./submit-evidence";
 import { SECURITY_CODE_FIELD } from "../application-security-code";
+import {
+  emptyAttemptEvidence,
+  type DestinationResponseEvidence,
+  type OutboundSubmissionEvidence,
+  type SubmissionAttemptEvidence,
+} from "./submission-attempt-evidence";
 
 /** A status code is transport evidence, never proof that an application exists. */
 export interface SubmissionRequest {
@@ -43,7 +50,27 @@ const ASHBY_OPERATIONS: Record<string, string[]> = {
   applytojobposting: ["applyToJobPosting", "ApplyToJobPosting"],
   jobboardapplicationformsubmit: ["jobBoardApplicationFormSubmit", "JobBoardApplicationFormSubmit"],
   apijobboardapplicationformsubmit: ["jobBoardApplicationFormSubmit", "apiJobBoardApplicationFormSubmit", "ApiJobBoardApplicationFormSubmit"],
+  // The mutation the public jobs.ashbyhq.com form actually sends (verified in
+  // the live frontend bundle, Oct 2026). Without it no Ashby click could ever
+  // produce an HTTP receipt, so every real submit ended as UNCONFIRMED.
+  apisubmitsingleapplicationformaction: ["submitSingleApplicationFormAction"],
+  apisubmitapplicationformaction: ["submitApplicationFormAction"],
 };
+/** Ashby form-action result: FormSubmitSuccess is the server's definitive
+ * acceptance; FormRender means the form came back (validation errors). */
+function ashbyFormActionResult(result: unknown): "success" | "rejected" | null {
+  const record = asRecord(result);
+  const form = asRecord(record?.applicationFormResult);
+  if (!record || !form) return null;
+  const block = asRecord(record.messages)?.blockMessageForCandidateHtml;
+  if (typeof block === "string" && block.trim()) return "rejected";
+  if (form.__typename === "FormSubmitSuccess") return "success";
+  return "rejected";
+}
+function ashbyRequestId(postData: string | null): string | undefined {
+  const variables = asRecord(asRecord(parseJson(postData))?.variables);
+  return safeIdentifier(variables?.applicationRequestId);
+}
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -58,6 +85,7 @@ function safeIdentifier(value: unknown): string | undefined {
 function trustedUrl(provider: string, raw: string, jobUrl: string): boolean {
   try {
     const url = new URL(raw), job = new URL(jobUrl);
+    if (provider === "recruitee" && url.origin !== job.origin) return false;
     if (url.protocol !== "https:" || job.protocol !== "https:" || url.username || url.password || job.username || job.password) return false;
     return !!HOSTS[provider]?.test(url.hostname) || (CUSTOM_HOST_PROVIDERS.has(provider) && url.hostname === job.hostname);
   } catch { return false; }
@@ -147,7 +175,7 @@ function hasApplicationError(value: unknown, depth = 0): boolean {
   const obj = asRecord(value);
   if (!obj) return false;
   return Object.entries(obj).some(([key, v]) => {
-    if (/^(?:errors?|validationErrors|fieldErrors|userErrors|errorMessage)$/i.test(key)) {
+    if (/^(?:errors?|validationErrors|fieldErrors|formErrors|userErrors|errorMessages?)$/i.test(key)) {
       if (Array.isArray(v)) return v.length > 0;
       if (asRecord(v)) return Object.keys(v as object).length > 0;
       return v !== false && v != null && v !== "";
@@ -173,7 +201,9 @@ function successSignal(value: unknown, provider: string): { signal: string; rece
 export function verifySubmissionResponse(provider: string, jobUrl: string, response: SubmissionResponse): { receipt?: SubmissionReceipt; rejected: boolean } {
   const proof = matchSubmissionRequest(provider, jobUrl, response);
   if (!proof) return { rejected: false };
-  if (response.status >= 400) return { rejected: true };
+  // 4xx is explicit rejection without acceptance. 5xx after a write is
+  // ambiguous (the destination may have processed the request).
+  if (response.status >= 400 && response.status < 500) return { rejected: true };
   if (response.status < 200 || response.status >= 300) return { rejected: false };
   const body = parseJson(response.body);
   if (!body) return { rejected: false };
@@ -183,7 +213,15 @@ export function verifySubmissionResponse(provider: string, jobUrl: string, respo
     const data = asRecord(asRecord(body)?.data);
     result = proof.responseKeys.map((key) => data?.[key]).find((v) => v != null);
   }
-  const success = successSignal(result, provider);
+  let success = successSignal(result, provider);
+  if (provider === "ashby") {
+    const form = ashbyFormActionResult(result);
+    if (form === "rejected") return { rejected: true };
+    if (form === "success") {
+      const receiptId = ashbyRequestId(response.postData);
+      success = receiptId ? { signal: "form_submit_success", receiptId } : { signal: "form_submit_success" };
+    }
+  }
   if (!success) return { rejected: false };
   // Endpoint only, no query strings, tokens, request payload or response text.
   const endpoint = new URL(response.url);
@@ -232,55 +270,192 @@ export interface ObservedSubmission {
   response: SubmissionResponse | null;
 }
 
+export interface ObserveSubmissionOptions {
+  applicationId?: string;
+}
+
+function withCanary(outcome: ApplyOutcome, canary: CanaryLog | undefined): ApplyOutcome {
+  return canary ? { ...outcome, canary } : outcome;
+}
+
+function destinationResponseEvidence(
+  response: SubmissionResponse | null,
+  outbound: OutboundSubmissionEvidence | null,
+  rejected: boolean,
+  receipt: SubmissionReceipt | null | undefined,
+): DestinationResponseEvidence | null {
+  if (response) {
+    return {
+      capturedAt: new Date().toISOString(),
+      httpStatus: response.status,
+      rejected,
+      ambiguous: !rejected && !receipt,
+      signal: receipt?.signal,
+      receiptId: receipt?.receiptId,
+    };
+  }
+  if (!outbound) return null;
+  return { capturedAt: outbound.capturedAt, rejected: false, ambiguous: true };
+}
+
+/** Bounded wait for application POSTs started by this click to answer or fail.
+ * Returns true when it had to wait. Never clicks or replays anything. */
+export const IN_FLIGHT_SUBMISSION_WAIT_MS = 30_000;
+const IN_FLIGHT_POLL_MS = 250;
+async function waitForInFlightSubmissions(page: Page, started: Set<Request>, settled: Set<Request>, budgetMs = IN_FLIGHT_SUBMISSION_WAIT_MS): Promise<boolean> {
+  let waited = false;
+  for (let elapsed = 0; elapsed < budgetMs; elapsed += IN_FLIGHT_POLL_MS) {
+    if (![...started].some((request) => !settled.has(request))) break;
+    waited = true;
+    await page.waitForTimeout(IN_FLIGHT_POLL_MS);
+  }
+  return waited;
+}
+
 /** Observe only requests STARTED in this click's window; never click twice. */
-export async function observeSubmission(page: Page, provider: string, jobUrl: string, click: () => Promise<unknown>, beforeSubmit?: () => Promise<boolean>): Promise<ObservedSubmission> {
+export async function observeSubmission(page: Page, provider: string, jobUrl: string, click: () => Promise<unknown>, beforeSubmit?: () => Promise<boolean>, opts?: ObserveSubmissionOptions): Promise<ObservedSubmission> {
   const before = await snapshotPage(page);
   const initialCaptcha = await detectBlockingCaptcha(page);
-  if (initialCaptcha.blocking) return { response: null, outcome: { ok: false, status: "captcha", error: "Il portale richiede un captcha interattivo. Completa la verifica manualmente prima di procedere." } };
+  if (initialCaptcha.blocking) {
+    return {
+      response: null,
+      outcome: {
+        ok: false,
+        status: "captcha",
+        error: "Il portale richiede un captcha interattivo. Completa la verifica manualmente prima di procedere.",
+        attemptEvidence: emptyAttemptEvidence(),
+      },
+    };
+  }
   const started = new Set<Request>();
+  const settled = new Set<Request>();
   const responses: SubmissionResponse[] = [];
   const pending: Promise<void>[] = [];
+  let outboundRequest: OutboundSubmissionEvidence | null = null;
   const onRequest = (request: Request) => {
     try {
-      if (matchSubmissionRequest(provider, jobUrl, { url: request.url(), method: request.method(), postData: request.postData() })) started.add(request);
+      const proof = matchSubmissionRequest(provider, jobUrl, { url: request.url(), method: request.method(), postData: request.postData() });
+      if (!proof) return;
+      started.add(request);
+      const endpoint = new URL(request.url());
+      outboundRequest = {
+        capturedAt: new Date().toISOString(),
+        provider,
+        jobId: proof.jobId,
+        endpoint: `${endpoint.origin}${endpoint.pathname}`,
+        operation: proof.operation,
+        method: request.method(),
+      };
     } catch { /* an unreadable request is not proof */ }
   };
   const onResponse = (response: Response) => {
     if (!started.has(response.request())) return;
     const request = response.request();
+    settled.add(request);
     pending.push((async () => {
       const body = await boundedResponseBody(response);
       responses.push({ url: response.url(), method: request.method(), postData: request.postData(), status: response.status(), body });
     })());
   };
+  const onRequestFailed = (request: Request) => { if (started.has(request)) settled.add(request); };
   page.on("request", onRequest);
   page.on("response", onResponse);
+  page.on("requestfailed", onRequestFailed);
+  let clickPerformed = false;
+  let clickPerformedAt: string | undefined;
   try {
     if (beforeSubmit && !(await beforeSubmit().catch(() => false))) {
-      return { response: null, outcome: { ok: false, status: "submission_unconfirmed", error: "Invio bloccato: le condizioni o le autorizzazioni della candidatura sono cambiate. Nessun nuovo invio eseguito." } };
+      return { response: null, outcome: { ok: false, status: "submission_unconfirmed", error: "Invio bloccato: le condizioni o le autorizzazioni della candidatura sono cambiate. Nessun nuovo invio eseguito.", attemptEvidence: emptyAttemptEvidence() } };
     }
     // A timeout after dispatch is ambiguous, so never force-click/replay it.
     await click().catch(() => void 0);
+    clickPerformed = true;
+    clickPerformedAt = new Date().toISOString();
     await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => void 0);
     await page.waitForTimeout(1_200);
+    // waitForLoadState resolves at once when the page was already idle before
+    // the click, so a slow application POST (Workable: "Submitting…" for
+    // seconds) used to be cut off: listeners removed, no response, receipt
+    // "unconfirmed". Keep listening while a matched submission is in flight.
+    if (await waitForInFlightSubmissions(page, started, settled)) {
+      // Give the SPA a moment to swap the form for its confirmation view.
+      await page.waitForTimeout(1_500);
+    }
   } finally {
     page.off("request", onRequest);
     page.off("response", onResponse);
+    page.off("requestfailed", onRequestFailed);
   }
   await Promise.all(pending);
   const after = await snapshotPage(page);
   const response = responses.at(-1) ?? null;
-  const captcha = await detectBlockingCaptcha(page);
-  const codeVisible = await page.locator(SECURITY_CODE_FIELD).first().isVisible().catch(() => false);
-  if (captcha.blocking || codeVisible) {
-    return { response, outcome: { ok: false, status: captcha.blocking ? "captcha" : "submission_unconfirmed", error: "Il portale richiede una verifica prima di confermare la ricezione. Non reinviare automaticamente la candidatura." } };
-  }
+  const canary = await captureSubmitEvidence(page, responses, {
+    applicationId: opts?.applicationId,
+    urlBeforeSubmit: before.url,
+  }).catch(() => undefined);
   const proofs = responses.map((r) => verifySubmissionResponse(provider, jobUrl, r));
-  // A validation/challenge response cannot be rescued by generic DOM text.
-  if (proofs.some((r) => r.rejected)) {
-    return { response, outcome: { ok: false, status: "submission_unconfirmed", error: `Il portale ${provider} ha risposto con un errore alla richiesta di candidatura. Ricezione non confermata; verificare prima di un nuovo invio.` } };
+  const receipt = proofs.some((r) => r.rejected)
+    ? undefined
+    : proofs.find((r) => r.receipt)?.receipt ?? verifyPageReceipt(provider, jobUrl, before, after);
+  const rejected = proofs.some((r) => r.rejected);
+  const attemptEvidence: SubmissionAttemptEvidence = {
+    version: 1,
+    clickPerformed,
+    clickPerformedAt,
+    outboundRequest,
+    destinationResponse: destinationResponseEvidence(response, outboundRequest, rejected, receipt),
+  };
+  const withEvidence = (outcome: ObservedSubmission["outcome"]): ObservedSubmission => ({
+    response,
+    outcome: withCanary({ ...outcome, attemptEvidence }, canary),
+  });
+  const codeVisible = await page.locator(SECURITY_CODE_FIELD).first().isVisible().catch(() => false);
+  // Explicit 4xx / body validation with no acceptance: rejected-not-sent.
+  if (rejected && !receipt) {
+    return withEvidence({
+      ok: false,
+      status: "validation_failed",
+      error: `Il portale ${provider} ha rifiutato la candidatura (validazione). Nessun invio accettato.`,
+    });
   }
-  const receipt = proofs.find((r) => r.receipt)?.receipt ?? verifyPageReceipt(provider, jobUrl, before, after);
-  if (receipt) return { response, outcome: { ok: true, status: "submitted", confirmation: receipt.kind === "http" ? `DETECTED_HTTP_${receipt.httpStatus}` : "DETECTED_DOM", receipt } };
-  return { response, outcome: { ok: false, status: "submission_unconfirmed", error: `Invio ${provider} tentato, ma manca una ricevuta verificabile per questo annuncio. Verifica la ricezione prima di riprovare per evitare duplicati.` } };
+  // A security-code prompt is not destination acceptance, even if the POST
+  // returned an identifier for a draft / pending verification.
+  if (codeVisible) {
+    return withEvidence({
+      ok: false,
+      status: "submission_unconfirmed",
+      error: "Il portale richiede una verifica prima di confermare la ricezione. Non reinviare automaticamente la candidatura.",
+    });
+  }
+  if (receipt) {
+    return withEvidence({
+      ok: true,
+      status: "submitted",
+      confirmation: receipt.kind === "http" ? `DETECTED_HTTP_${receipt.httpStatus}` : "DETECTED_DOM",
+      receipt,
+    });
+  }
+  // After a click or an outgoing POST, a challenge / timeout / missing
+  // response stays uncertain. Only a visible challenge with no outbound
+  // request is CAPTCHA (nothing crossed the form endpoint).
+  const challengeAfterClick = await challengeAppearedAfterSubmit(page);
+  if (response || outboundRequest) {
+    return withEvidence({
+      ok: false,
+      status: "submission_unconfirmed",
+      error: `Invio ${provider} tentato, ma manca una ricevuta verificabile per questo annuncio. Verifica la ricezione prima di riprovare per evitare duplicati.`,
+    });
+  }
+  if (challengeAfterClick) {
+    return withEvidence({
+      ok: false,
+      status: "captcha",
+      error: "Il portale richiede una verifica prima di confermare la ricezione. Non reinviare automaticamente la candidatura.",
+    });
+  }
+  return withEvidence({
+    ok: false,
+    status: "submission_unconfirmed",
+    error: `Invio ${provider} tentato, ma manca una ricevuta verificabile per questo annuncio. Verifica la ricezione prima di riprovare per evitare duplicati.`,
+  });
 }

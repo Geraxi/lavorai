@@ -7,23 +7,22 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: ci_user
-          POSTGRES_PASSWORD: ci_password
-          POSTGRES_DB: ci_db
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
+    runs-on: ubuntu-24.04
     steps:
+      # Ubuntu 24.04 includes PostgreSQL 16. Use the runner-local service so
+      # integration tests do not depend on Docker Hub pulls.
+      - name: Start isolated PostgreSQL 16 for CI
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE ci_user LOGIN SUPERUSER PASSWORD 'ci_password';
+          CREATE DATABASE ci_db OWNER ci_user;
+          SQL
+          version=$(PGPASSWORD=ci_password psql -h 127.0.0.1 -U ci_user -d ci_db -XAt -v ON_ERROR_STOP=1 -c 'SHOW server_version_num')
+          test "$((version / 10000))" -eq 16
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - uses: actions/setup-node@v4
         with:
@@ -38,8 +37,42 @@ jobs:
           DATABASE_URL: "postgresql://ci_user:ci_password@localhost:5432/ci_db"
           DIRECT_URL: "postgresql://ci_user:ci_password@localhost:5432/ci_db"
 
+      - name: Synthetic candidate autofill browser regression
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:candidate-autofill
+
+      - name: Install isolated local observer SDK
+        run: npm ci --prefix tools/stagehand-observer --ignore-scripts --no-audit --no-fund
+
+      - name: Disabled browser integration and synthetic fixtures
+        run: |
+          npx tsc --noEmit --skipLibCheck --strict --target ES2017 --module esnext --moduleResolution bundler --esModuleInterop tools/stagehand-observer/adapter.ts
+          node scripts/test-browser-integration-suite.mjs
+
+      - name: Durable browser ownership and submission fences
+        env:
+          PGPASSWORD: ci_password
+          ORDINARY_TEST_DATABASE_URL: "postgresql://ci_user:ci_password@127.0.0.1:5432/lavorai_ordinary_test?connection_limit=16"
+        run: |
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_ordinary_test'
+          node --import tsx scripts/test-durable-browser-postgres.ts
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'DROP DATABASE lavorai_ordinary_test'
+
       - name: Typecheck
         run: npx tsc --noEmit
+
+      - name: Growth email pacing and reserved access capacity
+        env:
+          PGPASSWORD: ci_password
+          GROWTH_EMAIL_TEST_DATABASE_URL: "postgresql://ci_user:ci_password@127.0.0.1:5432/lavorai_growth_email_test"
+        run: |
+          node --import tsx scripts/test-growth-email-quota.ts
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_growth_email_test'
+          node --import tsx scripts/test-growth-email-quota-postgres.ts
+
+      - name: Advertising consent and signup conversion regressions
+        run: npm run test:google-ads && npm run test:meta-consent && npm run test:google-auth
 
       - name: Credit retry and worker safety tests
         run: npm run test:credit-retry && npm run test:worker-gates
@@ -48,10 +81,21 @@ jobs:
         run: npm run test:application-lifecycle && npm run test:reliability-metrics
 
       - name: Auto-apply quality regressions
-        run: npm run test:auto-apply-quality
+        run: npm run test:auto-apply-quality && npm run test:auto-apply-selection && node --import tsx scripts/test-form-probe.ts
+
+      - name: Paused ordinary validation and release controls
+        run: npm run test:release-controls
 
       - name: Manual-only rollout and producer regressions
         run: npm run test:manual-rollout
+
+      - name: Explicit session replacement PostgreSQL regression
+        env:
+          PGPASSWORD: ci_password
+          SESSION_TEST_DATABASE_URL: "postgresql://ci_user:ci_password@127.0.0.1:5432/lavorai_session_replacement_test"
+        run: |
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_session_replacement_test'
+          node --import tsx scripts/test-session-replacement-postgres.ts
 
       - name: Atomic global submission budget PostgreSQL integration
         env:
@@ -64,6 +108,14 @@ jobs:
       - name: Send and reply safety regressions
         run: npm run test:send-reply
 
+      - name: Gmail sync progress PostgreSQL (fake providers only)
+        env:
+          PGPASSWORD: ci_password
+          GMAIL_TEST_DATABASE_URL: "postgresql://ci_user:ci_password@127.0.0.1:5432/lavorai_gmail_test?connection_limit=16"
+        run: |
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_gmail_test'
+          npm run test:gmail-sync-postgres
+
       - name: Durable send/reply PostgreSQL integration
         env:
           PGPASSWORD: ci_password
@@ -71,6 +123,42 @@ jobs:
         run: |
           psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_send_reply_test'
           npm run test:send-reply-postgres
+
+      - name: ATS test claim PostgreSQL concurrency
+        env:
+          PGPASSWORD: ci_password
+          ATS_TEST_CLAIM_DATABASE_URL: "postgresql://ci_user:ci_password@127.0.0.1:5432/lavorai_ats_test_claim_test?connection_limit=16"
+        run: |
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_ats_test_claim_test'
+          npm run test:ats-test-claim-postgres
+
+      - name: ATS test end-to-end fake Recruitee PostgreSQL
+        env:
+          PGPASSWORD: ci_password
+          ATS_TEST_E2E_DATABASE_URL: "postgresql://ci_user:ci_password@127.0.0.1:5432/lavorai_ats_test_e2e_test?connection_limit=16"
+        run: |
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_ats_test_e2e_test'
+          npm run test:ats-test-e2e-postgres
+
+      - name: Ordinary customer pipeline with local fake providers
+        env:
+          PGPASSWORD: ci_password
+          ORDINARY_TEST_DATABASE_URL: "postgresql://ci_user:ci_password@127.0.0.1:5432/lavorai_ordinary_test?connection_limit=16"
+        run: |
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_ordinary_test'
+          npm run test:ordinary-pipeline-postgres
+
+      - name: Catalogue policy and publication migration (fixtures only)
+        env:
+          PGPASSWORD: ci_password
+          CATALOGUE_TEST_DATABASE_URL: "postgresql://ci_user:ci_password@127.0.0.1:5432/lavorai_catalogue_test"
+        run: |
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_catalogue_test'
+          npm run test:job-catalogue
+          npm run test:job-catalogue-postgres
+
+      - name: Public job 404 and active-offers navigation (synthetic catalogue)
+        run: node scripts/test-public-job-not-found.mjs
 
       - name: MCP protocol tests
         run: npm run test:mcp
@@ -91,3 +179,21 @@ jobs:
           AUTH_SECRET: ci-dummy-secret-for-build-only-ci-dummy-secret
           NEXT_PUBLIC_SITE_URL: http://localhost:3000
         run: npx next build
+
+      - name: Ordinary HTTP app, worker and inbox end-to-end (synthetic only)
+        env:
+          PGPASSWORD: ci_password
+          ORDINARY_TEST_DATABASE_URL: "postgresql://ci_user:ci_password@127.0.0.1:5432/lavorai_ordinary_http_test?connection_limit=16"
+        run: |
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_ordinary_http_test'
+          node --import tsx scripts/test-ordinary-http-postgres.ts
+
+      - name: Assisted completion browser and PostgreSQL (synthetic only)
+        env:
+          PGPASSWORD: ci_password
+          ASSISTED_TEST_DATABASE_URL: "postgresql://ci_user:ci_password@127.0.0.1:5432/lavorai_assisted_test?connection_limit=16"
+        run: |
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_assisted_test'
+          node --import tsx scripts/test-assisted-opportunity.ts
+          node --import tsx scripts/test-assisted-packet.ts
+          node --import tsx scripts/test-assisted-route-postgres.ts

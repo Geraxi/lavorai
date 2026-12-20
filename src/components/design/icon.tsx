@@ -76,6 +76,7 @@ export function Icon({ name, size = 16, ...rest }: IconProps) {
     strokeLinecap: "round",
     strokeLinejoin: "round",
     ...rest,
+    className: ["workspace-icon", rest.className].filter(Boolean).join(" "),
   };
   switch (name) {
     case "dashboard":

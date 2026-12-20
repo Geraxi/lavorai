@@ -1,13 +1,16 @@
-import { answerContinuationIneligibility, answerConfirmationDigest, continuationSelect } from "@/lib/application-answer-continuation";
+import {hasCustomerStamp} from "@/lib/customer-rollout";
+import { answerContinuationIneligibility, answerConfirmationDigest, continuationConfirmationAccepted, continuationSelect } from "@/lib/application-answer-continuation";
 import { continuationGuidance } from "@/lib/application-continuation-guidance";
 import { queueAnswerContinuation } from "@/lib/application-worker-gates";
 import { candidateFacts, resolveCandidateFact } from "@/lib/candidate-facts";
+import { prefersRemoteOrHybrid } from "@/lib/auto-apply-preferences";
 import { parseAnswers } from "@/lib/application-answers";
 import { reuseCvAnswers } from "@/lib/cv-answer-reuse";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
 import { enqueueApplication } from "@/lib/application-queue";
+import { persistReusableStandardAnswers } from "@/lib/reusable-standard-answers";
 import { rowToProfile } from "@/lib/cv-profile-types";
 import {
   completesApplicationQuestion, encodeExplicitApplicationAnswers, isReusableProfileQuestion,
@@ -20,22 +23,28 @@ export const runtime = "nodejs";
 
 /** One card per exact form question. Generic declarations never inherit consent
  * from a global UserAnswer or another application with the same label. */
-export async function GET() {
+export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const applicationId = request?.nextUrl.searchParams.get("applicationId");
+  if (applicationId !== null && applicationId !== undefined && (!applicationId || applicationId.length > 200)) {
+    return NextResponse.json({ error: "invalid_application_id" }, { status: 400 });
+  }
   const [waiting, globalAnswers, profileRow, preferences, userFacts] = await Promise.all([
     prisma.application.findMany({
-      where: { userId: user.id, status: "needs_answers" },
+      where: { userId: user.id, status: "needs_answers", ...(applicationId ? { id: applicationId } : {}) },
       select: { ...continuationSelect,
         job: { select: { company: true, title: true, location: true, description: true, url: true } } },
     }),
     prisma.userAnswer.findMany({ where: { userId: user.id, source: "user" }, select: { label: true, kind: true, answer: true, source: true, answeredAt: true, optionsJson: true } }),
     prisma.cVProfile.findUnique({ where: { userId: user.id } }),
-    prisma.userPreferences.findUnique({ where: { userId: user.id }, select: { applicationAnswersJson: true } }),
-    prisma.user.findUnique({ where: { id: user.id }, select: { email: true, yearsExperience: true, englishLevel: true, noticePeriod: true, privacyConsentAt: true } }),
+    prisma.userPreferences.findUnique({ where: { userId: user.id }, select: { applicationAnswersJson: true, locationsJson: true, availableFrom: true, portfolioUrl: true } }),
+    prisma.user.findUnique({ where: { id: user.id }, select: { email: true, name: true, yearsExperience: true, englishLevel: true, noticePeriod: true, privacyConsentAt: true, euAuthorized: true, onboardedAt: true } }),
   ]);
+  if (applicationId && waiting.length === 0) return NextResponse.json({ error: "application_not_found" }, { status: 404 });
   const profile = profileRow ? rowToProfile(profileRow) : null;
-  const facts = candidateFacts(profile, userFacts ?? user, parseAnswers(preferences?.applicationAnswersJson), globalAnswers);
+  const facts = candidateFacts(profile, { ...(userFacts ?? user), availableFrom: preferences?.availableFrom, portfolioUrl: preferences?.portfolioUrl,
+    euAuthorized: userFacts?.onboardedAt ? userFacts.euAuthorized : null }, parseAnswers(preferences?.applicationAnswersJson), globalAnswers);
   const questions = waiting.flatMap(app => {
     const values = safeParse(app.pendingQuestionsJson ?? "[]");
     if (!Array.isArray(values)) return [];
@@ -47,7 +56,13 @@ export async function GET() {
       if (seen.has(fingerprint)) return [];
       seen.add(fingerprint);
       const explicit = resolveExplicitApplicationAnswer(app.userProvidedAnswersJson, app.id, question);
-      const resolved = explicit.answer || explicit.conflict ? null : resolveCandidateFact(question, { facts });
+      const resolved = explicit.answer || explicit.conflict ? null : resolveCandidateFact(question, {
+        facts,
+        privacyConsentAt: userFacts?.privacyConsentAt,
+        company: app.job.company,
+        jobLocation: app.job.location,
+        workRemote: prefersRemoteOrHybrid(preferences?.locationsJson),
+      });
       const suggestion = resolved?.answer ?? null;
       return [{
         id: `${app.id}:${fingerprint}`, applicationId: app.id, fingerprint,
@@ -112,7 +127,7 @@ export async function POST(request: NextRequest) {
     if (!answer) continue;
     const app = appById.get(item.applicationId);
     if (!app) return NextResponse.json({ error: "application_not_found" }, { status: 404 });
-    if (app.submitConfirmation !== "NOT_SUBMITTED" || app.submittedAt || app.submittedVia || app.submissionReceiptJson || app.completedAt)
+    if (!continuationConfirmationAccepted(app.submitConfirmation) || app.submittedAt || app.submittedVia || app.submissionReceiptJson || app.completedAt)
       return NextResponse.json({ error: "application_outcome_uncertain" }, { status: 409 });
     const pending = safeParse(app.pendingQuestionsJson ?? "[]");
     const question = Array.isArray(pending) ? pending.map(parseApplicationQuestion)
@@ -130,6 +145,7 @@ export async function POST(request: NextRequest) {
   const prepared = new Map<string, string>();
   for (const [applicationId, edits] of changes) {
     const app = appById.get(applicationId)!;
+    if (hasCustomerStamp(app.userProvidedAnswersJson)) return NextResponse.json({error:"customer_rollout_continuation_held"},{status:409});
     const merged = [...parseScopedApplicationAnswers(app.userProvidedAnswersJson, app.id).filter(answer => !edits.has(answer.fingerprint)), ...edits.values()];
     if (merged.length > 100) return NextResponse.json({ error: "too_many_answers" }, { status: 400 });
     const json = encodeExplicitApplicationAnswers(applicationId, merged);
@@ -138,10 +154,11 @@ export async function POST(request: NextRequest) {
   }
   for (const [applicationId, json] of prepared) {
     const app = appById.get(applicationId)!;
+    if (hasCustomerStamp(app.userProvidedAnswersJson)) return NextResponse.json({error:"customer_rollout_continuation_held"},{status:409});
     const changed = await prisma.application.updateMany({
       where: { id: app.id, userId: user.id, status: "needs_answers", startedAt: app.startedAt,
         pendingQuestionsJson: app.pendingQuestionsJson, userProvidedAnswersJson: app.userProvidedAnswersJson,
-        submitConfirmation: "NOT_SUBMITTED", submittedAt: null, submittedVia: null,
+        submitConfirmation: { in: ["NOT_SUBMITTED", "NEEDS_ANSWERS"] }, submittedAt: null, submittedVia: null,
         submissionReceiptJson: null, completedAt: null, consentGrantedAt: app.consentGrantedAt,
         answerContinuationJson: app.answerContinuationJson },
       data: { userProvidedAnswersJson: json },
@@ -149,6 +166,7 @@ export async function POST(request: NextRequest) {
     if (changed.count !== 1) return NextResponse.json({ error: "questions_changed_reload" }, { status: 409 });
     app.userProvidedAnswersJson = json;
     saved += changes.get(applicationId)!.size;
+    await persistReusableStandardAnswers(user.id, [...changes.get(applicationId)!.values()]);
   }
 
   let requeued = 0;
@@ -158,6 +176,7 @@ export async function POST(request: NextRequest) {
     if (!app) { held.push({ applicationId: item.applicationId, reason: "application_not_found" }); continue; }
     const result = await queueAnswerContinuation({ applicationId: app.id, userId: user.id,
       proofDigest: item.proofDigest, expectedAnswersJson: app.userProvidedAnswersJson });
+    if (result === "already_queued") continue;
     if (result !== "queued") { held.push({ applicationId: app.id, reason: result ?? "continuation_held" }); continue; }
     await enqueueApplication(app.id, { preserveClaim: true }).catch(error =>
       console.error(`[questions] queue notification ${app.id} failed; durable queue retained`, error));

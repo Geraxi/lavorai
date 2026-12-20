@@ -5,6 +5,7 @@ import ts from "typescript";
 import { questionFingerprint } from "../src/lib/application-question-answers";
 import * as facts from "../src/lib/candidate-facts";
 import * as safety from "../src/lib/portal-adapters/answer-safety";
+import * as formLabels from "../src/lib/portal-adapters/form-labels";
 import * as answerConstants from "../src/lib/application-answers";
 import * as protectedCategory from "../src/lib/protected-category";
 
@@ -29,7 +30,7 @@ const scopedAnswer = (label: string, answer: string, kind = "text", options: str
 let aiCalls = 0;
 let lastPrompt = "";
 const answerer = load("ai-answer", {
-  "./answer-safety": safety, "../candidate-facts": facts,
+  "./answer-safety": safety, "../candidate-facts": facts, "./form-labels": formLabels,
   "@/lib/protected-category": protectedCategory,
   "@/lib/ai-router": { complete: async ({ user }: { user: string }) => {
     aiCalls++; lastPrompt = user;
@@ -52,7 +53,7 @@ const factualLabels = [
   "Are you authorized to work in Italy?", "Are you authorized to work in the UK?",
   "Will you require sponsorship?", "Are you an EU citizen?", "Are you over 18?",
   "Have you been convicted of a crime?", "Do you hold security clearance?",
-  "Have you previously worked for this company?", "Do you have family working here?",
+  "Do you have family working here?",
   "Do you hold a professional license?", "Are you bound by a non-compete?",
   "How many years of experience do you have with Python?", "Years of React experience",
   "Expected monthly salary (USD)", "Current annual salary (EUR)", "Expected salary",
@@ -66,6 +67,43 @@ async function testUnknownFacts() {
   const result = await answerer.answerOffline(context, fields);
   assert.equal(result.answers.size, 0, "Every unknown factual answer remains pending, even in autonomous mode");
   assert.equal(result.given.length, 0);
+  const unknownEmployer = await answerer.answerOffline(context, [
+    { idx: 80, label: "Have you previously worked for this company?", kind: "select", options: ["Yes", "No"] },
+    { idx: 81, label: "Have you previously been employed by Past Employer?", kind: "select", options: ["Yes", "No"] },
+    { idx: 82, label: "Have you worked at a startup before?", kind: "select", options: ["Yes", "No"] },
+    { idx: 83, label: "Have you worked at Google?", kind: "select", options: ["Yes", "No"] },
+  ]);
+  assert.equal(unknownEmployer.answers.get(80), undefined, "this company without an application employer goes to the user");
+  assert.equal(unknownEmployer.answers.get(81), undefined, "named other company is not auto-answered");
+  assert.equal(unknownEmployer.answers.get(82), undefined, "startup category is not this employer");
+  assert.equal(unknownEmployer.answers.get(83), undefined, "Google is not this employer");
+  const thisEmployer = await answerer.answerOffline({ ...context, company: "Past Employer" }, [
+    { idx: 80, label: "Have you previously worked for this company?", kind: "select", options: ["Yes", "No"] },
+    { idx: 81, label: "Have you previously been employed by Past Employer?", kind: "select", options: ["Yes", "No"] },
+  ]);
+  assert.equal(thisEmployer.answers.get(80), "Yes", "this company matches work history");
+  assert.equal(thisEmployer.answers.get(81), "Yes", "named this employer matches work history");
+  const otherEmployer = await answerer.answerOffline({ ...context, company: "Acme" }, [
+    { idx: 80, label: "Have you previously worked for this company?", kind: "select", options: ["Yes", "No"] },
+    { idx: 81, label: "Have you previously been employed by Past Employer?", kind: "select", options: ["Yes", "No"] },
+    { idx: 82, label: "Have you worked at a fintech company?", kind: "select", options: ["Yes", "No"] },
+  ]);
+  assert.equal(otherEmployer.answers.get(80), undefined, "incomplete history cannot prove no prior employment");
+  assert.equal(otherEmployer.answers.get(81), undefined, "Past Employer is not Acme");
+  assert.equal(otherEmployer.answers.get(82), undefined, "fintech category is not this employer");
+  const acme = { ...context, company: "Acme" };
+  assert.equal(facts.resolveCandidateFact({ label: "Why do you want to work at this company?", kind: "text" }, acme).answer, null);
+  assert.equal(facts.resolveCandidateFact({ label: "What excites you about our company?", kind: "textarea" }, acme).answer, null);
+  assert.equal(facts.resolveCandidateFact({ label: "How did you hear about our company?", kind: "text" }, acme).answer, null);
+  assert.equal(facts.resolveCandidateFact({ label: "Do you know anyone who works at this company?", kind: "text" }, acme).answer, null);
+  assert.equal(facts.resolveCandidateFact({ label: "Do you know anyone who works at this company?", kind: "select", options: ["Yes", "No"] }, acme).answer, null);
+  assert.equal(facts.resolveCandidateFact({ label: "Have you previously worked for Stripe?", kind: "text" }, acme).answer, null);
+  const stripeNamed = await answerer.answerOffline({ ...context, company: "Stripe", mostRecentEmployer: "Stripe", employers: ["Stripe"] }, [
+    { idx: 76, label: "Have you previously worked for Stripe?", kind: "select", options: ["Yes", "No"] },
+    { idx: 77, label: "Have you ever been employed by Stripe or a Stripe affiliate?", kind: "select", options: ["Yes", "No"] },
+  ]);
+  assert.equal(stripeNamed.answers.get(76), "Yes");
+  assert.equal(stripeNamed.answers.get(77), "Yes");
   assert.equal(aiCalls, 0, "Factual screening questions never go to AI");
   const missing = await answerer.answerOffline({ autonomous: true }, [
     { idx: 50, label: "Expected annual salary (EUR)", kind: "text" },
@@ -74,6 +112,12 @@ async function testUnknownFacts() {
     { idx: 53, label: "I agree to the privacy policy", kind: "checkbox" },
   ]);
   assert.equal(missing.answers.size, 0, "No negotiable/N/A/default notice/residence/checkbox invention");
+  const consented = await answerer.answerOffline({ ...context, privacyConsentAt: new Date("2026-01-01") }, [
+    { idx: 53, label: "I agree to the privacy policy", kind: "checkbox" },
+    { idx: 54, label: "I agree to the terms", kind: "checkbox" },
+  ]);
+  assert.equal(consented.answers.get(53), undefined, "Platform consent does not accept employer privacy terms");
+  assert.equal(consented.answers.get(54), undefined, "Terms stay a question");
   console.log("Unknown eligibility, history, qualifications, salary, availability and consent stay unanswered.");
 }
 async function testActualFactsAndUserAnswers() {
@@ -226,6 +270,8 @@ function testGenericAndContext() {
   assert.equal(generic.matchAnswerKey("Expected annual salary (EUR)"), "salaryExpectationEur");
   const web = load("web-form", {
     "../candidate-facts": facts, "./submission-proof": {}, "./captcha": {}, "./ai-answer": answerer,
+    "./page-guards": { inspectLivePage: async () => null, abortIfFieldsWrong: async () => null },
+    "./stuck-page": { PageProgressTracker: class { note() { return "progress"; } } },
   });
   const input = { profile: { experiences: [{ company: "Old", role: "Designer", endDate: "2020" }], links: [], education: [] }, preferredCity: "Berlin", userEmail: "alex@example.test" };
   const built = web.buildAnswerContext(input);

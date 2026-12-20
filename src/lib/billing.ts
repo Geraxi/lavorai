@@ -60,7 +60,7 @@ export const TIERS: Record<Tier, TierConfig> = {
       "Offerte compatibili durante la prova",
       "Risposte dei recruiter nella Inbox",
       "Analisi ATS del CV",
-      "Dopo la prova: account in pausa finché non attivi Pro",
+      "Dopo la prova: 5 candidature gratuite ogni 7 giorni",
     ],
     stripePriceIdEnv: null,
     cta: "Prova Pro 7 giorni gratis",
@@ -146,7 +146,10 @@ export function registrationTrialEnd(createdAt: Date | string): Date {
 export const EARLY_USER_TRIAL_COHORT_CUTOFF = "2026-09-23T12:43:08.000Z";
 export const EARLY_USER_TRIAL_FINAL_END = "2026-09-25T12:43:08.000Z";
 
-export function trialEnd(user: { createdAt?: Date | string; trialGraceEndsAt?: Date | string | null; trialEndsAt?: Date | string | null }): Date | null {
+type TrialDates = { createdAt?: Date | string; trialGraceEndsAt?: Date | string | null; trialEndsAt?: Date | string | null; trialExtensionEndsAt?: Date | string | null };
+
+/** Trial end from signup only (registration window or the fixed early-user deadline). */
+export function baseTrialEnd(user: TrialDates): Date | null {
   const createdAt = user.createdAt ? new Date(user.createdAt) : null;
   // The legacy field identifies the original extension recipients only. Its
   // stored date no longer grants any configurable/rolling grace period.
@@ -155,6 +158,42 @@ export function trialEnd(user: { createdAt?: Date | string; trialGraceEndsAt?: D
     return new Date(EARLY_USER_TRIAL_FINAL_END);
   }
   return createdAt ? registrationTrialEnd(createdAt) : user.trialEndsAt ? new Date(user.trialEndsAt) : null;
+}
+
+/**
+ * One-off extra free week granted after the trial ended (see trial-extension.ts).
+ * Only the dedicated trialExtensionEndsAt column extends a trial: trialEndsAt,
+ * trialGraceEndsAt, login, onboarding and setup never restart it.
+ */
+export function trialExtensionEnd(user: TrialDates): Date | null {
+  if (!user.trialExtensionEndsAt) return null;
+  const ext = new Date(user.trialExtensionEndsAt);
+  if (!Number.isFinite(ext.getTime())) return null;
+  const base = baseTrialEnd(user);
+  return !base || ext.getTime() > base.getTime() ? ext : null;
+}
+
+/** The granted extra week is running now. It needs a card like any active trial. */
+export function trialExtensionActive(user: TrialDates, now = Date.now()): boolean {
+  return (trialExtensionEnd(user)?.getTime() ?? 0) > now;
+}
+
+export function trialEnd(user: TrialDates): Date | null {
+  return trialExtensionEnd(user) ?? baseTrialEnd(user);
+}
+
+/**
+ * Stripe Checkout rejects subscription_data.trial_end less than 48 hours in the
+ * future ("Has to be at least 48 hours in the future", Stripe API reference).
+ * With less left we clamp it to now + 49h (1h margin): the customer is charged
+ * later than the app trial end, never earlier and never immediately. Omitting
+ * trial_end instead would charge on confirmation, a surprise charge.
+ */
+export const STRIPE_MIN_TRIAL_MS = 48 * 3_600_000;
+const STRIPE_TRIAL_MARGIN_MS = 3_600_000;
+export function stripeCheckoutTrialEnd(trialEndsAt: Date, now = Date.now()): { trialEnd: Date; clamped: boolean } {
+  const min = now + STRIPE_MIN_TRIAL_MS + STRIPE_TRIAL_MARGIN_MS;
+  return trialEndsAt.getTime() >= min ? { trialEnd: trialEndsAt, clamped: false } : { trialEnd: new Date(min), clamped: true };
 }
 
 /**
@@ -235,7 +274,8 @@ export function effectiveTier(user: {
   tier?: string | null;
   email?: string | null;
   createdAt?: Date | string;
-  trialGraceEndsAt?: Date | string | null; trialEndsAt?: Date | string | null;
+  trialGraceEndsAt?: Date | string | null;
+  trialExtensionEndsAt?: Date | string | null; trialEndsAt?: Date | string | null;
 }): Tier {
   if (isLifetimeProPlus(user.email)) return "pro_plus";
   const base = normalizeTier(user.tier);
@@ -245,12 +285,18 @@ export function effectiveTier(user: {
 }
 
 /** Stato della prova gratuita per UI/email. */
-export function trialState(user: { tier?: string | null; createdAt?: Date | string;
-  trialGraceEndsAt?: Date | string | null; trialEndsAt?: Date | string | null; stripeSubscriptionId?: string | null }): {
+export function trialState(user: { tier?: string | null; email?: string | null; createdAt?: Date | string;
+  trialGraceEndsAt?: Date | string | null;
+  trialExtensionEndsAt?: Date | string | null; trialEndsAt?: Date | string | null; stripeSubscriptionId?: string | null }): {
   status: "none" | "active" | "ended";
   endsAt: Date | null;
   daysLeft: number;
 } {
+  // A permanent Pro+ entitlement is not a completed trial.  Returning
+  // "ended" here made the owner-facing billing UI incorrectly say that
+  // applications were blocked even though every actual access gate permits
+  // this account.
+  if (isLifetimeProPlus(user.email)) return { status: "none", endsAt: null, daysLeft: 0 };
   if (!trialEnd(user) || normalizeTier(user.tier) !== "free") return { status: "none", endsAt: null, daysLeft: 0 };
   const endsAt = trialEnd(user)!;
   const msLeft = endsAt.getTime() - Date.now();
@@ -263,7 +309,8 @@ export function trialState(user: { tier?: string | null; createdAt?: Date | stri
  */
 export function dailyApplicationLimit(
   user: { tier?: string | null; email?: string | null; createdAt?: Date | string;
-  trialGraceEndsAt?: Date | string | null; trialEndsAt?: Date | string | null; stripeSubscriptionId?: string | null },
+  trialGraceEndsAt?: Date | string | null;
+  trialExtensionEndsAt?: Date | string | null; trialEndsAt?: Date | string | null; stripeSubscriptionId?: string | null },
   preferredCap?: number | null,
 ): number {
   if (isLifetimeProPlus(user.email)) return Math.max(1, Math.min(100, preferredCap ?? 100));
@@ -276,7 +323,8 @@ export function dailyApplicationLimit(
 /** Un account Free fuori dalla prova deve passare dalla schermata di pagamento. */
 export function isApplicationAccessPaused(
   user: { tier?: string | null; email?: string | null; createdAt?: Date | string;
-  trialGraceEndsAt?: Date | string | null; trialEndsAt?: Date | string | null; stripeSubscriptionId?: string | null },
+  trialGraceEndsAt?: Date | string | null;
+  trialExtensionEndsAt?: Date | string | null; trialEndsAt?: Date | string | null; stripeSubscriptionId?: string | null },
 ): boolean {
   return !isLifetimeProPlus(user.email) && normalizeTier(user.tier) === "free" && trialState(user).status !== "active";
 }
@@ -293,6 +341,7 @@ export function requiresPaymentMethodBeforeApp(
     email?: string | null;
     createdAt?: Date | string;
     trialGraceEndsAt?: Date | string | null;
+    trialExtensionEndsAt?: Date | string | null;
     trialEndsAt?: Date | string | null;
     subscriptionStatus?: string | null;
   },
@@ -357,4 +406,68 @@ export const ANNUAL_PRICING = {
 /** Qualsiasi valore diverso da "year" torna al mensile. */
 export function normalizeInterval(value: unknown): BillingInterval {
   return value === "year" ? "year" : "month";
+}
+
+/**
+ * Quota gratuita: gli utenti senza accesso pagato/prova valido (Free a prova
+ * scaduta, prova senza carta, abbonamento past_due/canceled/scaduto) possono
+ * ricevere fino a N candidature automatiche ogni 7 giorni mobili.
+ * Override: FREE_WEEKLY_APPLY_QUOTA (intero >= 0; 0 disattiva la quota).
+ */
+export const DEFAULT_FREE_WEEKLY_APPLY_QUOTA = 5;
+export const FREE_QUOTA_WINDOW_DAYS = 7;
+
+export function freeWeeklyApplyQuota(env: Record<string, string | undefined> = process.env): number {
+  const raw = env.FREE_WEEKLY_APPLY_QUOTA?.trim();
+  if (!raw) return DEFAULT_FREE_WEEKLY_APPLY_QUOTA;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 ? Math.min(n, 100) : DEFAULT_FREE_WEEKLY_APPLY_QUOTA;
+}
+
+export function freeQuotaWindowStart(now = new Date()): Date {
+  return new Date(now.getTime() - FREE_QUOTA_WINDOW_DAYS * 86400_000);
+}
+
+/**
+ * Stati che NON consumano la quota gratuita: l'utente non ha ricevuto nulla
+ * (fallita, annullata, diagnostica). Handoff, hold e needs-answers sono
+ * esclusi da `isQuotaExcludedHandoffOrHold`. Solo un invio accettato
+ * (success + submittedAt nella finestra) consuma; le reservation in corso
+ * occupano lo slot solo per la concorrenza.
+ */
+export const FREE_QUOTA_NON_CONSUMING_STATUSES = ["failed", "cancelled", "canceled", "diagnostic"];
+
+/**
+ * Reservation in corso (concorrenza). Non sono invii accettati: al fallimento
+ * o handoff lo slot si libera. Vedi `isWeeklyQuotaReservation`.
+ */
+export const FREE_QUOTA_WORKER_INFLIGHT_STATUSES = ["optimizing", "applying", "submitting", "answers_claimed"];
+
+type AccessUser = {
+  tier?: string | null; email?: string | null; createdAt?: Date | string;
+  trialGraceEndsAt?: Date | string | null;
+  trialExtensionEndsAt?: Date | string | null; trialEndsAt?: Date | string | null;
+  subscriptionStatus?: string | null; currentPeriodEnd?: Date | null;
+};
+
+/**
+ * Accesso pagato o di prova valido (stessa regola storica del worker):
+ * non in pausa per prova scaduta, carta raccolta, subscription active/trialing
+ * e periodo non scaduto. Lifetime Pro+ sempre.
+ */
+export function hasPaidOrTrialApplicationAccess(user: AccessUser, now = new Date()): boolean {
+  if (isLifetimeProPlus(user.email)) return true;
+  return !isApplicationAccessPaused(user) && !requiresPaymentMethodBeforeApp(user)
+    && ["active", "trialing"].includes(user.subscriptionStatus ?? "")
+    && !(user.currentPeriodEnd != null && user.currentPeriodEnd <= now);
+}
+
+/**
+ * true = l'utente non ha accesso pagato/prova e passa dalla quota gratuita.
+ * Gli abbonamenti in pausa (Stripe pause_collection) restano esclusi a monte
+ * dal gate `subscription_paused`: la pausa è una scelta esplicita dell'utente
+ * di non ricevere nuovi invii.
+ */
+export function usesFreeWeeklyQuota(user: AccessUser, now = new Date()): boolean {
+  return !hasPaidOrTrialApplicationAccess(user, now) && freeWeeklyApplyQuota() > 0;
 }

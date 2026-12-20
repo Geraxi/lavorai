@@ -1,6 +1,7 @@
 // Componenti UI condivisi tra le sub-route di /admin.
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { PeakKpiCard, type PeakKpiAccent } from "@/components/ui-premium/peak-kpi";
 import { ChartHover } from "./_chart-hover";
 
 const TONE = {
@@ -25,53 +26,8 @@ export function Kpi({
   tone?: Tone;
   icon?: ReactNode;
 }) {
-  const t = tone ? TONE[tone] : null;
-  return (
-    <div
-      style={{
-        position: "relative",
-        padding: "18px 18px 16px",
-        borderRadius: 14,
-        background: "linear-gradient(180deg, var(--bg-elev) 0%, color-mix(in srgb, var(--bg-elev) 92%, transparent) 100%)",
-        border: "1px solid var(--border-ds)",
-        overflow: "hidden",
-      }}
-    >
-      {t && (
-        <div
-          aria-hidden
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 2,
-            background: `linear-gradient(90deg, ${t.fg}, transparent)`,
-          }}
-        />
-      )}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <div style={{ fontSize: 10.5, color: "var(--fg-subtle)", textTransform: "uppercase", letterSpacing: "0.09em", fontWeight: 600 }}>{label}</div>
-        {icon && (
-          <div
-            style={{
-              width: 26,
-              height: 26,
-              borderRadius: 8,
-              display: "grid",
-              placeItems: "center",
-              background: t?.bg ?? "var(--bg-sunken)",
-              color: t?.fg ?? "var(--fg-subtle)",
-            }}
-          >
-            {icon}
-          </div>
-        )}
-      </div>
-      <div style={{ fontSize: 26, fontWeight: 700, color: t?.fg ?? "var(--fg)", marginTop: 8, letterSpacing: "-0.02em", lineHeight: 1.1 }}>{value}</div>
-      {sub && <div style={{ fontSize: 11.5, color: "var(--fg-muted)", marginTop: 4, lineHeight: 1.4 }}>{sub}</div>}
-    </div>
-  );
+  const accents: Record<Tone, PeakKpiAccent> = { good: "mint", warn: "amber", bad: "red", info: "blue" };
+  return <PeakKpiCard label={label} value={value} hint={sub} accent={tone ? accents[tone] : "blue"} icon={icon} />;
 }
 
 export function Panel({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
@@ -120,6 +76,10 @@ export function SectionCard({
   icon?: ReactNode;
 }) {
   const t = tone ? TONE[tone] : null;
+  if (metric != null) {
+    return <PeakKpiCard href={href} label={label} value={metric} icon={icon} color={t?.fg}
+      valueCaption={metricSub} hint={desc} className="admin-section-card" />;
+  }
   return (
     <Link href={href} className="admin-section-card" style={{ textDecoration: "none", color: "inherit", display: "block", height: "100%" }}>
       <div
@@ -157,11 +117,8 @@ export function SectionCard({
           </div>
           <div className="admin-arrow" style={{ fontSize: 14, color: "var(--fg-subtle)", transition: "transform 160ms ease, color 160ms ease" }}>→</div>
         </div>
-        {metric != null && (
-          <div style={{ fontSize: 22, fontWeight: 700, color: t?.fg ?? "var(--fg)", marginTop: 12, letterSpacing: "-0.02em", lineHeight: 1.1 }}>{metric}</div>
-        )}
         {metricSub && <div style={{ fontSize: 11, color: "var(--fg-muted)", marginTop: 3 }}>{metricSub}</div>}
-        <div style={{ fontSize: 11.5, color: "var(--fg-muted)", marginTop: metric != null ? 10 : 8, lineHeight: 1.55 }}>{desc}</div>
+        <div style={{ fontSize: 11.5, color: "var(--fg-muted)", marginTop: 8, lineHeight: 1.55 }}>{desc}</div>
       </div>
     </Link>
   );
@@ -245,16 +202,15 @@ export function ChartCard({
   );
 }
 
-// Header pagina compatto: breadcrumb "Admin / X" + titolo + sub; azioni a destra.
-export function PageTitle({ title, sub, actions, crumb }: { title: string; sub?: string; actions?: ReactNode; crumb?: string }) {
+// Header pagina compatto: titolo e azioni; nessun sottotitolo descrittivo.
+export function PageTitle({ title, actions, crumb }: { title: string; actions?: ReactNode; crumb?: string }) {
   return (
     <div className="adm-pagetitle" style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexShrink: 0, paddingBottom: 2 }}>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 12, color: "var(--fg-subtle)" }}>
+      <div className="adm-pagetitle-copy" style={{ minWidth: 0 }}>
+        <div className="adm-pagetitle-crumb" style={{ fontSize: 12, color: "var(--fg-subtle)" }}>
           Admin <span style={{ margin: "0 6px" }}>/</span> <span style={{ color: "var(--fg-muted)" }}>{crumb ?? title}</span>
         </div>
         <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.025em", margin: "2px 0 0", lineHeight: 1.15 }}>{title}</h1>
-        {sub && <p style={{ fontSize: 12.5, color: "var(--fg-muted)", margin: "3px 0 0" }}>{sub}</p>}
       </div>
       {actions && <div className="adm-pagetitle-actions" style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, paddingTop: 6 }}>{actions}</div>}
     </div>
@@ -369,22 +325,19 @@ export function StatusPill({ label, tone = "info" }: { label: string; tone?: Ton
   );
 }
 
-// ────────────────────────────────────────────────────────────────────────
-// KPI premium: cifra grande, delta % trend, sparkline area, icona tone.
-// Usa gradient area chart per un look "market data".
-// Layout fedele al mockup: icona + label in alto, cifra grande + delta%
-// in basso a sinistra, sparkline area a destra (non sotto).
+// Admin metric cards share the same shell and preserve measured trend details.
 export function KpiTrendCard({
   label,
   value,
   sub,
   delta,
   deltaLabel,
-  series,
+  series = [],
   color = "hsl(var(--primary))",
   icon,
   sparkKind = "area",
   seriesLabels,
+  seriesMetricLabel,
   href,
 }: {
   label: string;
@@ -392,79 +345,31 @@ export function KpiTrendCard({
   sub?: string;
   delta?: number; // percentuale (positiva/negativa)
   deltaLabel?: string; // testo alternativo al delta % (es. "68%")
-  series: number[];
+  series?: number[];
   color?: string;
   icon?: ReactNode;
   sparkKind?: "area" | "bars";
   /** Etichette per punto della sparkline (tooltip). Default: "oggi", "ieri", "N giorni fa". */
   seriesLabels?: string[];
+  seriesMetricLabel?: string;
   /** Se presente la card è cliccabile e porta al dettaglio. */
   href?: string;
 }) {
+  const hasSeries = series.length > 1 && series.every(Number.isFinite) && series.some(v => v !== 0);
   const sparkLabels = seriesLabels ?? series.map((_, i) => { const back = series.length - 1 - i; return back === 0 ? "Oggi" : back === 1 ? "Ieri" : `${back} giorni fa`; });
   const trendUp = delta != null && delta >= 0;
-  const trendColor = delta == null ? "hsl(var(--primary))" : trendUp ? "hsl(var(--primary))" : "#f87171";
-  const Tag = (href ? Link : "div") as React.ElementType;
+  const badge = delta != null || deltaLabel ? (
+    <b style={{ color: delta != null && !trendUp ? "#ffacb5" : "#c2efdf" }}>
+      {delta != null && (trendUp ? "↑ " : "↓ ")}{deltaLabel ?? `${trendUp ? "+" : ""}${delta!.toFixed(0)}%`}
+    </b>
+  ) : undefined;
+  const id = `admin-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
-    <Tag
-      {...(href ? { href, className: "adm-kpi-link", title: "Apri il dettaglio" } : {})}
-      style={{
-        textDecoration: "none",
-        cursor: href ? "pointer" : undefined,
-        position: "relative",
-        padding: "14px 16px 12px",
-        borderRadius: 14,
-        background: "var(--bg-elev)",
-        border: "1px solid var(--border-ds)",
-        overflow: "hidden",
-        minWidth: 0,
-        minHeight: 0,
-        display: "flex",
-        flexDirection: "column",
-        gap: 8,
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-        {icon && (
-          <div
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 8,
-              display: "grid",
-              placeItems: "center",
-              background: `color-mix(in srgb, ${color} 15%, transparent)`,
-              color,
-              flexShrink: 0,
-            }}
-          >
-            {icon}
-          </div>
-        )}
-        <div className="adm-ellipsis" style={{ fontSize: 11.5, color: "var(--fg-muted)", fontWeight: 500 }}>{label}</div>
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 46%", gap: 8, alignItems: "end", flex: 1, minHeight: 0 }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-            <div className="adm-num" style={{ fontSize: 26, fontWeight: 700, color: "var(--fg)", letterSpacing: "-0.025em", lineHeight: 1 }}>
-              {value}
-            </div>
-            {(delta != null || deltaLabel) && (
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 12, fontWeight: 700, color: trendColor }}>
-                {delta != null && <span>{trendUp ? "↑" : "↓"}</span>}
-                <span>{deltaLabel ?? `${trendUp ? "+" : ""}${delta!.toFixed(0)}%`}</span>
-              </div>
-            )}
-          </div>
-          {sub && <div className="adm-ellipsis" style={{ fontSize: 11, color: "var(--fg-subtle)", marginTop: 5 }}>{sub}</div>}
-        </div>
-        <div style={{ height: 44, minWidth: 0, position: "relative" }}>
-          {sparkKind === "bars" ? <SparkBars data={series} color={color} /> : <Sparkline data={series} color={color} height={44} />}
-          <ChartHover items={series.map((v, i) => ({ label: sparkLabels[i] ?? "", rows: [{ name: label, value: v, color }] }))} guide={false} />
-        </div>
-      </div>
-    </Tag>
+    <PeakKpiCard id={id} href={href} label={label} value={value} hint={sub} icon={icon} badge={badge}
+      color={color} series={hasSeries && sparkKind === "area" ? series : undefined} chartLabel={seriesMetricLabel ?? label}
+      visual={hasSeries && sparkKind === "bars" ? <SparkBars data={series} color={color} /> : undefined}
+      overlay={hasSeries ? <ChartHover items={series.map((v, i) => ({ label: sparkLabels[i] ?? "", rows: [{ name: seriesMetricLabel ?? label, value: v, color }] }))} guide={false} /> : undefined}
+    />
   );
 }
 
@@ -719,8 +624,8 @@ export function FunnelBar({
 }) {
   const width = max > 0 ? Math.min(100, (Number(value) / max) * 100) : 0;
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "160px 1fr 60px 50px", gap: 10, alignItems: "center", padding: "8px 0", fontSize: 12 }}>
-      <div style={{ color: "var(--fg-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</div>
+    <div className="adm-funnel-row">
+      <div className="adm-funnel-label">{label}</div>
       <div style={{ height: 8, background: "var(--bg-sunken)", borderRadius: 4, overflow: "hidden" }}>
         <div style={{ width: `${width}%`, height: "100%", background: `linear-gradient(90deg, ${color}, color-mix(in srgb, ${color} 60%, transparent))`, borderRadius: 4 }} />
       </div>
@@ -749,7 +654,7 @@ export function ServiceRow({
   } as const;
   const s = map[status];
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "24px 1fr auto minmax(64px,auto)", gap: 10, alignItems: "center", padding: "9px 4px", fontSize: 12 }}>
+    <div className="adm-service-row">
       <div style={{ color: "var(--fg-muted)", display: "grid", placeItems: "center" }}>{icon}</div>
       <div style={{ color: "var(--fg)", fontWeight: 500 }}>{label}</div>
       <div style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, color: s.c, fontWeight: 600 }}>
@@ -902,9 +807,9 @@ export function DeliveryFunnel({ steps }: { steps: Array<{ label: string; value:
     return { d, color: colors[i % colors.length], x0, xm, cy, h0 };
   });
   return (
-    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-      <div style={{ flex: 1, minHeight: 120, position: "relative" }}>
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} aria-hidden="true">
+    <div className="adm-delivery-funnel">
+      <div className="adm-delivery-funnel-plot">
+        <svg className="adm-delivery-funnel-art" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} aria-hidden="true">
           <defs>
             {bands.map((b, i) => (
               <linearGradient key={i} id={`fg${i}`} x1="0" x2="1" y1="0" y2="0">
@@ -922,28 +827,28 @@ export function DeliveryFunnel({ steps }: { steps: Array<{ label: string; value:
           ))}
         </svg>
         {/* valori dentro/sopra ogni fascia */}
-        <div style={{ position: "absolute", inset: 0, display: "grid", gridTemplateColumns: `repeat(${n}, minmax(0,1fr))`, padding: `0 ${PAD}px` }}>
+        <div className="adm-delivery-funnel-values" style={{ gridTemplateColumns: `repeat(${n}, minmax(0,1fr))` }}>
           {steps.map((s, i) => (
-            <div key={s.label} style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", paddingLeft: 12, minWidth: 0 }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 2, background: "rgba(5,13,25,0.55)", backdropFilter: "blur(4px)", padding: "6px 10px", borderRadius: 10, border: "1px solid var(--border-ds)" }}>
+            <div key={s.label} className="adm-delivery-funnel-value">
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, background: "var(--bg-sunken)", padding: "5px 8px", borderRadius: 8, border: "1px solid var(--border-ds)" }}>
                 <div className="adm-num" style={{ fontSize: 20, fontWeight: 700, color: "var(--fg)", letterSpacing: "-0.02em", lineHeight: 1 }}>{s.value.toLocaleString("it-IT")}</div>
-                <div style={{ fontSize: 11, color: "var(--fg-muted)", whiteSpace: "nowrap" }}>{s.label} · <span className="adm-num" style={{ color: bands[i].color, fontWeight: 700 }}>{((s.value / base) * 100).toFixed(s.value / base < 0.1 ? 1 : 0)}%</span></div>
+                <div style={{ fontSize: 11, color: "var(--fg-muted)", overflowWrap: "anywhere" }}>{s.label} · <span className="adm-num" style={{ color: bands[i].color, fontWeight: 700 }}>{((s.value / base) * 100).toFixed(s.value / base < 0.1 ? 1 : 0)}%</span></div>
               </div>
             </div>
           ))}
         </div>
       </div>
       {/* cali tra una fase e la successiva */}
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${n}, minmax(0,1fr))`, padding: `0 ${PAD}px`, flexShrink: 0 }}>
+      <div className="adm-delivery-funnel-drops" style={{ gridTemplateColumns: `repeat(${n}, minmax(0,1fr))` }}>
         {steps.map((s, i) => {
-          if (i === 0) return <div key={s.label} style={{ fontSize: 11, color: "var(--fg-subtle)", paddingLeft: 12 }}>Base del funnel</div>;
+          if (i === 0) return <div key={s.label} style={{ fontSize: 11, color: "var(--fg-subtle)", paddingLeft: 4 }}>Base del funnel</div>;
           const prev = steps[i - 1].value;
           const kept = prev > 0 ? (s.value / prev) * 100 : 0;
           const lost = prev - s.value;
           return (
-            <div key={s.label} style={{ fontSize: 11, color: "var(--fg-subtle)", paddingLeft: 12, display: "flex", gap: 6, alignItems: "baseline", minWidth: 0 }}>
+            <div key={s.label} style={{ fontSize: 11, color: "var(--fg-subtle)", paddingLeft: 4, display: "flex", gap: 6, alignItems: "baseline", minWidth: 0 }}>
               <span className="adm-num" style={{ color: kept >= 50 ? "var(--fg-muted)" : "#f87171", fontWeight: 700 }}>−{lost.toLocaleString("it-IT")}</span>
-              <span className="adm-ellipsis">{steps[i - 1].label.toLowerCase()} → {s.label.toLowerCase()} · trattenute {kept.toFixed(kept < 10 ? 1 : 0)}%</span>
+              <span className="adm-delivery-wrap">{steps[i - 1].label.toLowerCase()} → {s.label.toLowerCase()} · trattenute {kept.toFixed(kept < 10 ? 1 : 0)}%</span>
             </div>
           );
         })}

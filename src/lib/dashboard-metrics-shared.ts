@@ -1,3 +1,4 @@
+import { catalogueWhere } from "@/lib/job-catalogue-policy";
 /**
  * Shared Dashboard Metrics — Single Source of Truth
  * 
@@ -8,7 +9,8 @@
  * No page should calculate its own counts; import these functions instead.
  * 
  * Evidence-backed guarantees:
- * - Confirmed submissions = verified ATS receipt OR email delivered event (never inferred)
+ * - Confirmed submissions = ATS-accepted only (stored receipt / candidate id / destination response).
+ *   Never mailbox no-bounce, Resend accepted, or Resend delivered.
  * - Recruiter replies = isHuman=true, excluding security codes, distinct applicationIds
  * - Open opportunities = role-filtered, closedAt=null, last 30d cache
  * - Actions needed = awaiting approval + needs answers (NOT all queued applications)
@@ -17,7 +19,7 @@
  */
 
 import { prisma } from "@/lib/db";
-import { applicationEvidenceDate, deliveryEvidence, isConfirmedDelivery } from "@/lib/application-evidence";
+import { applicationEvidenceDate, deliveryEvidence, isConfirmedDelivery, isSentUnverified } from "@/lib/application-evidence";
 import { ACTION_STAGES, applicationStage, emptyStageCounts, type StageCounts } from "@/lib/application-stage";
 import { STATUS_STAGE } from "@/lib/ui-application-status";
 
@@ -34,14 +36,16 @@ export {
 /**
  * Confirmed submissions (evidence-backed only)
  * 
- * Counts applications with verified delivery proof:
+ * Counts ATS-accepted applications only:
  * - ATS HTTP receipt (2xx with application_id) OR
- * - ATS confirmation page (DOM evidence) OR  
- * - Email delivered event (provider confirmed)
- * 
+ * - ATS confirmation page (DOM evidence) OR
+ * - confirmedAt (stored destination / ATS receipt email)
+ *
  * Excludes:
- * - status="success" without receipt
- * - Provider accepted (not delivered)
+ * - MAILBOX_NO_BOUNCE / sent-no-bounce
+ * - Resend accepted or delivered
+ * - outcome-unknown
+ * - status="success" without a stored receipt (limited-evidence label, never upgraded)
  * - Tracking pixels, UNCONFIRMED, mock/demo
  * 
  * Used by: Dashboard, Applications, Analytics
@@ -65,6 +69,8 @@ export async function getConfirmedSubmissions(userId: string): Promise<number> {
         submittedVia: true,
         submitConfirmation: true,
         submissionReceiptJson: true,
+        confirmedAt: true,
+        sendStatus: true,
         emailAttempts: {
           orderBy: { createdAt: "desc" },
           take: 1,
@@ -185,6 +191,7 @@ export async function getOpenOpportunities(userId: string): Promise<number> {
   
   return await prisma.job.count({
     where: {
+      AND: [catalogueWhere()],
       closedAt: null,
       cachedAt: { gte: days30Ago },
       dismissals: { none: { userId } },
@@ -261,6 +268,9 @@ export async function getApplicationStageCounts(userId: string): Promise<{ total
         submittedVia: true,
         submitConfirmation: true,
         submissionReceiptJson: true,
+        confirmedAt: true,
+        sendStatus: true,
+        submittedAt: true,
         emailAttempts: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, providerEmailId: true, acceptedAt: true } },
       },
     });
@@ -362,6 +372,9 @@ export async function getUnverifiedSubmissions(userId: string): Promise<number> 
         submittedVia: true,
         submitConfirmation: true,
         submissionReceiptJson: true,
+        confirmedAt: true,
+        sendStatus: true,
+        submittedAt: true,
         emailAttempts: {
           orderBy: { createdAt: "desc" },
           take: 1,
@@ -373,7 +386,8 @@ export async function getUnverifiedSubmissions(userId: string): Promise<number> 
     for (const application of applications) {
       if (application.userId !== userId) continue;
       const evidence = deliveryEvidence(application);
-      if (!isConfirmedDelivery(evidence) && evidence !== "provider_accepted" && application.status === "success") {
+      if (!isConfirmedDelivery(evidence) && evidence !== "provider_accepted" && evidence !== "provider_delivered"
+        && application.status === "success" && !isSentUnverified(application)) {
         unverified++;
       }
     }
@@ -383,6 +397,15 @@ export async function getUnverifiedSubmissions(userId: string): Promise<number> 
   }
 
   return unverified;
+}
+
+/**
+ * Sent without a verifiable receipt (legacy status=success + submittedAt).
+ * Kept separate from confirmed-with-proof. Does not invent receipts.
+ */
+export async function getSentUnverifiedSubmissions(userId: string): Promise<number> {
+  const { stages } = await getApplicationStageCounts(userId);
+  return stages.sent_unverified;
 }
 
 /**
@@ -439,6 +462,7 @@ export async function getAllDashboardMetrics(userId: string) {
     unreadMessages,
     actionsNeeded,
     unverified,
+    sentUnverified,
     draftReplies,
     recentApplications,
   ] = await Promise.all([
@@ -451,6 +475,7 @@ export async function getAllDashboardMetrics(userId: string) {
     getUnreadMessages(userId),
     getActionsNeeded(userId),
     getUnverifiedSubmissions(userId),
+    getSentUnverifiedSubmissions(userId),
     getDraftReplies(userId),
     getRecentApplications(userId),
   ]);
@@ -465,6 +490,7 @@ export async function getAllDashboardMetrics(userId: string) {
     unreadMessages,
     actionsNeeded,
     unverified,
+    sentUnverified,
     draftReplies,
     recentApplications,
   };
@@ -578,6 +604,8 @@ export async function getDashboardTimeSeries(userId: string, now: Date = new Dat
         submittedVia: true,
         submitConfirmation: true,
         submissionReceiptJson: true,
+        confirmedAt: true,
+        sendStatus: true,
         submittedAt: true,
         completedAt: true,
         createdAt: true,
@@ -689,6 +717,7 @@ export async function getAnalyticsCohort(
     },
     select: {
       status: true, submittedVia: true, submitConfirmation: true, submissionReceiptJson: true,
+      confirmedAt: true, sendStatus: true,
       createdAt: true, completedAt: true, submittedAt: true,
       userStatus: true, lastReplyAt: true, lastReplyKind: true, cvDocxPath: true, cvPdfPath: true,
       emailAttempts: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, providerEmailId: true, acceptedAt: true, createdAt: true } },
@@ -720,7 +749,8 @@ export async function getAnalyticsCohort(
  * MATCHING_SCAN jobs are scanned. `total` is the full filtered count;
  * `jobs` is the newest-first list (callers slice it, e.g. Scopri shows 50).
  */
-export const MATCHING_SOURCES = ["greenhouse", "lever", "ashby", "smartrecruiters", "linkedin"];
+export const MATCHING_SOURCES = ["greenhouse", "lever", "ashby", "smartrecruiters", "linkedin", "recruitee"];
+/** `ats_test` is intentionally absent: restricted test jobs never match. */
 export const MATCHING_WINDOW_DAYS = 14;
 const MATCHING_SCAN = 1000;
 export async function getMatchingOpportunities(userId: string) {
@@ -747,6 +777,7 @@ export async function getMatchingOpportunities(userId: string) {
   const profile = full?.cvProfile ? rowToProfile(full.cvProfile) : null;
   const raw = await prisma.job.findMany({
     where: {
+      AND: [catalogueWhere()],
       closedAt: null,
       dismissals: { none: { userId } },
       cachedAt: { gte: new Date(Date.now() - MATCHING_WINDOW_DAYS * 86_400_000) },

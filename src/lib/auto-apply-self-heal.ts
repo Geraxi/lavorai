@@ -3,6 +3,9 @@ import { prisma } from "@/lib/db";
 import { enqueueApplication } from "@/lib/application-queue";
 import { Resend } from "resend";
 import { recoverStuckApplications } from "@/lib/application-claim";
+import { maxDrainAttempts } from "@/lib/drain-limits";
+import { HELD_MESSAGE_PREFIX } from "@/lib/queue-sendability";
+import { handOffNeedsAnswersMissingProof } from "@/lib/application-worker-gates";
 
 /**
  * Self-healing automatico per l'auto-apply cron.
@@ -34,6 +37,8 @@ export interface SelfHealReport {
   detectedSampleSize: number;
   /** Candidature failed transitorie re-accodate dal retry pass (1 retry max per app). */
   transientFailuresRetried: number;
+  /** needs_answers without continuation proof → ready_to_apply handoff (no send). */
+  needsAnswersProofMissingHandedOff: number;
 }
 
 /**
@@ -65,6 +70,7 @@ const NO_PRIOR_DELIVERY = {
   submittedAt: null, submittedVia: null, submitConfirmation: null,
   canaryLog: null, answersUsedJson: null, viewedAt: null, lastReplyAt: null,
   replyCount: 0, userStatus: null, cvDocxPath: null, cvPdfPath: null, coverLetterPath: null,
+  submitStartedAt: null,
 } as const;
 const RETRY_MAX = 1;
 const RETRY_MIN_AGE_MS = 30 * 60 * 1000; // aspetta almeno 30 min prima di ritentare
@@ -84,7 +90,29 @@ export async function runSelfHeal(): Promise<SelfHealReport> {
     detectedRate7d: -1,
     detectedSampleSize: 0,
     transientFailuresRetried: 0,
+    needsAnswersProofMissingHandedOff: 0,
   };
+
+  // Queued lease release is not a historical replay: a claim was taken
+  // and never reserved/sent. Run it even while other retries stay blocked.
+  try {
+    await recoverStuckApplications();
+  } catch (err) {
+    console.error("[self-heal] queued-claim recovery failed", err);
+  }
+
+  // Proof-missing needs_answers cannot resume; hand off to manual complete.
+  // Not a send/retry: status becomes ready_to_apply with an explicit message.
+  try {
+    report.needsAnswersProofMissingHandedOff = await handOffNeedsAnswersMissingProof(prisma, { take: 50 });
+    if (report.needsAnswersProofMissingHandedOff > 0) {
+      console.log(
+        `[self-heal] handed off ${report.needsAnswersProofMissingHandedOff} needs_answers rows missing continuation proof`,
+      );
+    }
+  } catch (err) {
+    console.error("[self-heal] needs_answers proof-missing handoff failed", err);
+  }
 
   // Temporary manual-only rollout never rewrites or replays historical work.
   if (historicalRetriesBlocked()) return report;
@@ -166,6 +194,8 @@ export async function runSelfHeal(): Promise<SelfHealReport> {
       where: {
         status: "queued",
         ...NO_PRIOR_DELIVERY,
+        retryCount: { lt: maxDrainAttempts() },
+        NOT: { errorMessage: { startsWith: HELD_MESSAGE_PREFIX } },
         OR: [
           { startedAt: { lt: stuckCutoff } },
           { startedAt: null, createdAt: { lt: stuckCutoff } },
@@ -177,7 +207,11 @@ export async function runSelfHeal(): Promise<SelfHealReport> {
     for (const app of stuck) {
       try {
         const changed = await prisma.application.updateMany({
-          where: { id: app.id, status: "queued", startedAt: app.startedAt, ...NO_PRIOR_DELIVERY },
+          where: {
+            id: app.id, status: "queued", startedAt: app.startedAt, ...NO_PRIOR_DELIVERY,
+            retryCount: { lt: maxDrainAttempts() },
+            NOT: { errorMessage: { startsWith: HELD_MESSAGE_PREFIX } },
+          },
           data: { startedAt: null },
         });
         if (changed.count !== 1) continue;

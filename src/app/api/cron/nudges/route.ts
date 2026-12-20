@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { applicationsPaused } from "@/lib/application-pause";
 import { runOnboardingNudges } from "@/lib/onboarding-nudge";
 import { runUpgradeNudges } from "@/lib/upgrade-nudge";
+import { lifecycleNudgeCaps } from "@/lib/lifecycle-nudge-caps";
 import { runAutoApplyCron } from "@/lib/auto-apply-cron";
 import { syncAtsJobs } from "@/lib/scrapers/sync-jobs";
 import { runCronSelfHeal } from "@/lib/cron-self-heal";
@@ -9,6 +11,9 @@ import { runDailySummary } from "@/lib/daily-summary";
 import { runWeeklyDigest } from "@/lib/weekly-digest";
 import { runTrialNudges } from "@/lib/trial";
 import { runCheckoutRecovery } from "@/lib/checkout-recovery";
+import { runMailboxDigest } from "@/lib/application-mailbox-digest";
+import { createResendMailboxMailer } from "@/lib/application-mailbox-notify";
+import { purgeExpiredMailbox } from "@/lib/application-mailbox-store";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -31,27 +36,38 @@ export async function GET(request: NextRequest) {
   if (!authorized) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const t0 = Date.now();
+  const paused = applicationsPaused();
 
   // 1. Sync pool (nuovi job entrano) — fallisce silente se rate-limit.
   const sync = await syncAtsJobs().catch((err) => ({ error: String(err) }));
 
-  // 2. Self-heal: re-parse CVProfile vuoti + unstuck app ferme.
-  const heal = await runCronSelfHeal().catch((err) => ({ error: String(err) }));
-
-  // 3. Auto-apply: crea candidature nuove per utenti auto+hybrid.
-  const autoApply = await runAutoApplyCron().catch((err) => ({ error: String(err) }));
+  // 2–3. Application work is kill-switched. User-facing notification
+  // emails below still run (onboarding, digest, trial — to our users).
+  const heal = paused
+    ? { paused: true, reason: "applications_paused" }
+    : await runCronSelfHeal().catch((err) => ({ error: String(err) }));
+  const autoApply = paused
+    ? { paused: true, reason: "applications_paused" }
+    : await runAutoApplyCron().catch((err) => ({ error: String(err) }));
 
   // 4. Nudges + follow-up "no reply yet" per candidature silenti da >3gg
   //    + daily summary a ogni utente attivo nelle 24h (copre il gap
   //    "auto mode + 0 success" dove l'utente prima non riceveva nulla).
-  const [onboarding, upgrade, noReply, dailySummary, weeklyDigest, trial, checkoutRecovery] = await Promise.all([
-    runOnboardingNudges({}).catch((err) => ({ error: String(err) })),
-    runUpgradeNudges({}).catch((err) => ({ error: String(err) })),
+  const mailboxMailer = createResendMailboxMailer();
+  // Env caps keep onboarding/upgrade from filling the shared daily email quota.
+  const caps = lifecycleNudgeCaps();
+  const [onboarding, upgrade, noReply, dailySummary, weeklyDigest, trial, checkoutRecovery, mailboxDigest, mailboxRetention] = await Promise.all([
+    runOnboardingNudges({ cap: caps.onboarding }).catch((err) => ({ error: String(err) })),
+    runUpgradeNudges({ cap: caps.upgrade }).catch((err) => ({ error: String(err) })),
     runNoReplyFollowups({}).catch((err) => ({ error: String(err) })),
     runDailySummary({}).catch((err) => ({ error: String(err) })),
     runWeeklyDigest({}).catch((err) => ({ error: String(err) })),
     runTrialNudges({}).catch((err) => ({ error: String(err) })),
     runCheckoutRecovery({}).catch((err) => ({ error: String(err) })),
+    mailboxMailer
+      ? runMailboxDigest({ send: mailboxMailer }).catch((err) => ({ error: String(err) }))
+      : Promise.resolve({ skipped: "no_resend_key" }),
+    purgeExpiredMailbox().catch((err) => ({ error: String(err) })),
   ]);
   return NextResponse.json({
     ok: true,
@@ -66,5 +82,7 @@ export async function GET(request: NextRequest) {
     weeklyDigest,
     trial,
     checkoutRecovery,
+    mailboxDigest,
+    mailboxRetention,
   });
 }

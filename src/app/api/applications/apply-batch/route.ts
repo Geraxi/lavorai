@@ -1,3 +1,5 @@
+import { catalogueJobVisible } from "@/lib/job-catalogue-policy";
+import { providerOfferAllowed } from "@/lib/application-provider-policy";
 import { rolloutCreationBlocked } from "@/lib/application-rollout";
 import { applicationsPaused } from "@/lib/application-pause";
 import { applicationPrerequisiteBlock } from "@/lib/application-prerequisites";
@@ -7,13 +9,16 @@ import { prisma } from "@/lib/db";
 import { monthlyQuotaSince } from "@/lib/admin-user-actions";
 import { getCurrentUser } from "@/lib/session";
 import { enqueueApplication } from "@/lib/application-queue";
-import { dailyApplicationLimit, getLimits, effectiveTier, requiresPaymentMethodBeforeApp } from "@/lib/billing";
+import { dailyApplicationLimit, getLimits, effectiveTier, requiresPaymentMethodBeforeApp, usesFreeWeeklyQuota, freeWeeklyApplyQuota } from "@/lib/billing";
+import { countDailyCapUsage, weeklyQuotaUsageWhere } from "@/lib/daily-application-cap";
 import { quickMatchScore } from "@/lib/match-score";
 import { rowToProfile } from "@/lib/cv-profile-types";
 import { resolveSession } from "@/lib/apply-session";
 import { applyBatchLimiter } from "@/lib/rate-limit";
 import { recordConversionEvent } from "@/lib/conversion-events";
 import { AnalyticsEvent } from "@/lib/analytics";
+import { isAtsTestJobSource } from "@/lib/ats-test-capability";
+import { findClosedJobIds, JOB_CLOSED_NOT_QUEUED_MESSAGE } from "@/lib/apply-liveness-precheck";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -64,7 +69,11 @@ export async function POST(request: NextRequest) {
     const prerequisite = applicationPrerequisiteBlock(user);
     if (prerequisite) return NextResponse.json(prerequisite.body, { status: prerequisite.status });
 
-    if (requiresPaymentMethodBeforeApp(user)) {
+    const freeWeekly = usesFreeWeeklyQuota(user);
+    if (user.subscriptionStatus === "paused" || (user.pausedUntil && user.pausedUntil > new Date())) {
+      return NextResponse.json({error: "subscription_paused", message: "Abbonamento in pausa."}, {status: 409});
+    }
+    if (!freeWeekly && requiresPaymentMethodBeforeApp(user)) {
       return NextResponse.json(
         { error: "payment_method_required", message: "Completa l'attivazione del pagamento per iniziare a candidarti.", redirect: "/start-membership" },
         { status: 402 },
@@ -116,22 +125,19 @@ export async function POST(request: NextRequest) {
     // --- Paywall per-tier ---
     const tier = effectiveTier(user);
     const limits = getLimits(tier);
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
     const [usedThisMonth, usedToday, prefs, profileRow] = await Promise.all([
       prisma.application.count({
         where: { userId: user.id, createdAt: { gte: monthlyQuotaSince((user as { quotaResetAt?: Date | null }).quotaResetAt ?? null) }, status: { notIn: ["failed", "diagnostic"] } },
       }),
-      prisma.application.count({
-        where: { userId: user.id, createdAt: { gte: todayStart }, status: { notIn: ["failed", "diagnostic"] } },
-      }),
+      countDailyCapUsage(prisma, user.id),
       prisma.userPreferences.findUnique({
         where: { userId: user.id },
         select: { autoApplyMode: true, matchMin: true, dailyCap: true },
       }),
       prisma.cVProfile.findUnique({ where: { userId: user.id } }),
     ]);
-    const remainingQuota =
+    const weeklyUsed = freeWeekly ? await prisma.application.count({where: weeklyQuotaUsageWhere(user.id)}) : 0;
+    const remainingQuota = freeWeekly ? Math.max(0, freeWeeklyApplyQuota() - weeklyUsed) :
       limits.monthlyApplications === Infinity
         ? Infinity
         : Math.max(0, limits.monthlyApplications - usedThisMonth);
@@ -139,17 +145,17 @@ export async function POST(request: NextRequest) {
     if (remainingQuota === 0) {
       return NextResponse.json(
         {
-          error: "paywall",
-          message:
+          error: freeWeekly ? "weekly_limit" : "paywall",
+          message: freeWeekly ? "Hai raggiunto la quota gratuita degli ultimi sette giorni." :
             tier === "free"
               ? "La prova è terminata. Scegli Pro per continuare a inviare candidature."
               : `Hai esaurito il limite mensile del piano ${tier}.`,
           tier,
         },
-        { status: 402 },
+        { status: freeWeekly ? 429 : 402 },
       );
     }
-    const dailyLimit = dailyApplicationLimit(user, prefs?.dailyCap);
+    const dailyLimit = freeWeekly ? freeWeeklyApplyQuota() : dailyApplicationLimit(user, prefs?.dailyCap);
     const remainingToday = Math.max(0, dailyLimit - usedToday);
     if (remainingToday === 0) {
       return NextResponse.json(
@@ -186,13 +192,14 @@ export async function POST(request: NextRequest) {
     );
     const toApply = jobs.filter(
       (j) =>
+        !isAtsTestJobSource(j.source) &&
         !alreadySet.has(j.id) &&
         !(j.company && avoidSet.has(j.company.toLowerCase())),
     );
     const excludedByCompany =
       jobs.length - alreadySet.size - toApply.length;
 
-    const capped = toApply.slice(0, Math.min(remainingToday, remainingQuota));
+    const capped = toApply.filter(job => providerOfferAllowed(job.url) && catalogueJobVisible(job)).slice(0, Math.min(remainingToday, remainingQuota));
 
     // --- Auto-apply mode + match threshold + CV profile ---
     type Mode = "off" | "manual" | "hybrid" | "auto";
@@ -210,12 +217,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Dead postings (HTTP 404/410 etc.) are never turned into applications: an
+    // aggregator catalogue holds many stale rows, and queueing them only makes
+    // the user wait for a worker tick to receive a "failed" row.
+    const closedIds = await findClosedJobIds(capped);
+    let closed = 0;                // annunci già chiusi: nessuna candidatura creata
     let enqueued = 0;             // inviate direttamente
     let awaitingConsent = 0;      // messe in coda "attesa consenso"
     let belowThreshold = 0;       // auto: saltate perché sotto soglia
-    const errors: Array<{ jobId: string; error: string }> = [];
+    const errors: Array<{ jobId: string; error: string }> = toApply.filter(job => !providerOfferAllowed(job.url) || !catalogueJobVisible(job)).map(job => ({jobId: job.id, error: "Questo portale richiede candidatura diretta sul sito dell’azienda."}));
 
     for (const job of capped) {
+      if (closedIds.has(job.id)) { closed++; errors.push({ jobId: job.id, error: JOB_CLOSED_NOT_QUEUED_MESSAGE }); continue; }
+      if (!providerOfferAllowed(job.url) || !catalogueJobVisible(job)) { errors.push({jobId: job.id, error: "Questo portale richiede candidatura diretta sul sito dell’azienda."}); continue; }
       try {
         let score = 100;
         if (profile) {
@@ -230,6 +244,7 @@ export async function POST(request: NextRequest) {
           title: job.title,
           category: job.category,
         });
+        if(session.completedAt||['completed','cancelled'].includes(session.status)||session.sentCount>=session.targetCount)continue;
         let initialStatus: "queued" | "awaiting_consent";
         if (session.status === "paused") {
           initialStatus = "awaiting_consent";
@@ -288,6 +303,7 @@ export async function POST(request: NextRequest) {
       enqueued,
       awaitingConsent,
       skipped: jobs.length - capped.length,
+      closed,
       alreadyApplied: alreadySet.size,
       excludedByCompany,
       belowThreshold,

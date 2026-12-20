@@ -1,6 +1,8 @@
+import { AppTopbar } from "@/components/design/topbar";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { workspaceMockHref } from "@/lib/interview-mock-context";
 import { Icon } from "@/components/design/icon";
 import { CompanyLogo, companyColor } from "@/components/design/company-logo";
 
@@ -52,21 +54,10 @@ export default async function InterviewHubPage() {
     (a) => a.userStatus !== "colloquio" && a.interviewSessions.length === 0,
   );
 
-  return (
-    <div style={{ padding: "32px 24px", maxWidth: 1200, margin: "0 auto" }}>
-      {/* HERO */}
-      <div style={{ marginBottom: 32 }}>
-        <div
-          style={{
-            fontSize: 11,
-            color: "var(--fg-subtle)",
-            textTransform: "uppercase",
-            letterSpacing: "0.14em",
-            marginBottom: 8,
-          }}
-        >
-          Modulo · Colloqui
-        </div>
+  return (<>
+    <AppTopbar title="Colloqui" breadcrumb="Lavoro" />
+    <div className="workspace-page" style={{ maxWidth: 1200, margin: "0 auto" }}>
+      <header className="pm-page-head" style={{ marginBottom: 18 }}>
         <h1
           style={{
             fontSize: 32,
@@ -79,20 +70,7 @@ export default async function InterviewHubPage() {
           Preparati al{" "}
           <span style={{ color: "hsl(var(--primary))" }}>colloquio</span>
         </h1>
-        <p
-          style={{
-            fontSize: 15.5,
-            color: "var(--fg-muted)",
-            lineHeight: 1.6,
-            marginTop: 14,
-            maxWidth: 720,
-          }}
-        >
-          Allenati con il Mock Interview: domande simulate dall&apos;AI sul tuo
-          CV e sul ruolo, con feedback turn-by-turn. Il Copilot live durante la
-          call (teleprompter + audio capture) è in arrivo.
-        </p>
-      </div>
+      </header>
 
       {/* TWO MODE CARDS */}
       <div
@@ -108,9 +86,9 @@ export default async function InterviewHubPage() {
           highlight
           letter="MOCK"
           title="Pratica con domande simulate"
-          blurb="5 domande generate dall'AI in base al tuo CV e al ruolo: behavioral STAR + 1 deep technical. Risposta libera, feedback su sostanza, struttura, chiarezza."
+          blurb="5 domande generate dall'AI in base all’annuncio e al ruolo: behavioral STAR + 1 deep technical. Risposta libera, feedback su sostanza, struttura, chiarezza."
           ctaLabel="Inizia un mock"
-          ctaHref="/interview-buddy"
+          ctaHref={workspaceMockHref()}
         />
         <ModeCard
           letter="LIVE"
@@ -209,7 +187,7 @@ export default async function InterviewHubPage() {
         }
       `}</style>
     </div>
-  );
+  </>);
 }
 
 function ModeCard({
@@ -391,9 +369,9 @@ function ApplicationCard({
       </div>
       <div style={{ display: "flex", gap: 8 }}>
         {/* Il Copilot live per-candidatura è in arrivo. Per ora la card
-            porta al Mock Interview generico (funzionante). */}
+            precompila il Mock Interview con l’annuncio selezionato. */}
         <Link
-          href="/interview-buddy"
+          href={workspaceMockHref(app.id)}
           className="ds-btn ds-btn-primary"
           style={{
             flex: 1,

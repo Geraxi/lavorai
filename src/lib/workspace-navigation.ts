@@ -15,7 +15,6 @@ export function workspaceNavigation(locale: string) {
       item("/jobs", en ? "Job board" : "Offerte di lavoro", "inbox"),
       item("/analytics", en ? "Analytics" : "Analisi", "chart"),
       item("/interview", en ? "Interviews" : "Colloqui", "sparkles"),
-      item("/founder-coach", "Founder Coach", "target"),
     ],
     profile: [
       item("/preferences", en ? "Preferences" : "Preferenze", "target"),

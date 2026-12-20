@@ -1,9 +1,31 @@
+import {customerRolloutId,customerRolloutRow,customerRolloutDestination,customerRolloutConfigured,hasCustomerStamp} from "./customer-rollout";
+import { ordinaryValidationId, ordinaryValidationRow, ordinaryValidationDestination } from "./ordinary-validation";
+import { resolveAdapterByUrl, noAdapterMessageFor } from "@/lib/ats-adapter-resolution";
+import { requiresRecruiteeOriginReview } from "@/lib/portal-adapters/recruitee";
 import { applicationsPaused, assertApplicationsRunning } from "@/lib/application-pause";
+import {
+  ATS_TEST_FICTIONAL_MARK,
+  ATS_TEST_REFUSED_BEFORE_SUBMIT,
+  adoptAtsTestWorkLease,
+  atsTestCandidateEmail,
+  atsTestPauseExemptionForId,
+  atsTestSkipsDocumentTailoring,
+  atsTestSkipsRecruiterLookup,
+  isAtsTestAuthorization,
+  syntheticAtsTestProfile,
+  type AtsTestAuthorization,
+} from "@/lib/ats-test-capability";
 import { parseScopedApplicationAnswers } from "@/lib/application-question-answers";
-import { attestAnswerPause, beginApplicationSubmission, completeApplicationSubmission, NOT_SUBMITTED, reserveApplicationWork, recheckApplicationSubmission } from "@/lib/application-worker-gates";
+import { notSubmitted, portalProof, submittedWithProof } from "@/lib/proof-of-send";
+import { attestAnswerPause, beginApplicationSubmission, completeApplicationSubmission, holdUncommittedSubmission, NOT_SUBMITTED, reserveApplicationWork, recheckApplicationSubmission } from "@/lib/application-worker-gates";
+import { liveLeaseFields, renewLeaseData } from "@/lib/application-lease";
+import { BLANK_FORM_EVIDENCE, STAGED_CHANNELS, needsAnswersSubmitConfirmation } from "@/lib/application-answer-continuation";
 import { Resend } from "resend";
 import { prisma } from "@/lib/db";
+import { getUserInboxAddress } from "@/lib/inbound/service";
+import { portalRecipient } from "@/lib/portal-recipient";
 import { optimizeCV } from "@/lib/claude";
+import { PREPARED_MATERIALS_REVIEW_MESSAGE, resolvePreparedMaterialsReuse } from "@/lib/prepared-application-reuse";
 import {
   generateCoverLetterDocx,
   generateOptimizedCVDocx,
@@ -11,13 +33,14 @@ import {
 import { saveUserFile, readUserFile } from "@/lib/storage";
 import { decryptJson } from "@/lib/crypto";
 import { isPortalId, PORTALS } from "@/lib/portals";
-import { checkJobUrlLiveness, JOB_CLOSED_HELD_MESSAGE, JOB_LIVENESS_UNKNOWN_HELD_MESSAGE, markJobClosed } from "@/lib/job-liveness";
+import { checkJobUrlLiveness, JOB_CLOSED_HELD_MESSAGE, markJobClosed } from "@/lib/job-liveness";
 import {
   extractFullProfile,
   tailorProfileForJob,
 } from "@/lib/cv-profile-ai-full";
 import { profileToRow, rowToProfile } from "@/lib/cv-profile-types";
 import { detectLanguage } from "@/lib/lang-detect";
+import { clipJobDescriptionForAi } from "@/lib/scrapers/posting-description";
 import { renderCVPdf } from "@/lib/cv-pdf";
 import { coverLetterHintsFor } from "@/lib/cover-letter-hints";
 import { sendWithinQuota } from "@/lib/email-quota";
@@ -25,8 +48,20 @@ import { inboundReplyAddress } from "@/lib/email";
 import { alertFounder, isCreditExhaustedError } from "@/lib/founder-alert";
 import { humanContext, launchBrowser } from "@/lib/browser";
 import { findVerifiedRecruiterEmail } from "@/lib/recruiter-email";
+import { discoverPublishedHiringInbox } from "@/lib/employer-hiring-inbox";
+import { lookupPublishedSkipListInbox } from "@/lib/skip-list-email-lookup";
+import { isSkippedPortalUrl, portalFamily, SKIPPED_ATS_MANUAL_MESSAGE, skipListManualHandoffData, skipListManualHandoffWhere } from "@/lib/ats-skip-hosts";
+import { isExplicitPortalSubmissionRequested, isMaterialPreparationRequested } from "@/lib/application-material-preparation";
+import { recruiterEmailFallbackEnabled, skipListEmailSendDecision } from "@/lib/recruiter-email-fallback";
+import { blocksUncertainAutoRetry, UNCERTAIN_SUBMISSION_MESSAGE } from "@/lib/uncertain-submission";
+import { attemptEvidenceWrite, REJECTED_NOT_SENT } from "@/lib/portal-adapters/submission-attempt-evidence";
 import { sendRecruiterEmailOnce, type RecruiterDeliveryResult } from "@/lib/recruiter-delivery";
-import { findPortalAdapter } from "@/lib/portal-adapters";
+import {
+  recruiterFromAddress,
+  recruiterEmailAttemptKey,
+  findRecentRecruiterEmailDuplicate,
+  RECRUITER_EMAIL_DEDUP_MS,
+} from "@/lib/recruiter-email-send";
 import { receiptJobId, hasVerifiedSubmissionReceipt } from "@/lib/submission-receipt";
 import { resolveFinalUrl } from "@/lib/resolve-job-url";
 import {
@@ -39,6 +74,7 @@ import {
 import { AnalyticsEvent } from "@/lib/analytics";
 import { recordConversionEvent } from "@/lib/conversion-events";
 import { withAiUsageContext } from "@/lib/ai-usage";
+import { prefersRemoteOrHybrid } from "@/lib/auto-apply-preferences";
 
 // Set di nomi azienda con board ATS noto (normalizzati). Usato per evitare
 // il fallback email verso indirizzi scrapati quando esiste un portale
@@ -56,6 +92,27 @@ const KNOWN_ATS_COMPANY_NAMES = new Set(
 function isKnownAtsCompany(company: string | null | undefined): boolean {
   if (!company) return false;
   return KNOWN_ATS_COMPANY_NAMES.has(company.toLowerCase().replace(/[^a-z0-9]/g, ""));
+}
+
+/** These notify* helpers ignore USER_NOTIFICATIONS_HOLD. The branded ATS-test
+ *  token must never reach their email/DB side effects. Ordinary callers omit
+ *  the token and keep the existing notice path. */
+function isAtsTestNoticeSuppressed(atsTestAuth?: AtsTestAuthorization): boolean {
+  return isAtsTestAuthorization(atsTestAuth);
+}
+
+function dryRunSubmitMessage(
+  adapterLabel: string,
+  outcome: { offerValidation?: { requiredFields: string[]; wouldAcceptRealSubmit: boolean } },
+  atsTestAuth?: AtsTestAuthorization,
+): string {
+  const reason = atsTestAuth
+    ? "ATS test mode=dry_run; no careers API POST"
+    : "PORTAL_SUBMIT_DRY_RUN=true";
+  const extra = outcome.offerValidation
+    ? ` Required: ${outcome.offerValidation.requiredFields.join(", ") || "none"}. Real submit would be accepted: ${outcome.offerValidation.wouldAcceptRealSubmit ? "yes" : "no"}.`
+    : "";
+  return `[DRY RUN] Form ${adapterLabel} compilato correttamente ma submit non eseguito (${reason}).${extra}`;
 }
 
 function applicationDocumentFilename(
@@ -92,7 +149,7 @@ function applicationDocumentFilename(
 
 export async function processApplication(
   applicationId: string,
-  opts?: { forceRealSubmit?: boolean },
+  opts?: { forceRealSubmit?: boolean; forceDryRun?: boolean; atsTestAuth?: AtsTestAuthorization },
 ): Promise<void> {
   // Binds AI token usage of this run to the application (cost per application).
   return withAiUsageContext({ applicationId }, () => processApplicationRun(applicationId, opts));
@@ -100,9 +157,10 @@ export async function processApplication(
 
 async function processApplicationRun(
   applicationId: string,
-  opts?: { forceRealSubmit?: boolean },
+  opts?: { forceRealSubmit?: boolean; forceDryRun?: boolean; atsTestAuth?: AtsTestAuthorization },
 ): Promise<void> {
-  if (applicationsPaused()) return;
+  const atsTestAuth = isAtsTestAuthorization(opts?.atsTestAuth) ? opts.atsTestAuth : undefined;
+  if (applicationsPaused() && !atsTestPauseExemptionForId(atsTestAuth, applicationId) && !ordinaryValidationId(applicationId) && !customerRolloutId(applicationId)) return;
   const app = await prisma.application.findUnique({
     where: { id: applicationId },
     include: {
@@ -123,16 +181,95 @@ async function processApplicationRun(
     console.error(`[worker] Application ${applicationId} non trovata`);
     return;
   }
+  if (hasCustomerStamp(app.userProvidedAnswersJson)) return; // never start a new invocation for an already granted customer attempt
+  if (customerRolloutConfigured() && !customerRolloutRow(app)) return;
+  if (atsTestAuth && !atsTestPauseExemptionForId(atsTestAuth, applicationId)) return;
+  if (applicationsPaused() && !atsTestAuth && !ordinaryValidationRow(app) && !customerRolloutRow(app)) return;
+
+  const prepareManualAtsMaterials =
+    isSkippedPortalUrl(app.job.url) &&
+    isMaterialPreparationRequested(app.suggestionsJson);
+  // A direct, per-application confirmation can opt an Ashby application into
+  // the existing adapter. It never changes the default skip-list behaviour
+  // for batch/automatic applications.
+  const explicitAshbySubmission =
+    isSkippedPortalUrl(app.job.url) &&
+    portalFamily(app.job.url) === "ashby" &&
+    isExplicitPortalSubmissionRequested(app.suggestionsJson);
+
+  // Skip-list hosts: look up a published inbox first. A normal automatic
+  // match with no inbox hands off without reserving a daily slot or using AI.
+  // A job selected for material preparation remains a manual handoff. The
+  // separate explicitAshbySubmission marker is the sole exception and comes
+  // from an immediate, per-application confirmation in the UI.
+  if (isSkippedPortalUrl(app.job.url)) {
+    if (prepareManualAtsMaterials || explicitAshbySubmission) {
+      if (blocksUncertainAutoRetry(app)) {
+        await prisma.application.updateMany({
+          where: skipListManualHandoffWhere(applicationId),
+          data: { ...skipListManualHandoffData(), errorMessage: UNCERTAIN_SUBMISSION_MESSAGE, sendFailureReason: "uncertain_submission" },
+        });
+        return;
+      }
+    } else {
+      const cheap = await lookupPublishedSkipListInbox({
+        url: app.job.url,
+        company: app.job.company,
+        description: app.job.description,
+        recruiterEmail: app.job.recruiterEmail,
+        recruiterEmailSourceUrl: app.job.recruiterEmailSourceUrl,
+        companyWebsite: app.job.companyWebsite,
+      }).catch(() => null);
+      if (!cheap) {
+        await prisma.application.updateMany({
+          where: skipListManualHandoffWhere(applicationId),
+          data: blocksUncertainAutoRetry(app)
+            ? { ...skipListManualHandoffData(), errorMessage: UNCERTAIN_SUBMISSION_MESSAGE, sendFailureReason: "uncertain_submission" }
+            : skipListManualHandoffData(),
+        });
+        return;
+      } else {
+        await prisma.job.update({
+          where: { id: app.job.id },
+          data: {
+            recruiterEmail: cheap.email,
+            recruiterEmailSourceUrl: cheap.provenance.sourceUrl,
+            recruiterScrapedAt: new Date(),
+          },
+        }).catch(() => undefined);
+        app.job.recruiterEmail = cheap.email;
+        app.job.recruiterEmailSourceUrl = cheap.provenance.sourceUrl;
+        if (blocksUncertainAutoRetry(app)) {
+          await prisma.application.updateMany({
+            where: skipListManualHandoffWhere(applicationId),
+            data: { ...skipListManualHandoffData(), errorMessage: UNCERTAIN_SUBMISSION_MESSAGE, sendFailureReason: "uncertain_submission" },
+          });
+          return;
+        }
+        const cheapDecision = skipListEmailSendDecision(cheap, app.job);
+        if (!cheapDecision.ok) {
+          await prisma.application.updateMany({
+            where: skipListManualHandoffWhere(applicationId),
+            data: skipListManualHandoffData(undefined, { sendFailureReason: cheapDecision.reason }),
+          });
+          return;
+        }
+      }
+    }
+  }
 
   // Atomic admission rechecks the current account/round and reserves capacity.
-  // All queue backends, including direct invocations, pass through this guard.
-  const workToken = await reserveApplicationWork(applicationId);
+  // ATS tests are claimed in prepareAndRunAtsTest before this function; adopt
+  // that lease instead of reserveApplicationWork (which only admits queued).
+  const workToken = atsTestAuth
+    ? await adoptAtsTestWorkLease(prisma, applicationId)
+    : await reserveApplicationWork(applicationId, prisma, atsTestAuth);
   if (!workToken) return;
   if (!await ensureLiveJobForApplication(applicationId, workToken, app.job.id, app.job.url)) return;
 
   const cv = app.user.cvDocuments[0];
-  if (!cv) {
-    await markFailed(applicationId, "CV utente mancante.", workToken);
+  if ((!cv || !cv.extractedText.trim()) && !atsTestAuth) {
+    await markFailed(applicationId, "CV utente mancante o illeggibile: carica un documento con testo leggibile.", workToken);
     return;
   }
 
@@ -143,99 +280,179 @@ async function processApplicationRun(
   // Queue/eligibility backoff timestamps are not AI work and must not consume the budget.
   const startedToday = await prisma.application.count({ where: { startedAt: { gte: dayStart }, status: { not: "queued" }, id: { not: applicationId } } });
   const budget = Number(process.env.AI_DAILY_APP_BUDGET ?? 300);
-  if (startedToday >= budget) {
-    await prisma.application.updateMany({ where: { id: applicationId, status: "optimizing", startedAt: workToken }, data: { status: "queued", startedAt: new Date() } });
+  if (!atsTestAuth && startedToday >= budget) {
+    await prisma.application.updateMany({ where: { id: applicationId, status: "optimizing", ...liveLeaseFields(workToken) }, data: { status: "queued", startedAt: null, leaseToken: null, leaseExpiresAt: null } });
     console.warn(`[worker] budget AI giornaliero raggiunto (${startedToday}/${budget}): ${applicationId} rimandata di 20 min (alza AI_DAILY_APP_BUDGET per cambiare)`);
     return;
   }
 
-  const jobPosting = `${app.job.title}\n${app.job.company ?? ""}\n\n${app.job.description}`;
+  // Cheap portal form probe BEFORE optimizeCV / tailor (~40–60s). Avoids
+  // starving the drain when Lever/Personio forms are unreachable.
+  const portalSubmitEnabledEarly = process.env.PORTAL_SUBMIT_ENABLED !== "false";
+  let earlyAdapterUrl: string | null = null;
+  let earlyAdapterId: string | null = null;
+  if (portalSubmitEnabledEarly && !atsTestAuth && (!isSkippedPortalUrl(app.job.url) || explicitAshbySubmission)) {
+    let earlyResolved = app.job.url;
+    try {
+      earlyResolved = await resolveFinalUrl(app.job.url);
+    } catch {
+      /* keep original */
+    }
+    const earlyMatch = resolveAdapterByUrl([app.job.url, earlyResolved]);
+    if (earlyMatch && (earlyMatch.adapter.id === "lever" || earlyMatch.adapter.id === "personio" || earlyMatch.adapter.id === "greenhouse")) {
+      earlyAdapterId = earlyMatch.adapter.id;
+      earlyAdapterUrl = earlyMatch.url;
+      const { probePortalForm, preferredApplyUrl } = await import("@/lib/portal-adapters/form-probe");
+      const probe = await probePortalForm(earlyMatch.adapter.id, earlyMatch.url);
+      console.log(`[worker] ${applicationId} form-probe ${earlyMatch.adapter.id}: ${probe.status} (${probe.detail})`);
+      if (probe.status === "missing") {
+        await prisma.application.updateMany({
+          where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["optimizing", "ready_to_apply", "applying"] } },
+          data: {
+            status: "ready_to_apply",
+            submitConfirmation: NOT_SUBMITTED,
+            errorMessage: `Form ${earlyMatch.adapter.label} non rilevato (preflight). Nessun invio; CV non generato per non bruciare AI.`,
+            leaseToken: null,
+            leaseExpiresAt: null,
+          },
+        });
+        return;
+      }
+      if (probe.status === "present") {
+        earlyAdapterUrl = preferredApplyUrl(earlyMatch.adapter.id, earlyMatch.url, probe.detail);
+      }
+    }
+  }
+
+  const jobPosting = `${app.job.title}\n${app.job.company ?? ""}\n\n${clipJobDescriptionForAi(app.job.description)}`;
   const jobLang = detectLanguage(`${app.job.title} ${app.job.description}`);
 
-  let result: Awaited<ReturnType<typeof optimizeCV>>;
-  let cvPath: string;
-  let clPath: string;
-  let cvBuffer: Buffer;
-  let clBuffer: Buffer;
+  let result: Awaited<ReturnType<typeof optimizeCV>> | undefined;
+  let cvPath = "";
+  let clPath = "";
+  let cvBuffer: Buffer = Buffer.alloc(0);
+  let clBuffer: Buffer = Buffer.alloc(0);
+
+  // A retry can reuse the previously prepared artifacts, but must never
+  // substitute new or placeholder materials for a saved application.
+  const materials = atsTestAuth
+    ? { kind: "new" as const }
+    : await resolvePreparedMaterialsReuse(app, readUserFile);
+  if (materials.kind === "review") {
+    await markFailed(applicationId, PREPARED_MATERIALS_REVIEW_MESSAGE, workToken);
+    return;
+  }
 
   try {
-    // 1. OpenAI: ottimizza CV + cover letter per questo job specifico
-    const coverLetterHints = coverLetterHintsFor(app.user.email, {
-      title: app.job.title,
-      category: app.job.category,
-    });
-    // Se l'utente è in modalità P.IVA/both E l'annuncio sembra freelance,
-    // passiamo al modello il contesto commerciale per generare un pitch B2B
-    // invece di una classica cover letter motivazionale.
-    const prefs = app.user.preferences;
-    const empType = prefs?.employmentType ?? "employee";
-    const looksFreelance =
-      /\b(freelance|freelancer|contract|contractor|p\.?\s?iva|partita\s?iva|consultant|consulente|project-based|ad hoc|short[-\s]?term|6\s?months?|12\s?months?)\b/i.test(
-        `${app.job.title} ${app.job.contractType ?? ""} ${app.job.description ?? ""}`.slice(
-          0,
-          2000,
-        ),
+    if (materials.kind === "reuse") {
+      ({ cvPath, clPath, cvBuffer, clBuffer } = materials);
+      console.log(`[worker] ${applicationId} reusing prepared CV/CL (skip optimizeCV)`);
+    } else {
+      // 1. OpenAI: ottimizza CV + cover letter per questo job specifico
+      const coverLetterHints = coverLetterHintsFor(app.user.email, {
+        title: app.job.title,
+        category: app.job.category,
+      });
+      // Se l'utente è in modalità P.IVA/both E l'annuncio sembra freelance,
+      // passiamo al modello il contesto commerciale per generare un pitch B2B
+      // invece di una classica cover letter motivazionale.
+      const prefs = app.user.preferences;
+      const empType = prefs?.employmentType ?? "employee";
+      const looksFreelance =
+        /\b(freelance|freelancer|contract|contractor|p\.?\s?iva|partita\s?iva|consultant|consulente|project-based|ad hoc|short[-\s]?term|6\s?months?|12\s?months?)\b/i.test(
+          `${app.job.title} ${app.job.contractType ?? ""} ${app.job.description ?? ""}`.slice(
+            0,
+            2000,
+          ),
+        );
+      const usePivaPitch =
+        empType !== "employee" &&
+        (empType === "piva" || looksFreelance) &&
+        (prefs?.dailyRate != null ||
+          prefs?.availableFrom != null ||
+          prefs?.vatNumber != null ||
+          prefs?.portfolioUrl != null);
+
+      result = atsTestAuth ? {
+        optimizedCV: {
+          fullName: `${syntheticAtsTestProfile().firstName} ${syntheticAtsTestProfile().lastName}`,
+          targetRole: app.job.title,
+          email: syntheticAtsTestProfile().email,
+          phone: syntheticAtsTestProfile().phone,
+          location: syntheticAtsTestProfile().city,
+          linkedinUrl: null,
+          summary: syntheticAtsTestProfile().summary,
+          experiences: syntheticAtsTestProfile().experiences.map((item) => ({
+            role: item.role,
+            company: item.company,
+            location: item.location,
+            startDate: item.startDate,
+            endDate: item.endDate,
+            bullets: item.bullets,
+          })),
+          education: [],
+          skills: { technical: ["ATS test"], soft: [], tools: [] },
+          languages: syntheticAtsTestProfile().languages.map((item) => ({
+            language: item.name,
+            level: item.level,
+          })),
+        },
+        coverLetter: `${ATS_TEST_FICTIONAL_MARK} Synthetic cover letter. Not a real candidate.`,
+        atsScore: 0,
+        suggestions: [] as string[],
+      } : await optimizeCV({
+        cvText: cv!.extractedText,
+        jobPosting,
+        jobLang,
+        coverLetterHints,
+        sessionContext: app.session?.customContext ?? null,
+        pivaContext: usePivaPitch
+          ? {
+              dailyRate: prefs?.dailyRate ?? null,
+              availableFrom: prefs?.availableFrom ?? null,
+              vatNumber: prefs?.vatNumber ?? null,
+              portfolioUrl: prefs?.portfolioUrl ?? null,
+              candidateName: app.user.name ?? null,
+            }
+          : undefined,
+      });
+
+      // 2. Genera DOCX — la cover letter contiene un blocco "Get in touch"
+      // con multi-link tracciati (portfolio, LinkedIn, GitHub, email) tutti
+      // routati via lavorai.it/r/<token>?ref=... Ogni click dal recruiter
+      // dentro l'ATS logga viewedAt. Più link = più chance di tracciare
+      // una view senza falsi positivi.
+      const trackingLinks = computeTrackingLinks(
+        app.user.cvProfile?.linksJson ?? null,
       );
-    const usePivaPitch =
-      empType !== "employee" &&
-      (empType === "piva" || looksFreelance) &&
-      (prefs?.dailyRate != null ||
-        prefs?.availableFrom != null ||
-        prefs?.vatNumber != null ||
-        prefs?.portfolioUrl != null);
+      [cvBuffer, clBuffer] = await Promise.all([
+        generateOptimizedCVDocx({
+          ...result.optimizedCV,
+          targetRole: app.job.title,
+        }),
+        generateCoverLetterDocx(
+          result.coverLetter,
+          undefined,
+          app.trackingToken ?? undefined,
+          app.user.locale === "en" ? "en" : "it",
+          trackingLinks,
+        ),
+      ]);
 
-    result = await optimizeCV({
-      cvText: cv.extractedText,
-      jobPosting,
-      jobLang,
-      coverLetterHints,
-      sessionContext: app.session?.customContext ?? null,
-      pivaContext: usePivaPitch
-        ? {
-            dailyRate: prefs?.dailyRate ?? null,
-            availableFrom: prefs?.availableFrom ?? null,
-            vatNumber: prefs?.vatNumber ?? null,
-            portfolioUrl: prefs?.portfolioUrl ?? null,
-            candidateName: app.user.name ?? null,
-          }
-        : undefined,
-    });
-
-    // 2. Genera DOCX — la cover letter contiene un blocco "Get in touch"
-    // con multi-link tracciati (portfolio, LinkedIn, GitHub, email) tutti
-    // routati via lavorai.it/r/<token>?ref=... Ogni click dal recruiter
-    // dentro l'ATS logga viewedAt. Più link = più chance di tracciare
-    // una view senza falsi positivi.
-    const trackingLinks = computeTrackingLinks(
-      app.user.cvProfile?.linksJson ?? null,
-    );
-    [cvBuffer, clBuffer] = await Promise.all([
-      generateOptimizedCVDocx({
-        ...result.optimizedCV,
-        targetRole: app.job.title,
-      }),
-      generateCoverLetterDocx(
-        result.coverLetter,
-        undefined,
-        app.trackingToken ?? undefined,
-        app.user.locale === "en" ? "en" : "it",
-        trackingLinks,
-      ),
-    ]);
-
-    // 3. Salva DOCX su storage
-    cvPath = await saveUserFile(
-      app.userId,
-      `applications/${applicationId}`,
-      applicationDocumentFilename("CV", app.job.title, applicationId, "docx"),
-      cvBuffer,
-    );
-    clPath = await saveUserFile(
-      app.userId,
-      `applications/${applicationId}`,
-      applicationDocumentFilename("Lettera", app.job.title, applicationId, "docx"),
-      clBuffer,
-    );
+      // 3. Salva DOCX su storage
+      cvPath = await saveUserFile(
+        app.userId,
+        `applications/${applicationId}`,
+        applicationDocumentFilename("CV", app.job.title, applicationId, "docx"),
+        cvBuffer,
+      );
+      clPath = await saveUserFile(
+        app.userId,
+        `applications/${applicationId}`,
+        applicationDocumentFilename("Lettera", app.job.title, applicationId, "docx"),
+        clBuffer,
+      );
+    }
   } catch (err) {
     console.error(`[worker] ${applicationId} AI/generate failed`, err);
     const errMsg = err instanceof Error ? err.message : String(err);
@@ -287,7 +504,17 @@ async function processApplicationRun(
   }
 
   // 3b. PDF tailoring (structured CVProfile → tailored → ATS PDF). Non-fatal.
+  // Token path: skip so the test does not write a CVProfile or burn tailoring credits.
+  // Retries reuse an existing PDF when present so drain time is not spent twice.
   let cvPdfPath: string | null = null;
+  if (!atsTestSkipsDocumentTailoring(atsTestAuth) && typeof app.cvPdfPath === "string" && app.cvPdfPath.length > 0) {
+    const existingPdf = await readUserFile(app.cvPdfPath).catch(() => Buffer.alloc(0));
+    if (existingPdf.length > 0) {
+      cvPdfPath = app.cvPdfPath;
+      console.log(`[worker] ${applicationId} reusing tailored CV PDF (skip cv-profile-tailor)`);
+    }
+  }
+  if (!atsTestSkipsDocumentTailoring(atsTestAuth) && !cvPdfPath) {
   try {
     let profileRow = await prisma.cVProfile.findUnique({
       where: { userId: app.userId },
@@ -298,7 +525,7 @@ async function processApplicationRun(
         !profileRow.lastName &&
         profileRow.experiencesJson === "[]")
     ) {
-      const seeded = await extractFullProfile(cv.extractedText);
+      const seeded = await extractFullProfile(cv.extractedText, app.userId);
       const row = profileToRow(seeded);
       profileRow = await prisma.cVProfile.upsert({
         where: { userId: app.userId },
@@ -342,17 +569,29 @@ async function processApplicationRun(
   } catch (err) {
     console.error(`[worker] ${applicationId} PDF tailoring failed`, err);
   }
+  }
+
+  const coverLetterText = materials.kind === "reuse" ? materials.coverLetterText : result?.coverLetter;
+  if (coverLetterText === undefined || !cvPath || !clPath) {
+    await markFailed(applicationId, "Documenti candidatura non generati.", workToken);
+    return;
+  }
 
   // A recovered worker cannot overwrite a newer owner or reach delivery.
   const prepared = await prisma.application.updateMany({
-    where: { id: applicationId, status: "optimizing", startedAt: workToken },
+    where: { id: applicationId, status: "optimizing", ...liveLeaseFields(workToken) },
     data: {
       status: "ready_to_apply",
-      atsScore: result.atsScore,
-      suggestionsJson: JSON.stringify(result.suggestions),
+      ...renewLeaseData(),
+      // Omitting these fields preserves the existing score (including null),
+      // suggestions, and letter on reuse; no synthetic optimization result.
+      ...(result ? {
+        atsScore: result.atsScore,
+        suggestionsJson: JSON.stringify(result.suggestions),
+        coverLetterText,
+      } : {}),
       cvDocxPath: cvPath,
       coverLetterPath: clPath,
-      coverLetterText: result.coverLetter,
       cvPdfPath,
       cvLanguage: jobLang,
     },
@@ -413,20 +652,81 @@ async function processApplicationRun(
   // Recheck after document generation; a formerly live posting may close.
   if (!await ensureLiveJobForApplication(applicationId, workToken, app.job.id, app.job.url)) return;
 
+  const { isContractorMarketplace } = await import("@/lib/portal-adapters/safety-stops");
+  if (isContractorMarketplace(resolvedUrl) || isContractorMarketplace(app.job.url)) {
+    await prisma.application.updateMany({
+      where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["optimizing", "ready_to_apply", "applying"] } },
+      data: {
+        status: "failed",
+        submitConfirmation: "FAILED:marketplace",
+        errorMessage: "Contractor marketplace: we never create accounts on Mercor, Toptal, Upwork or similar. Nothing was sent.",
+        completedAt: new Date(),
+      },
+    });
+    return;
+  }
+
   // Prova il match sull'URL canonico (Job.url) PRIMA di quello risolto:
   // alcuni ATS (Greenhouse) redirigono a career page custom dove il form
   // non è raggiungibile. L'URL canonico porta al form puro dell'ATS.
-  let adapterUrl = app.job.url;
-  let adapter = portalSubmitEnabled ? findPortalAdapter(app.job.url) : null;
-  if (!adapter && portalSubmitEnabled) {
-    adapter = findPortalAdapter(resolvedUrl);
-    if (adapter) adapterUrl = resolvedUrl;
+  // Risoluzione per host URL: app.portal è un'etichetta storica e non decide.
+  const skipPortal = (isSkippedPortalUrl(app.job.url) || isSkippedPortalUrl(resolvedUrl)) && !explicitAshbySubmission;
+  const resolvedAdapter = portalSubmitEnabled && !skipPortal ? resolveAdapterByUrl([app.job.url, resolvedUrl]) : null;
+  const adapter = resolvedAdapter?.adapter ?? null;
+  // Prefer the URL the early form-probe confirmed (e.g. Personio /apply).
+  const adapterUrl =
+    (earlyAdapterId && earlyAdapterUrl && resolvedAdapter?.adapter.id === earlyAdapterId
+      ? earlyAdapterUrl
+      : null) ??
+    resolvedAdapter?.url ??
+    app.job.url;
+  // An unverified custom offer URL must not fall through to email or browser submit.
+  if (requiresRecruiteeOriginReview([app.job.url, resolvedUrl], app.job.source, adapter?.id)) {
+    await prisma.application.updateMany({
+      where: { id: applicationId, ...liveLeaseFields(workToken), status: "ready_to_apply" },
+      data: {
+        status: "ready_to_apply", submitConfirmation: NOT_SUBMITTED,
+        errorMessage: "Origine del portale non verificata. Nessun invio effettuato: apri il link ufficiale per candidarti manualmente.",
+        leaseToken: null, leaseExpiresAt: null,
+      },
+    });
+    return;
   }
+  const recruiterLookup = {
+    description: app.job.description,
+    cachedSourceUrl: app.job.recruiterEmailSourceUrl,
+    companyWebsite: app.job.companyWebsite,
+    discoverEmployerInbox: discoverPublishedHiringInbox,
+  };
+  let verifiedRecruiter = null as Awaited<ReturnType<typeof findVerifiedRecruiterEmail>>;
+  if (!prepareManualAtsMaterials && !explicitAshbySubmission && !atsTestSkipsRecruiterLookup(atsTestAuth)) {
+    verifiedRecruiter = await findVerifiedRecruiterEmail(
+      resolvedUrl, app.job.company, app.job.recruiterEmail, recruiterLookup,
+    );
+    if (verifiedRecruiter) {
+      await prisma.job.update({
+        where: { id: app.job.id },
+        data: {
+          recruiterEmail: verifiedRecruiter.email,
+          recruiterEmailSourceUrl: verifiedRecruiter.provenance.sourceUrl,
+          recruiterScrapedAt: new Date(),
+        },
+      }).catch(() => undefined);
+      if (adapter) {
+        console.log(`[worker] ${applicationId} published recruiter email — skipping portal ${adapter.id}, using email_recruiter`);
+      }
+    }
+  }
+  // Restricted ATS-test jobs must stay on the production adapter path.
+  // Never substitute a recruiter-email fallback for an allowlisted test dest.
+  if (app.job.source === "ats_test") verifiedRecruiter = null;
 
-  if (adapter) {
+  const preferRecruiterEmail = !!verifiedRecruiter;
+
+  if (adapter && !preferRecruiterEmail) {
     const canonicalJobId = receiptJobId(adapter.id, app.job.url);
     if (!canonicalJobId || canonicalJobId !== receiptJobId(adapter.id, adapterUrl)) {
-      await prisma.application.updateMany({ where: { id: applicationId, startedAt: workToken, status: "ready_to_apply" }, data: {
+      await prisma.application.updateMany({ where: { id: applicationId, ...liveLeaseFields(workToken), status: "ready_to_apply" }, data: {
         submitConfirmation: NOT_SUBMITTED,
         errorMessage: "Destinazione ATS non correlabile con certezza a questo annuncio. Nessun invio effettuato: verifica il link ufficiale.",
       } });
@@ -454,24 +754,37 @@ async function processApplicationRun(
       jobUrl: adapterUrl,
       cvPath,
       clPath,
-      coverLetterText: result.coverLetter,
+      coverLetterText,
       userId: app.userId,
       userEmail: app.user.email,
+      userName: app.user.name,
       answers: userAnswers,
       storedAnswers,
       reusableAnswers,
       userYearsExperience: app.user.yearsExperience,
       userEnglishLevel: app.user.englishLevel,
       userNoticePeriod: app.user.noticePeriod,
+      userAvailableFrom: app.user.preferences?.availableFrom ?? null,
+      userPortfolioUrl: app.user.preferences?.portfolioUrl ?? null,
+      // The column defaults to true: only trust it once the user submitted onboarding.
+      userEuAuthorized: app.user.onboardedAt ? app.user.euAuthorized : null,
+      privacyConsentAt: app.user.privacyConsentAt,
       // Unknown facts and declarations always wait for the candidate.
       autonomous: true,
       preferredCity: firstPreferredCity(app.user.preferences?.locationsJson),
+      workRemote: prefersRemoteOrHybrid(app.user.preferences?.locationsJson),
       jobLocation: app.job.location,
       protectedCategory: app.user.preferences?.protectedCategory ?? null,
       jobTitle: app.job.title,
       company: app.job.company,
-      jobDescription: app.job.description,
-      forceRealSubmit: opts?.forceRealSubmit === true,
+      jobDescription: clipJobDescriptionForAi(app.job.description),
+      jobSource: app.job.source,
+      // The per-application marker exists only after the user confirms this
+      // exact application in the drawer, so it may intentionally override a
+      // global dry-run used for non-confirmed backlog rows.
+      forceRealSubmit: atsTestAuth ? atsTestAuth.mode === "real_submit" : explicitAshbySubmission || opts?.forceRealSubmit === true,
+      forceDryRun: atsTestAuth ? atsTestAuth.mode === "dry_run" : opts?.forceDryRun === true,
+      atsTestAuth,
     }).catch((err) => {
       console.error(
         `[worker] ${applicationId} adapter ${adapter.id} threw`,
@@ -535,44 +848,127 @@ async function processApplicationRun(
         // sapere retroattivamente lo stato delle vecchie candidature.
         submitConfirmation: isUnconfirmed ? "UNCONFIRMED" : confState,
         submissionReceiptJson: isConfirmed ? JSON.stringify(outcome.receipt) : null,
+        // Proof-of-send: confirmed rows get their proof inside
+        // completeApplicationSubmission; anything else is NOT sent.
+        ...(isUnconfirmed ? notSubmitted("needs_user", "portal_submit_without_receipt") : {}),
         // Persist canary log se l'adapter l'ha popolato (env CANARY_DEBUG=1).
         // Non sovrascriviamo se outcome.canary è undefined (run normale).
         ...("canary" in outcome && outcome.canary
           ? { canaryLog: JSON.stringify(outcome.canary) }
           : {}),
+        ...attemptEvidenceWrite(outcome.attemptEvidence),
         errorMessage: isDryRun
-          ? `[DRY RUN] Form ${adapter.label} compilato correttamente ma submit non eseguito (PORTAL_SUBMIT_DRY_RUN=true).`
+          ? dryRunSubmitMessage(adapter.label, outcome, atsTestAuth)
           : isUnconfirmed
             ? `Submit cliccato ma non abbiamo rilevato la pagina di conferma di ${adapter.label}. La candidatura potrebbe non essere stata accettata (validazione silenziosa, captcha, errore modale). Verifica manualmente sul portale.`
             : null,
+        // Claimed ATS-test dry runs must drop the lease immediately. Prod
+        // evidence: ats_test_78e434ac721afd1194037169 kept leaseToken until
+        // expiry after DRY_RUN. The where clause still requires this worker's
+        // lease token to match.
+        ...(isDryRun && atsTestAuth ? { leaseToken: null, leaseExpiresAt: null } : {}),
       };
       if (isConfirmed) {
-        if (!await completeApplicationSubmission(applicationId, workToken, completionData)) return;
+        if (atsTestAuth) {
+          // Claim is the ATS-test fence; this path never reserved a rollout
+          // slot, so completeApplicationSubmission (SUBMISSION_STARTED +
+          // reservation) cannot apply. Persist the receipt on the claimed row.
+          const proof = portalProof({
+            receipt: outcome.receipt,
+            postSubmitScreenshotUrl: "canary" in outcome ? outcome.canary?.postSubmitScreenshotUrl : null,
+          });
+          await prisma.application.updateMany({
+            where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply"] } },
+            data: { ...completionData, ...(proof ? submittedWithProof(proof, now) : {}) },
+          });
+        } else if (!await completeApplicationSubmission(applicationId, workToken, completionData)) {
+          await holdUncommittedSubmission(applicationId, workToken);
+          return;
+        }
       } else {
-        await prisma.application.updateMany({ where: { id: applicationId, startedAt: workToken, status: { in: ["applying", "ready_to_apply"] } }, data: completionData });
+        await prisma.application.updateMany({ where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply"] } }, data: completionData });
       }
       // Solo confirmed (= conferma rilevata davvero) bumpa sessione e
       // manda l'email "candidatura inviata". UNCONFIRMED resta in coda
-      // di review, niente email fuorviante.
-      if (!isDryRun && !isUnconfirmed) {
-        await notifyApplicationSent(applicationId).catch((err) =>
+      // di review, niente email fuorviante. ATS tests are not a user notice.
+      if (!isDryRun && !isUnconfirmed && !atsTestAuth) {
+        console.log(`[worker] ${applicationId} sent via portal_${adapter.id}`);
+        await notifyApplicationSent(applicationId, atsTestAuth).catch((err) =>
           console.error(`[worker] ${applicationId} notify email failed`, err),
         );
       }
       return; // fatto
     }
 
-    if (["submission_unconfirmed", "unknown_error", "validation_failed", "missing_field"].includes(outcome.status)) {
-      await prisma.application.updateMany({ where: { id: applicationId, startedAt: workToken, status: { in: ["applying", "ready_to_apply"] } }, data: {
+    if (outcome.status !== "submission_unconfirmed"
+      && !("attemptEvidence" in outcome && (outcome.attemptEvidence?.outboundRequest || outcome.attemptEvidence?.clickPerformed))
+      && "refusedBeforeSubmit" in outcome && outcome.refusedBeforeSubmit) {
+      await prisma.application.updateMany({
+        where: { id: applicationId, ...liveLeaseFields(workToken), submittedAt: null, submittedVia: null,
+          submitClickPerformedAt: null, outboundSubmissionJson: null,
+          status: { in: ["applying", "ready_to_apply", "queued", "optimizing"] } },
+        data: {
+          status: "ready_to_apply",
+          submitConfirmation: atsTestAuth ? ATS_TEST_REFUSED_BEFORE_SUBMIT : NOT_SUBMITTED,
+          ...(!atsTestAuth ? notSubmitted("needs_user", "portal_refused_before_submit") : {}),
+          errorMessage: outcome.error,
+          completedAt: null,
+          leaseToken: null, leaseExpiresAt: null,
+        },
+      });
+      return;
+    }
+
+    if (outcome.status === "validation_failed") {
+      await prisma.application.updateMany({ where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply"] } }, data: {
+        status: "ready_to_apply", submitConfirmation: REJECTED_NOT_SENT,
+        errorMessage: outcome.error,
+        ...notSubmitted("failed", "portal_rejected_not_sent"),
+        canaryLog: JSON.stringify(("canary" in outcome ? outcome.canary : null) ?? { adapterFailure: outcome.status, error: outcome.error }),
+        ...attemptEvidenceWrite(outcome.attemptEvidence),
+      } });
+      return;
+    }
+
+    // Vercel 300s kill / browser closed mid-fill with no outbound POST: requeue
+    // so the row is not left UNCONFIRMED and starved. Never requeue if a click
+    // or request may have started a submission.
+    const browserClosed =
+      outcome.status === "unknown_error" &&
+      /Target page, context or browser has been closed|browser has been closed/i.test(outcome.error ?? "");
+    const mayHaveSubmitted = !!(
+      ("attemptEvidence" in outcome && outcome.attemptEvidence &&
+        (outcome.attemptEvidence.clickPerformed || outcome.attemptEvidence.outboundRequest))
+    );
+    if (browserClosed && !mayHaveSubmitted) {
+      console.warn(`[worker] ${applicationId} browser closed before submit — requeue for retry`);
+      await prisma.application.updateMany({
+        where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply", "optimizing"] } },
+        data: {
+          status: "queued",
+          startedAt: null,
+          leaseToken: null,
+          leaseExpiresAt: null,
+          submitConfirmation: NOT_SUBMITTED,
+          errorMessage: `Tentativo interrotto (browser chiuso / timeout funzione): ${outcome.error ?? "unknown"}. In coda per retry.`,
+        },
+      });
+      return;
+    }
+
+    if (["submission_unconfirmed", "unknown_error", "missing_field"].includes(outcome.status)) {
+      await prisma.application.updateMany({ where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply"] } }, data: {
         status: "ready_to_apply", submitConfirmation: "UNCONFIRMED",
         errorMessage: outcome.error,
+        ...notSubmitted("needs_user", `portal_${outcome.status}`),
         canaryLog: JSON.stringify(("canary" in outcome ? outcome.canary : null) ?? { adapterFailure: outcome.status, error: outcome.error }),
+        ...attemptEvidenceWrite("attemptEvidence" in outcome ? outcome.attemptEvidence : undefined),
       } });
       return; // A missing receipt is not permission to submit the same application again.
     }
 
     if (["needs_user_input", "form_not_found", "job_closed"].includes(outcome.status)) {
-      await prisma.application.updateMany({ where: { id: applicationId, startedAt: workToken, status: { in: ["applying", "ready_to_apply"] } }, data: {
+      await prisma.application.updateMany({ where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply"] } }, data: {
         status: "ready_to_apply", submitConfirmation: NOT_SUBMITTED,
       } });
     }
@@ -602,10 +998,16 @@ async function processApplicationRun(
             console.error(`[worker] upsert UserAnswer failed`, err),
           );
       }
+      const paused = await prisma.application.findFirst({
+        where: { id: applicationId, ...liveLeaseFields(workToken) },
+        select: { answerContinuationJson: true },
+      });
+      const confirmation = needsAnswersSubmitConfirmation(paused ?? {});
       await prisma.application.updateMany({
-        where: { id: applicationId, startedAt: workToken, status: { in: ["applying", "ready_to_apply", "needs_answers"] } },
+        where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply", "needs_answers"] } },
         data: {
           status: "needs_answers",
+          ...(confirmation ? { submitConfirmation: confirmation } : {}),
           pendingQuestionsJson: JSON.stringify(questions),
           errorMessage: `${questions.length} domande del form richiedono la tua risposta. Rispondi per completare questa candidatura dopo i controlli di consenso e validità.`,
           canaryLog:
@@ -619,24 +1021,19 @@ async function processApplicationRun(
                 }),
         },
       });
-      await notifyNeedsAnswers(applicationId).catch((err) =>
+      await notifyNeedsAnswers(applicationId, atsTestAuth).catch((err) =>
         console.error(`[worker] ${applicationId} notify needs-answers failed`, err),
       );
       return; // in attesa delle risposte utente
     }
 
-    // Captcha: il form è pronto ma c'è un reCAPTCHA che blocca l'invio
-    // automatico (per design). Comportamento per modalità:
-    //   - hybrid / manual → handoff: avvisiamo l'utente "completa tu in 1 click"
-    //   - full auto → l'utente vuole zero coinvolgimento → saltiamo in
-    //     silenzio (niente email che lo disturba), marcato CAPTCHA.
     if (outcome.status === "job_closed") {
       // L'adapter ha visto la pagina "Job not found": chiudi nel pool e non
       // passare al fallback email (nessuna azienda da contattare).
       console.warn(`[worker] ${applicationId} job chiuso rilevato dall'adapter ${adapter.id}: ${app.job.url}`);
       await markJobClosed(app.job.id);
       await prisma.application.updateMany({
-        where: { id: applicationId, startedAt: workToken, status: { in: ["applying", "ready_to_apply"] } },
+        where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply"] } },
         data: {
           status: "failed",
           submitConfirmation: "JOB_CLOSED",
@@ -647,29 +1044,76 @@ async function processApplicationRun(
       return;
     }
 
-    if (outcome.status === "captcha") {
-      const mode = app.user.preferences?.autoApplyMode ?? "manual";
-      const handoff = mode !== "auto"; // hybrid/manual = chiedi all'utente
+    if (["login_required", "not_eligible", "stuck", "unsafe_permissions", "sso_required", "marketplace", "id_verification", "not_a_job_application"].includes(outcome.status)) {
+      const { confirmationForFailureStatus, persistAttemptConfirmation } = await import("@/lib/attempt-outcome");
+      const confirmation = persistAttemptConfirmation(confirmationForFailureStatus(outcome.status) ?? `FAILED:${outcome.status}`);
       await prisma.application.updateMany({
-        where: { id: applicationId, startedAt: workToken, status: { in: ["applying", "ready_to_apply"] } },
+        where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply"] } },
         data: {
-          status: "ready_to_apply",
-          submitConfirmation: "CAPTCHA",
-          errorMessage: handoff
-            ? "Questo annuncio ha un captcha che impedisce l'invio automatico. CV e risposte sono pronti — apri il link e completa captcha + invio (1 minuto)."
-            : "Saltato: l'annuncio ha un captcha (non auto-inviabile in modalità full-auto).",
-          canaryLog:
-            "canary" in outcome && outcome.canary
-              ? JSON.stringify(outcome.canary)
-              : JSON.stringify({ captcha: true, mode, at: new Date().toISOString() }),
+          status: "failed",
+          submitConfirmation: confirmation,
+          errorMessage: outcome.error,
+          completedAt: new Date(),
         },
       });
-      if (handoff) {
-        await notifyApplicationManual(applicationId).catch((err) =>
-          console.error(`[worker] ${applicationId} notify manual (captcha) failed`, err),
+      return;
+    }
+
+    if (outcome.status === "captcha") {
+      const clickedOrPosted = !!(outcome.attemptEvidence?.clickPerformed || outcome.attemptEvidence?.outboundRequest);
+      if (clickedOrPosted || !recruiterEmailFallbackEnabled()) {
+        const { captchaHandoff } = await import("@/lib/captcha-handoff");
+        const handoff = captchaHandoff({ mode: app.user.preferences?.autoApplyMode, company: app.job.company,
+          adapterLabel: adapter.label, detail: outcome.error });
+        await prisma.application.updateMany({
+          where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply"] } },
+          data: {
+            status: handoff.status,
+            submitConfirmation: clickedOrPosted && outcome.attemptEvidence?.outboundRequest ? "UNCONFIRMED" : handoff.submitConfirmation,
+            errorMessage: clickedOrPosted && outcome.attemptEvidence?.outboundRequest
+              ? UNCERTAIN_SUBMISSION_MESSAGE
+              : handoff.errorMessage,
+            canaryLog: "canary" in outcome && outcome.canary ? JSON.stringify(outcome.canary) : handoff.canaryLog,
+            ...attemptEvidenceWrite(outcome.attemptEvidence),
+            ...(clickedOrPosted && outcome.attemptEvidence?.outboundRequest
+              ? notSubmitted("needs_user", "portal_captcha_after_outbound")
+              : {}),
+          },
+        });
+        if (handoff.notifyUser) {
+          await notifyApplicationManual(applicationId, atsTestAuth).catch((err) =>
+            console.error(`[worker] ${applicationId} notify manual (captcha) failed`, err),
+          );
+        }
+        return;
+      }
+      if (!atsTestSkipsRecruiterLookup(atsTestAuth)) {
+        verifiedRecruiter = verifiedRecruiter ?? await findVerifiedRecruiterEmail(
+          resolvedUrl, app.job.company, app.job.recruiterEmail, recruiterLookup,
         );
       }
-      return; // l'utente completa a mano (hybrid/manual) o saltato (auto)
+      if (verifiedRecruiter) {
+        console.log(`[worker] ${applicationId} captcha on ${adapter.id} — sending published recruiter email instead of handoff`);
+      } else {
+        const { captchaHandoff } = await import("@/lib/captcha-handoff");
+        const handoff = captchaHandoff({ mode: app.user.preferences?.autoApplyMode, company: app.job.company,
+          adapterLabel: adapter.label, detail: outcome.error });
+        await prisma.application.updateMany({
+          where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply"] } },
+          data: {
+            status: handoff.status,
+            submitConfirmation: handoff.submitConfirmation,
+            errorMessage: handoff.errorMessage,
+            canaryLog: "canary" in outcome && outcome.canary ? JSON.stringify(outcome.canary) : handoff.canaryLog,
+          },
+        });
+        if (handoff.notifyUser) {
+          await notifyApplicationManual(applicationId, atsTestAuth).catch((err) =>
+            console.error(`[worker] ${applicationId} notify manual (captcha) failed`, err),
+          );
+        }
+        return;
+      }
     }
 
     // se l'adapter non ci è riuscito (form cambiato / captcha / …) proseguiamo
@@ -678,7 +1122,7 @@ async function processApplicationRun(
       `[worker] ${applicationId} adapter ${adapter.id} → ${outcome.status}: ${outcome.error}`,
     );
     await prisma.application.updateMany({
-      where: { id: applicationId, startedAt: workToken, status: { in: ["applying", "ready_to_apply"] } },
+      where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply"] } },
       data: {
         errorMessage: `Portal ${adapter.label}: ${outcome.error}`,
         // Persisti SEMPRE il motivo del fallimento adapter in canaryLog (anche
@@ -694,7 +1138,12 @@ async function processApplicationRun(
               }),
       },
     });
+    if (atsTestAuth) return;
   }
+
+  // Token path never substitutes recruiter-email or user notices for an
+  // allowlisted ATS-test destination. Ordinary users continue below.
+  if (atsTestAuth) return;
 
   // Guardia anti-email-sbagliata: se l'azienda ha un board ATS noto
   // (Greenhouse/Lever/Workable/...), NON facciamo il fallback email a un
@@ -702,8 +1151,8 @@ async function processApplicationRun(
   // portale ufficiale. Se nel pool esiste già una copia ATS dello stesso
   // job (diversa dall'aggregatore Adzuna), puntiamo l'utente lì in manuale;
   // al prossimo ciclo l'auto-apply userà direttamente quella copia.
-  if (!app.job.recruiterEmail && isKnownAtsCompany(app.job.company)) {
-    const ATS_SOURCES = ["greenhouse", "lever", "workable", "ashby", "smartrecruiters", "recruitee", "personio", "teamtailor", "bamboohr", "breezy", "pinpoint"];
+  if (!skipPortal && !verifiedRecruiter && !app.job.recruiterEmail && isKnownAtsCompany(app.job.company)) {
+    const ATS_SOURCES = ["greenhouse", "lever", "workable", "ashby", "smartrecruiters", "recruitee", "personio", "teamtailor", "bamboohr", "breezy", "pinpoint", "ats_test"];
     const isAtsSourceJob = ATS_SOURCES.includes(app.job.source);
 
     if (isAtsSourceJob) {
@@ -711,7 +1160,7 @@ async function processApplicationRun(
       // submit (form cambiato, campo mancante, ecc.). NON mandiamo a email
       // scrapate: marchiamo failed così viene ritentato al ciclo successivo.
       await prisma.application.updateMany({
-        where: { id: applicationId, startedAt: workToken, status: { in: ["applying", "ready_to_apply"] } },
+        where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply"] } },
         data: {
           status: "failed",
           errorMessage:
@@ -742,7 +1191,7 @@ async function processApplicationRun(
     const mode = app.user.preferences?.autoApplyMode ?? "manual";
     const handoff = mode !== "auto";
     await prisma.application.updateMany({
-      where: { id: applicationId, startedAt: workToken, status: { in: ["applying", "ready_to_apply"] } },
+      where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply"] } },
       data: {
         status: "ready_to_apply",
         submittedVia: null,
@@ -755,28 +1204,109 @@ async function processApplicationRun(
       },
     });
     if (handoff) {
-      await notifyApplicationManual(applicationId).catch((err) =>
+      await notifyApplicationManual(applicationId, atsTestAuth).catch((err) =>
         console.error(`[worker] ${applicationId} notify manual (ats-known) failed`, err),
       );
     }
     return;
   }
 
-  // A cached address or DNS record is not provenance. Verify a fresh
-  // recruiting instruction on the employer's actual job page every time.
-  const verifiedRecruiter = await findVerifiedRecruiterEmail(resolvedUrl, app.job.company, app.job.recruiterEmail);
   const recruiterEmail = verifiedRecruiter?.email ?? null;
 
-  if (recruiterEmail) {
+  if (skipPortal && recruiterEmail) {
+    if (blocksUncertainAutoRetry(app)) {
+      await prisma.application.updateMany({
+        where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply", "optimizing"] } },
+        data: {
+          status: "ready_to_apply",
+          errorMessage: UNCERTAIN_SUBMISSION_MESSAGE,
+          sendFailureReason: "uncertain_submission",
+        },
+      });
+      return;
+    }
+    const fallbackHit = verifiedRecruiter ?? {
+      email: recruiterEmail,
+      provenance: {
+        version: 1 as const,
+        sourceType: "employer_domain_page" as const,
+        requestedUrl: app.job.url,
+        sourceUrl: app.job.recruiterEmailSourceUrl ?? app.job.url,
+        observedAt: new Date().toISOString(),
+        pageSha256: "",
+        evidence: "",
+        company: app.job.company ?? "",
+        extraction: "visible_application_instruction" as const,
+      },
+    };
+    const fallbackDecision = skipListEmailSendDecision(fallbackHit, app.job);
+    if (!fallbackDecision.ok) {
+      await prisma.application.updateMany({
+        where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply", "optimizing"] } },
+        data: skipListManualHandoffData(undefined, { sendFailureReason: fallbackDecision.reason }),
+      });
+      await notifyApplicationManual(applicationId, atsTestAuth).catch((err) =>
+        console.error(`[worker] ${applicationId} notify manual (skip-list fallback held) failed`, err),
+      );
+      return;
+    }
+  }
+
+  if (recruiterEmail && recruiterEmailFallbackEnabled()) {
     const appRow = await prisma.application.findUnique({
       where: { id: applicationId },
       select: { trackingToken: true },
     });
     const trackingToken = appRow?.trackingToken ?? null;
+    const attemptKey = recruiterEmailAttemptKey(applicationId, app.jobId, recruiterEmail);
+    const since = new Date(Date.now() - RECRUITER_EMAIL_DEDUP_MS);
+    const duplicate = await findRecentRecruiterEmailDuplicate({
+      userId: app.userId,
+      jobId: app.jobId,
+      recipient: recruiterEmail,
+      find: async () => {
+        const rows = await prisma.applicationEmailAttempt.findMany({
+          where: {
+            application: { userId: app.userId },
+            OR: [{ createdAt: { gte: since } }, { acceptedAt: { gte: since } }],
+            AND: [{ OR: [{ application: { jobId: app.jobId } }, { recipient: recruiterEmail.trim().toLowerCase() }] }],
+          },
+          select: {
+            applicationId: true, recipient: true, status: true, createdAt: true,
+            acceptedAt: true, providerEmailId: true,
+            application: { select: { userId: true, jobId: true } },
+          },
+          take: 50,
+        });
+        return rows.map((row) => ({
+          applicationId: row.applicationId,
+          userId: row.application.userId,
+          jobId: row.application.jobId,
+          recipient: row.recipient,
+          status: row.status,
+          createdAt: row.createdAt,
+          acceptedAt: row.acceptedAt,
+          providerEmailId: row.providerEmailId,
+        }));
+      },
+    });
+    if (duplicate && duplicate.applicationId !== applicationId) {
+      await prisma.application.updateMany({
+        where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["optimizing", "ready_to_apply", "applying"] } },
+        data: {
+          status: "ready_to_apply",
+          submitConfirmation: NOT_SUBMITTED,
+          ...notSubmitted("failed", "recruiter_email_duplicate_30d"),
+          errorMessage: "Candidatura già inviata a questo destinatario o per questo annuncio negli ultimi 30 giorni. Nessun nuovo invio.",
+          completedAt: new Date(),
+        },
+      });
+      return;
+    }
     if (!await beginApplicationSubmission(applicationId, workToken, undefined, "email_recruiter")) return;
     const delivered = await deliverApplicationToRecruiter({
       applicationId,
-      attemptKey: `application-${applicationId}-${workToken.getTime()}`,
+      attemptKey,
       recipientProvenanceJson: JSON.stringify(verifiedRecruiter),
       beforeSend: () => recheckBeforePortalSubmit(applicationId, workToken, resolvedUrl, "email_recruiter"),
       to: recruiterEmail,
@@ -787,7 +1317,7 @@ async function processApplicationRun(
       clBuffer,
       cvPdfPath,
       cvLanguage: jobLang,
-      coverLetterText: result.coverLetter,
+      coverLetterText,
       trackingToken,
     }).catch((err) => {
       console.error(`[worker] ${applicationId} recruiter delivery state unavailable`);
@@ -804,12 +1334,13 @@ async function processApplicationRun(
           submittedAt: now,
           submitConfirmation: "EMAIL_SENT",
       })) return;
-      await notifyApplicationSent(applicationId).catch((err) =>
+      console.log(`[worker] ${applicationId} sent via email_recruiter`);
+      await notifyApplicationSent(applicationId, atsTestAuth).catch((err) =>
         console.error(`[worker] ${applicationId} notify email failed`, err),
       );
     } else {
       await prisma.application.updateMany({
-        where: { id: applicationId, startedAt: workToken,
+        where: { id: applicationId, ...liveLeaseFields(workToken),
           ...(delivered.kind === "not_sent" ? {
             // The final pre-send gate may already have held the row. This
             // invocation proved it never crossed the provider boundary; only
@@ -822,6 +1353,9 @@ async function processApplicationRun(
         data: {
           status: "ready_to_apply",
           submitConfirmation: delivered.kind === "not_sent" ? NOT_SUBMITTED : "UNCONFIRMED",
+          ...(delivered.kind === "not_sent"
+            ? notSubmitted("failed", "recruiter_email_not_sent")
+            : notSubmitted("needs_user", "recruiter_email_acceptance_unknown")),
           errorMessage: delivered.kind === "not_sent"
             ? "Email non inviata: canale non disponibile, quota o richiesta rifiutata. Nessun invio effettuato."
             : "Esito email non confermato. Verifica la consegna prima di ritentare per evitare un doppio invio.",
@@ -829,6 +1363,18 @@ async function processApplicationRun(
         },
       });
     }
+  } else if (skipPortal) {
+    await prisma.application.updateMany({
+      where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply"] } },
+      data: {
+        status: "ready_to_apply",
+        errorMessage: SKIPPED_ATS_MANUAL_MESSAGE,
+        completedAt: new Date(),
+      },
+    });
+    await notifyApplicationManual(applicationId, atsTestAuth).catch((err) =>
+      console.error(`[worker] ${applicationId} notify manual (skip-list, no published email) failed`, err),
+    );
   } else {
     // Nessuna email del recruiter trovata nell'annuncio → fallback: se
     // AUTO_APPLY_ENABLED + portal session → prova Playwright; altrimenti
@@ -839,10 +1385,12 @@ async function processApplicationRun(
         workToken,
         portal: app.portal,
         jobUrl: app.job.url,
+        portalSubmitEnabled,
         userSessions: app.user.portalSessions,
         cvPath,
         clPath,
         jobTitle: app.job.title,
+        atsTestAuth,
       });
     } else {
       // Nessuna email recruiter, adapter fallito o non disponibile → stato
@@ -856,7 +1404,7 @@ async function processApplicationRun(
       const userAutoMode = app.user.preferences?.autoApplyMode ?? "manual";
       const isAutoMode = userAutoMode === "auto";
       await prisma.application.updateMany({
-        where: { id: applicationId, startedAt: workToken, status: { in: ["applying", "ready_to_apply"] } },
+        where: { id: applicationId, ...liveLeaseFields(workToken), status: { in: ["applying", "ready_to_apply"] } },
         data: {
           status: isAutoMode ? "awaiting_consent" : "ready_to_apply",
           errorMessage: isAutoMode
@@ -866,7 +1414,7 @@ async function processApplicationRun(
         },
       });
       if (!isAutoMode) {
-        await notifyApplicationManual(applicationId).catch((err) =>
+        await notifyApplicationManual(applicationId, atsTestAuth).catch((err) =>
           console.error(`[worker] ${applicationId} notify manual failed`, err),
         );
       } else {
@@ -880,7 +1428,7 @@ async function processApplicationRun(
 
 async function markFailed(id: string, message: string, workToken: Date): Promise<void> {
   await prisma.application.updateMany({
-    where: { id, status: "optimizing", startedAt: workToken },
+    where: { id, status: "optimizing", ...liveLeaseFields(workToken) },
     data: {
       status: "failed",
       errorMessage: message,
@@ -891,19 +1439,17 @@ async function markFailed(id: string, message: string, workToken: Date): Promise
 
 async function ensureLiveJobForApplication(id: string, token: Date, jobId: string, url: string): Promise<boolean> {
   const check = await checkJobUrlLiveness(url);
-  if (check.state === "live") return true;
-  if (check.state === "closed") await markJobClosed(jobId);
+  if (check.state !== "closed") return true;
+  await markJobClosed(jobId);
   await prisma.application.updateMany({
-    where: { id, startedAt: token, status: { in: ["optimizing", "ready_to_apply"] },
+    where: { id, ...liveLeaseFields(token), status: { in: ["optimizing", "ready_to_apply"] },
       OR: [{ submitConfirmation: null }, { submitConfirmation: { in: [NOT_SUBMITTED, "DRY_RUN", "JOB_CLOSED"] } }] },
     data: {
-      status: check.state === "closed" ? "failed" : "queued",
-      submitConfirmation: check.state === "closed" ? "JOB_CLOSED" : NOT_SUBMITTED,
+      status: "failed",
+      submitConfirmation: "JOB_CLOSED",
       startedAt: new Date(),
-      completedAt: check.state === "closed" ? new Date() : null,
-      errorMessage: check.state === "closed"
-        ? JOB_CLOSED_HELD_MESSAGE
-        : JOB_LIVENESS_UNKNOWN_HELD_MESSAGE,
+      completedAt: new Date(),
+      errorMessage: JOB_CLOSED_HELD_MESSAGE,
     },
   });
   return false;
@@ -937,7 +1483,7 @@ async function sendApplicationEmail(input: {
   const company = input.job.company ?? "l'azienda";
 
   await sendWithinQuota("cv_ready", input.to, async () => {
-    await resend.emails.send({
+    const delivery = await resend.emails.send({
       from,
       to: input.to,
       subject: `CV pronto per "${input.job.title}" — ${company}`,
@@ -954,6 +1500,9 @@ async function sendApplicationEmail(input: {
         { filename: "Lettera_Motivazionale.docx", content: input.clBuffer },
       ],
     });
+    if (delivery.error || !delivery.data?.id?.trim()) {
+      throw new Error("notification_provider_not_accepted");
+    }
   });
 }
 
@@ -1018,10 +1567,12 @@ interface AutoSubmitInput {
   cvPath: string;
   clPath: string;
   jobTitle: string;
+  portalSubmitEnabled?: boolean;
+  atsTestAuth?: AtsTestAuthorization;
 }
 
 async function attemptAutoSubmit(input: AutoSubmitInput): Promise<void> {
-  assertApplicationsRunning();
+  if (!input.atsTestAuth) assertApplicationsRunning();
   const { applicationId, portal, jobUrl } = input;
 
   // Job mock/demo ESPLICITO: solo URL di sviluppo (example.com/org).
@@ -1031,7 +1582,7 @@ async function attemptAutoSubmit(input: AutoSubmitInput): Promise<void> {
     jobUrl.includes("example.com") || jobUrl.includes("example.org");
   if (isMockOrDemo) {
     await prisma.application.updateMany({ where: {
-      id: applicationId, startedAt: input.workToken, status: "ready_to_apply",
+      id: applicationId, ...liveLeaseFields(input.workToken), status: "ready_to_apply",
     }, data: {
       status: "ready_to_apply", submitConfirmation: "DRY_RUN",
       errorMessage: "Demo: nessuna candidatura inviata.",
@@ -1044,11 +1595,11 @@ async function attemptAutoSubmit(input: AutoSubmitInput): Promise<void> {
   // "candidati a mano" se l'utente è in auto mode (vedi gate sotto).
   if (!isPortalId(portal)) {
     await prisma.application.updateMany({
-      where: { id: applicationId, startedAt: input.workToken, status: "ready_to_apply" },
+      where: { id: applicationId, ...liveLeaseFields(input.workToken), status: "ready_to_apply" },
       data: {
         status: "ready_to_apply",
-        errorMessage:
-          "Questo portale non è supportato per invio automatico. Apri l'annuncio e candidati manualmente — CV e lettera sono pronti nella sezione Materiali.",
+        // ATS supportato per host (adapter non riuscito/disattivato) ≠ portale non supportato.
+        errorMessage: noAdapterMessageFor(jobUrl, { portalSubmitEnabled: input.portalSubmitEnabled ?? true }),
         completedAt: new Date(),
       },
     });
@@ -1062,7 +1613,7 @@ async function attemptAutoSubmit(input: AutoSubmitInput): Promise<void> {
     const userAutoMode =
       appForMode?.user?.preferences?.autoApplyMode ?? "manual";
     if (userAutoMode !== "auto") {
-      await notifyApplicationManual(applicationId).catch((err) =>
+      await notifyApplicationManual(applicationId, input.atsTestAuth).catch((err) =>
         console.error(`[worker] ${applicationId} notify manual failed`, err),
       );
     } else {
@@ -1077,7 +1628,7 @@ async function attemptAutoSubmit(input: AutoSubmitInput): Promise<void> {
   const session = input.userSessions.find((s) => s.portal === portal);
   if (!session) {
     await prisma.application.updateMany({
-      where: { id: applicationId, startedAt: input.workToken, status: "ready_to_apply" },
+      where: { id: applicationId, ...liveLeaseFields(input.workToken), status: "ready_to_apply" },
       data: {
         status: "needs_session",
         errorMessage: `Collega prima il portale ${cfg.label}.`,
@@ -1120,14 +1671,14 @@ async function attemptAutoSubmit(input: AutoSubmitInput): Promise<void> {
 
     // The legacy strategy only reports a click, not a server receipt. It
     // cannot release a slot as confirmed success or be retried automatically.
-    await prisma.application.updateMany({ where: { id: applicationId, startedAt: input.workToken, status: "applying", submitConfirmation: "SUBMISSION_STARTED" }, data: {
+    await prisma.application.updateMany({ where: { id: applicationId, ...liveLeaseFields(input.workToken), status: "applying", submitConfirmation: "SUBMISSION_STARTED" }, data: {
       status: "ready_to_apply", submitConfirmation: "UNCONFIRMED",
       errorMessage: applied.error ?? "Submit eseguito senza ricevuta verificata. Verifica sul portale prima di ritentare.",
     } });
   } catch (err) {
     console.error(`[worker/${portal}] playwright error`, err);
     await prisma.application.updateMany({
-      where: { id: applicationId, startedAt: input.workToken, status: "applying", submitConfirmation: "SUBMISSION_STARTED" },
+      where: { id: applicationId, ...liveLeaseFields(input.workToken), status: "applying", submitConfirmation: "SUBMISSION_STARTED" },
       data: {
         status: "ready_to_apply",
         submitConfirmation: "UNCONFIRMED",
@@ -1158,7 +1709,7 @@ async function ensureLocalPath(
   return localPath;
 }
 
-async function recheckBeforePortalSubmit(applicationId: string, workToken: Date, jobUrl: string, channel: string, boundary: "final_submit" | "candidate_data" | "verification_submit" = "final_submit"): Promise<boolean> {
+async function recheckBeforePortalSubmit(applicationId: string, workToken: Date, jobUrl: string, channel: string, boundary: "final_submit" | "candidate_data" | "verification_submit" = "final_submit", atsTestAuth?: AtsTestAuthorization): Promise<boolean> {
   const live = await checkJobUrlLiveness(jobUrl);
   if (live.state !== "live") {
     if (live.state === "closed") {
@@ -1166,7 +1717,7 @@ async function recheckBeforePortalSubmit(applicationId: string, workToken: Date,
       if (row) await markJobClosed(row.jobId);
     }
     await prisma.application.updateMany({ where: {
-      id: applicationId, startedAt: workToken, status: "applying", submitConfirmation: "SUBMISSION_STARTED",
+      id: applicationId, ...liveLeaseFields(workToken), status: "applying", submitConfirmation: "SUBMISSION_STARTED",
     }, data: {
       status: "ready_to_apply", submitConfirmation: "UNCONFIRMED",
       errorMessage: live.state === "closed"
@@ -1175,7 +1726,9 @@ async function recheckBeforePortalSubmit(applicationId: string, workToken: Date,
     } });
     return false;
   }
-  return recheckApplicationSubmission(applicationId, workToken, undefined, channel, boundary);
+  // ATS test: claimAtsTestAttempt is the send fence; do not require SUBMISSION_STARTED.
+  if (atsTestAuth) return true;
+  return recheckApplicationSubmission(applicationId, workToken, undefined, channel, boundary, atsTestAuth);
 }
 
 async function portalSubmitStrategy(
@@ -1260,7 +1813,8 @@ async function shouldSuppressForCooldown(
   }
 }
 
-async function notifyApplicationSent(applicationId: string): Promise<void> {
+async function notifyApplicationSent(applicationId: string, atsTestAuth?: AtsTestAuthorization): Promise<void> {
+  if (isAtsTestNoticeSuppressed(atsTestAuth)) return;
   const app = await prisma.application.findUnique({
     where: { id: applicationId },
     include: {
@@ -1344,13 +1898,16 @@ async function notifyApplicationSent(applicationId: string): Promise<void> {
       }\n\nLink annuncio: ${jobUrl}\n\n— LavorAI`;
 
   await sendWithinQuota("application_sent", app.user.email, async () => {
-    await resend.emails.send({
+    const delivery = await resend.emails.send({
       from,
       to: app.user.email,
       subject,
       html: renderSentEmail({ firstName, jobTitle, company, jobUrl, locale, level }),
       text: textBody,
     });
+    if (delivery.error || !delivery.data?.id?.trim()) {
+      throw new Error("notification_provider_not_accepted");
+    }
   });
 }
 
@@ -1437,7 +1994,8 @@ function renderSentEmail(data: {
  * Una sola email per applicationId. Ha priorità sull'email "CV pronto"
  * (che ora è rimossa dal flusso).
  */
-async function notifyApplicationManual(applicationId: string): Promise<void> {
+async function notifyApplicationManual(applicationId: string, atsTestAuth?: AtsTestAuthorization): Promise<void> {
+  if (isAtsTestNoticeSuppressed(atsTestAuth)) return;
   const app = await prisma.application.findUnique({
     where: { id: applicationId },
     include: {
@@ -1487,13 +2045,16 @@ async function notifyApplicationManual(applicationId: string): Promise<void> {
       : `Ciao ${firstName},\n\nIl tuo CV per "${jobTitle}" presso ${company} è pronto, ma non sono riuscito a inviarlo in automatico (career page custom o form non standard).\n\nApri l'annuncio e clicca "Apply" — i file sono già allegati: ${jobUrl}\n\n— LavorAI`;
 
   await sendWithinQuota("application_manual", app.user.email, async () => {
-    await resend.emails.send({
+    const delivery = await resend.emails.send({
       from,
       to: app.user.email,
       subject,
       html: renderManualEmail({ firstName, jobTitle, company, jobUrl, locale }),
       text: textBody,
     });
+    if (delivery.error || !delivery.data?.id?.trim()) {
+      throw new Error("notification_provider_not_accepted");
+    }
   });
 }
 
@@ -1501,7 +2062,8 @@ async function notifyApplicationManual(applicationId: string): Promise<void> {
  * Avvisa l'utente che una candidatura richiede risposte a domande del form
  * prima di poter essere inviata. Lo manda a /questions.
  */
-async function notifyNeedsAnswers(applicationId: string): Promise<void> {
+async function notifyNeedsAnswers(applicationId: string, atsTestAuth?: AtsTestAuthorization): Promise<void> {
+  if (isAtsTestNoticeSuppressed(atsTestAuth)) return;
   const app = await prisma.application.findUnique({
     where: { id: applicationId },
     include: {
@@ -1528,11 +2090,11 @@ async function notifyNeedsAnswers(applicationId: string): Promise<void> {
       : `❓ Poche domande per completare la candidatura a ${company}`;
   const text =
     locale === "en"
-      ? `Hi ${firstName},\n\nThe application for "${jobTitle}" at ${company} has a few required questions only you can answer (e.g. work authorization, screening questions).\n\nAnswer them once here and we'll submit automatically (and reuse your answers next time): ${url}\n\n— LavorAI`
-      : `Ciao ${firstName},\n\nLa candidatura per "${jobTitle}" presso ${company} ha alcune domande obbligatorie a cui solo tu puoi rispondere (es. diritto al lavoro, domande di screening).\n\nRispondi una volta qui e inviamo in automatico (e riusiamo le risposte la prossima volta): ${url}\n\n— LavorAI`;
+      ? `Hi ${firstName},\n\nThe application for "${jobTitle}" at ${company} has a few required questions only you can answer (e.g. work authorization, screening questions).\n\nReview and save your answers here: ${url}\n\nSaving does not submit the application. Confirm continuation separately when a safe pre-submission pause is verified. We reuse explicit facts only when they agree.\n\n— LavorAI`
+      : `Ciao ${firstName},\n\nLa candidatura per "${jobTitle}" presso ${company} ha alcune domande obbligatorie a cui solo tu puoi rispondere (es. diritto al lavoro, domande di screening).\n\nVerifica e salva le risposte qui: ${url}\n\nSalvare non invia la candidatura. Conferma la ripresa separatamente quando la pausa prima dell’invio è verificata. Riutilizziamo i fatti espliciti solo quando concordano.\n\n— LavorAI`;
 
   await sendWithinQuota("application_manual", app.user.email, async () => {
-    await resend.emails.send({
+    const delivery = await resend.emails.send({
       from,
       to: app.user.email,
       subject,
@@ -1545,6 +2107,9 @@ async function notifyNeedsAnswers(applicationId: string): Promise<void> {
   <div style="text-align:center;margin:28px 0;"><a href="${url}" style="display:inline-block;background:#16A34A;color:#fff;text-decoration:none;padding:13px 26px;border-radius:8px;font-weight:600;">${locale === "en" ? "Answer the questions" : "Rispondi alle domande"}</a></div>
 </body></html>`,
     });
+    if (delivery.error || !delivery.data?.id?.trim()) {
+      throw new Error("notification_provider_not_accepted");
+    }
   });
 }
 
@@ -1640,8 +2205,10 @@ async function deliverApplicationToRecruiter(
     return { kind: "not_sent", reason: "email_provider_not_configured" };
   }
 
-  const from =
-    process.env.EMAIL_FROM ?? "LavorAI <onboarding@resend.dev>";
+  const candidateName = (input.userName ?? "").trim() || input.replyTo;
+  // Resend can send only from lavorai.it. apply.lavorai.it / inbound.lavorai.it
+  // are receive-only. Reply-To still routes recruiter replies inbound.
+  const from = recruiterFromAddress(input.userName);
 
   // GUARDIA PROD: onboarding@resend.dev è il sandbox di Resend — accetta
   // SOLO invii a caselle dello stesso account. In produzione con
@@ -1652,12 +2219,12 @@ async function deliverApplicationToRecruiter(
     from.toLowerCase().includes("resend.dev")
   ) {
     console.error(
-      `[worker] EMAIL_FROM è sandbox Resend (${from}) — nessuna delivery reale possibile a recruiter esterni. Configura EMAIL_FROM con dominio verificato.`,
+      `[worker] RECRUITER_EMAIL_FROM è sandbox Resend (${from}) — nessuna delivery reale possibile a recruiter esterni. Configura RECRUITER_EMAIL_FROM su lavorai.it.`,
     );
     await alertFounder(
       "email_from_sandbox",
-      "EMAIL_FROM è sandbox — delivery bloccata",
-      `L'app sta cercando di inviare candidature ai recruiter ma EMAIL_FROM punta ancora al sandbox Resend (${from}).\nResend accetta invii sandbox solo verso caselle interne all'account → NIENTE candidatura arriva ai recruiter esterni.\n\nFix: su Resend verifica un dominio (es. lavorai.it), poi setta EMAIL_FROM="LavorAI <candidature@lavorai.it>" (o simile) su Vercel.`,
+      "RECRUITER_EMAIL_FROM è sandbox — delivery bloccata",
+      `L'app sta cercando di inviare candidature ai recruiter ma RECRUITER_EMAIL_FROM punta ancora al sandbox Resend (${from}).\nResend accetta invii sandbox solo verso caselle interne all'account → NIENTE candidatura arriva ai recruiter esterni.\n\nFix: su Resend verifica lavorai.it, poi setta RECRUITER_EMAIL_FROM=candidature@lavorai.it su Vercel.`,
     ).catch(() => void 0);
     return { kind: "not_sent", reason: "email_provider_not_configured" };
   }
@@ -1666,15 +2233,14 @@ async function deliverApplicationToRecruiter(
     ? `${siteUrl}/api/track/open/${input.trackingToken}`
     : null;
 
-  const candidateName = (input.userName ?? "").trim() || input.replyTo;
   const subject = input.cvLanguage === "en"
-    ? `Application for ${input.job.title}${input.job.company ? ` — ${input.job.company}` : ""}`
-    : `Candidatura — ${input.job.title}${input.job.company ? ` · ${input.job.company}` : ""}`;
+    ? `Application: ${input.job.title} – ${candidateName}`
+    : `${input.job.title} – Candidatura ${candidateName}`;
 
-  // Se è configurato un dominio inbound, le risposte del recruiter passano da
-  // noi (per il parsing) e poi le inoltriamo all'utente. Altrimenti fallback
-  // storico: reply diretta alla casella dell'utente (nessun parsing possibile).
-  const inboundReply = inboundReplyAddress(input.applicationId);
+  // Reply-To threads recruiter replies back through inbound.lavorai.it.
+  // INBOUND_EMAIL_DOMAIN is optional; default matches the documented domain.
+  const inboundReply = inboundReplyAddress(input.applicationId)
+    ?? (/^[a-z0-9_-]+$/i.test(input.applicationId) ? `reply+${input.applicationId}@inbound.lavorai.it` : null);
   const effectiveReplyTo = inboundReply ?? input.replyTo;
 
   // Attachments: always include DOCX, and PDF if available (preferred format)
@@ -1803,44 +2369,56 @@ interface AdapterSubmitInput {
   coverLetterText: string;
   userId: string;
   userEmail: string;
+  userName?: string | null;
   answers?: import("@/lib/application-answers").ApplicationAnswers;
   reusableAnswers?: import("@/lib/candidate-facts").SavedFactAnswer[];
   storedAnswers?: Array<{ label: string; answer: string; kind?: string; options?: string[]; fingerprint?: string }>;
   userYearsExperience?: number | null;
   userEnglishLevel?: string | null;
   userNoticePeriod?: string | null;
+  userAvailableFrom?: string | null;
+  userPortfolioUrl?: string | null;
+  userEuAuthorized?: boolean | null;
+  privacyConsentAt?: Date | string | null;
   /** Auto-apply "auto": l'AI risponde da sola alle domande del form. */
   autonomous?: boolean;
   preferredCity?: string | null;
+  workRemote?: boolean | null;
   jobLocation?: string | null;
   protectedCategory?: boolean | null;
   jobTitle?: string | null;
   company?: string | null;
   jobDescription?: string | null;
+  jobSource?: string | null;
   /** Override chirurgico: forza l'invio REALE anche se PORTAL_SUBMIT_DRY_RUN=true.
    *  Usato dal test admin per un singolo invio confermato, senza toccare il
    *  flag globale (che farebbe partire il backlog dal worker locale). */
   forceRealSubmit?: boolean;
+  forceDryRun?: boolean;
+  atsTestAuth?: AtsTestAuthorization;
 }
 
 async function attemptPortalAdapterSubmit(input: AdapterSubmitInput): Promise<
   import("@/lib/portal-adapters").ApplyOutcome | { ok: false; status: "worker_gate_blocked"; error: string }
 > {
   const { applicationId, adapter, jobUrl, cvPath, clPath, userId } = input;
-  assertApplicationsRunning();
+  if (!input.atsTestAuth && !ordinaryValidationId(input.applicationId) && !customerRolloutId(input.applicationId)) assertApplicationsRunning();
 
-  // Profilo utente per compilare i campi del form
-  const profileRow = await prisma.cVProfile.findUnique({
-    where: { userId },
-  });
-  if (!profileRow) {
+  // Profilo utente per compilare i campi del form.
+  // The ATS-test path uses an in-memory synthetic profile and never writes one.
+  const profile = input.atsTestAuth
+    ? syntheticAtsTestProfile()
+    : await (async () => {
+      const profileRow = await prisma.cVProfile.findUnique({ where: { userId } });
+      return profileRow ? rowToProfile(profileRow) : null;
+    })();
+  if (!profile) {
     return {
       ok: false,
       status: "missing_field",
       error: "Profilo CV mancante — vai su /cv per compilarlo.",
     };
   }
-  const profile = rowToProfile(profileRow);
 
   // Email candidato nei form ATS: se l'inbound è configurato
   // (INBOUND_EMAIL_DOMAIN), usiamo SEMPRE l'alias reply+<appId>@inbound così le
@@ -1851,22 +2429,48 @@ async function attemptPortalAdapterSubmit(input: AdapterSubmitInput): Promise<
   //
   // FAIL LOUD: se manca INBOUND_EMAIL_DOMAIN su Railway/worker, il submit di
   // portali che richiedono OTP (Greenhouse, Ashby) fallirà con errore chiaro.
-  const inboundAlias = process.env.INBOUND_ROUTE_ATS_EMAIL === "false" ? null : inboundReplyAddress(applicationId);
-  
-  // Per portali ATS che richiedono verifica OTP (Greenhouse/Ashby), l'inbound
-  // è OBBLIGATORIO. Se manca, fail con messaggio chiaro invece di usare l'email
-  // personale dell'utente (che causerebbe invio di codici alla sua casella).
-  const portalNeedsOtp = adapter.id === "greenhouse" || adapter.id === "ashby";
-  if (portalNeedsOtp && !inboundAlias) {
-    return {
-      ok: false,
-      status: "missing_field",
-      error: `${adapter.label} richiede verifica email automatica. Configura INBOUND_EMAIL_DOMAIN sul worker (Railway) per abilitare l'auto-OTP. Senza, i codici arriverebbero all'utente invece che al sistema.`,
-    };
+  let formEmail: string;
+  if (input.atsTestAuth) {
+    const candidate = atsTestCandidateEmail();
+    if (!candidate.ok) {
+      return {
+        ok: false,
+        status: "not_eligible",
+        error: `ATS test submit blocked: ${candidate.reason}. Nessun invio eseguito.`,
+        refusedBeforeSubmit: true,
+      };
+    }
+    profile.email = candidate.email;
+    formEmail = candidate.email;
+  } else {
+    const inboundAlias = process.env.INBOUND_ROUTE_ATS_EMAIL === "false" ? null : inboundReplyAddress(applicationId);
+
+    // Per portali ATS che richiedono verifica OTP (Greenhouse/Ashby), l'inbound
+    // è OBBLIGATORIO. Se manca, fail con messaggio chiaro invece di usare l'email
+    // personale dell'utente (che causerebbe invio di codici alla sua casella).
+    const portalNeedsOtp = adapter.id === "greenhouse" || adapter.id === "ashby";
+    if (portalNeedsOtp && !inboundAlias) {
+      return {
+        ok: false,
+        status: "missing_field",
+        error: `${adapter.label} richiede verifica email automatica. Configura INBOUND_EMAIL_DOMAIN sul worker (Railway) per abilitare l'auto-OTP. Senza, i codici arriverebbero all'utente invece che al sistema.`,
+      };
+    }
+
+    // Prefer the application-specific alias for exact reply attribution.
+    // Per-user inbox is a legacy fallback, never evidence of submission by itself.
+    // Personal Gmail connection is unrelated to either inbound route.
+    const userInbox = portalNeedsOtp || inboundAlias ? null : await getUserInboxAddress(prisma, userId).catch(() => null);
+    formEmail = portalRecipient({ userEmail: input.userEmail, applicationAlias: inboundAlias, userInbox });
+    if (formEmail !== input.userEmail) profile.email = formEmail;
   }
-  
-  const formEmail = inboundAlias ?? input.userEmail;
-  if (inboundAlias) profile.email = inboundAlias;
+
+  if (applicationsPaused() && !input.atsTestAuth
+    && !ordinaryValidationDestination(applicationId, adapter.id, jobUrl, profile.email?.trim() || formEmail)
+    && !customerRolloutDestination(applicationId, adapter.id, jobUrl, profile.email?.trim() || formEmail)) {
+    return { ok: false, status: "not_eligible", refusedBeforeSubmit: true,
+      error: "Ordinary validation destination/recipient mismatch. No submission performed." };
+  }
 
   // Scarica i file localmente se storage remoto (Blob/Supabase)
   const [cvLocalPath, clLocalPath] = await Promise.all([
@@ -1882,63 +2486,83 @@ async function attemptPortalAdapterSubmit(input: AdapterSubmitInput): Promise<
 
   let browser: import("playwright").Browser | undefined;
   try {
-    browser = await launchBrowser();
-    const context = await humanContext(browser);
-    const page = await context.newPage();
-    if (!await beginApplicationSubmission(applicationId, input.workToken, undefined, `portal_${adapter.id}`)) {
+    const page = adapter.requiresBrowser === false
+      ? null as unknown as import("playwright").Page
+      : await (async () => {
+        browser = await launchBrowser();
+        const context = await humanContext(browser);
+        return context.newPage();
+      })();
+    if (!input.atsTestAuth && !await beginApplicationSubmission(applicationId, input.workToken, undefined, `portal_${adapter.id}`, input.atsTestAuth)) {
       return { ok: false, status: "worker_gate_blocked", error: "Current worker gates blocked delivery." };
     }
     let finalBoundaryEntered = false;
     let candidateDataEntered = false;
     let verificationEntered = false;
     let pauseEntered = false;
+    // Greenhouse and Ashby pause on the untouched form (resumable proof).
+    const stagedChannel = `portal_${adapter.id}`;
+    const staged = STAGED_CHANNELS.includes(stagedChannel);
     const audit: import("@/lib/portal-adapters/ai-answer").GivenAnswer[] = [];
     const outcome = await adapter.apply(page, {
       profile,
       beforeSubmit: () => {
-        if (finalBoundaryEntered || pauseEntered || (adapter.id === "greenhouse" && !candidateDataEntered)) return Promise.resolve(false);
+        if (finalBoundaryEntered || pauseEntered || (staged && !candidateDataEntered)) return Promise.resolve(false);
         finalBoundaryEntered = true;
-        return recheckBeforePortalSubmit(applicationId, input.workToken, jobUrl, `portal_${adapter.id}`);
+        return recheckBeforePortalSubmit(applicationId, input.workToken, jobUrl, `portal_${adapter.id}`, "final_submit", input.atsTestAuth);
       },
-      ...(adapter.id === "greenhouse" ? {
+      ...(staged ? {
         onPreTransmissionPause: (questions: import("./portal-adapters/types").PendingQuestion[]) => {
           if (candidateDataEntered || finalBoundaryEntered || pauseEntered) return Promise.resolve(false);
           pauseEntered = true;
-          return attestAnswerPause(applicationId, input.workToken, "portal_greenhouse", JSON.stringify(questions), jobUrl, undefined, "greenhouse_blank_form_v1");
+          return attestAnswerPause(applicationId, input.workToken, stagedChannel, JSON.stringify(questions), jobUrl, undefined, BLANK_FORM_EVIDENCE[stagedChannel]);
         },
         beforeCandidateData: () => {
           if (candidateDataEntered || finalBoundaryEntered || pauseEntered) return Promise.resolve(false);
           candidateDataEntered = true;
-          return recheckBeforePortalSubmit(applicationId, input.workToken, jobUrl, "portal_greenhouse", "candidate_data");
+          return recheckBeforePortalSubmit(applicationId, input.workToken, jobUrl, stagedChannel, "candidate_data", input.atsTestAuth);
         },
+      } : {}),
+      ...(adapter.id === "greenhouse" ? {
         beforeVerificationSubmit: () => {
           if (!candidateDataEntered || !finalBoundaryEntered || verificationEntered || pauseEntered) return Promise.resolve(false);
           verificationEntered = true;
-          return recheckBeforePortalSubmit(applicationId, input.workToken, jobUrl, "portal_greenhouse", "verification_submit");
+          return recheckBeforePortalSubmit(applicationId, input.workToken, jobUrl, "portal_greenhouse", "verification_submit", input.atsTestAuth);
         },
       } : {}),
       userEmail: formEmail,
+      userName: input.userName ?? undefined,
+      userPhone: profile.phone || undefined,
+      privacyConsentAt: input.privacyConsentAt ?? null,
       cvLocalPath,
       clLocalPath,
       coverLetterText: input.coverLetterText,
       jobUrl,
       dryRun: input.forceRealSubmit
         ? false
-        : process.env.PORTAL_SUBMIT_DRY_RUN === "true",
+        : input.forceDryRun === true || process.env.PORTAL_SUBMIT_DRY_RUN === "true",
+      atsTestAuth: input.atsTestAuth,
+      atsTestOwnerUserId: userId,
+      atsTestJobSource: input.atsTestAuth ? "ats_test" : undefined,
       answers: input.answers,
       storedAnswers: input.storedAnswers,
       reusableAnswers: input.reusableAnswers,
       userYearsExperience: input.userYearsExperience,
       userEnglishLevel: input.userEnglishLevel,
       userNoticePeriod: input.userNoticePeriod,
+      userAvailableFrom: input.userAvailableFrom,
+      userPortfolioUrl: input.userPortfolioUrl,
+      userEuAuthorized: input.userEuAuthorized,
       applicationId: input.applicationId, // per naming canary assets
       autonomous: input.autonomous === true,
       preferredCity: input.preferredCity,
+      workRemote: input.workRemote === true,
       jobLocation: input.jobLocation,
       protectedCategory: input.protectedCategory,
       jobTitle: input.jobTitle,
       company: input.company,
       jobDescription: input.jobDescription,
+      jobSource: input.jobSource,
       // Audit of generated answers is separate from explicit application-bound
       // permission. Historical values never authorize another form.
       onAiAnswers: (given) => { audit.push(...given); },
@@ -1972,7 +2596,7 @@ function firstPreferredCity(locationsJson: string | null | undefined): string | 
 async function persistAiAnswers(userId: string, applicationId: string, token: Date,
   given: import("@/lib/portal-adapters/ai-answer").GivenAnswer[]): Promise<void> {
   await prisma.application.updateMany({
-    where: { id: applicationId, userId, startedAt: token, status: "applying" },
+    where: { id: applicationId, userId, ...liveLeaseFields(token), status: "applying" },
     data: { answersUsedJson: JSON.stringify(given) },
   });
 }

@@ -15,7 +15,7 @@ const H = 3600_000;
 const MONTHS = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"];
 
 /**
- * /admin/delivery — Consegna, viewport-fisso.
+ * /admin/delivery — Consegna, riepilogo compatto e registri sotto.
  * header · 4 KPI · [Funnel 2/3 | Per portale] · [Andamento 2/3 | Cause] · [Errori 1.4 | Log].
  * "Confermate" = submitConfirmation DETECTED_* (prova hard).
  */
@@ -181,10 +181,9 @@ export default async function AdminDeliveryPage({ searchParams }: { searchParams
   const rateColor = (r: number) => (r >= 90 ? "hsl(var(--primary))" : r >= 70 ? "#fbbf24" : "#f87171");
 
   return (
-    <div className="adm-page">
+    <div className="adm-page adm-delivery-page">
       <PageTitle
         title="Consegna"
-        sub="Monitora la consegna delle candidature e verifica il corretto invio su tutti i portali."
         actions={
           <>
             <AdminRangeSelect value={DAYS} />
@@ -194,7 +193,7 @@ export default async function AdminDeliveryPage({ searchParams }: { searchParams
         }
       />
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 12 }}>
+      <div className="adm-revenue-kpis">
         <KpiTrendCard label="Tasso di consegna verificata" value={`${rate.toFixed(1)}%`} sub={rangeLabelLong(DAYS)} delta={rate - pRate} series={sRate} color="hsl(var(--primary))" icon={<Send size={15} />} />
         <KpiTrendCard label="Candidature tentate" value={tentate.toLocaleString("it-IT")} sub="Tutti i portali" delta={dPct(tentate, pTentate)} series={sTentate} color="#60a5fa" icon={<FileCheck size={15} />} />
         <KpiTrendCard label="Confermate" value={confermate.toLocaleString("it-IT")} sub={`ATS ${confAts} · email ${confEmail}`} delta={dPct(confermate, pConf)} series={sConf} color="hsl(var(--primary))" icon={<CheckCircle2 size={15} />} />
@@ -202,7 +201,7 @@ export default async function AdminDeliveryPage({ searchParams }: { searchParams
       </div>
 
       {/* Funnel + Per portale */}
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,2fr) minmax(0,1fr)", gap: 12, minHeight: 0 }}>
+      <div className="adm-delivery-grid">
         <div className="adm-card">
           <div className="adm-card-head">
             <div>
@@ -228,18 +227,17 @@ export default async function AdminDeliveryPage({ searchParams }: { searchParams
         <div className="adm-card">
           <div className="adm-card-head" style={{ alignItems: "center" }}>
             <div className="adm-card-title">Consegne per portale</div>
-            <AdminRangeSelect value={DAYS} />
           </div>
-          <div className="adm-th" style={{ gridTemplateColumns: "1fr 64px 64px 64px" }}>
+          <div className="adm-th adm-delivery-portal-head">
             <div>Portale</div><div style={{ textAlign: "right" }}>Tentate</div><div style={{ textAlign: "right" }}>Confermate</div><div style={{ textAlign: "right" }}>Tasso</div>
           </div>
           <div className="adm-card-body scroll">
             {portalRows.length === 0 && <div style={{ padding: "14px 0", fontSize: 12, color: "var(--fg-subtle)" }}>Nessun dato</div>}
             {portalRows.map((p) => (
-              <div key={p.portal} className="adm-tr" style={{ gridTemplateColumns: "1fr 64px 64px 64px", padding: "8px 0", rowGap: 4 }}>
+              <div key={p.portal} className="adm-tr adm-delivery-portal-row">
                 <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
                   <PortalBadge portal={p.portal} />
-                  <span className="adm-ellipsis" style={{ color: "var(--fg)", textTransform: "capitalize" }}>{p.portal}</span>
+                  <span className="adm-delivery-wrap" style={{ color: "var(--fg)", textTransform: "capitalize" }}>{p.portal}</span>
                 </div>
                 <div className="adm-num" style={{ textAlign: "right", color: "var(--fg)" }}>{p.t}</div>
                 <div className="adm-num" style={{ textAlign: "right", color: "var(--fg-muted)" }}>{p.c}</div>
@@ -256,14 +254,14 @@ export default async function AdminDeliveryPage({ searchParams }: { searchParams
       </div>
 
       {/* Andamento + Cause */}
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,2fr) minmax(0,1fr)", gap: 12, minHeight: 0 }}>
+      <div className="adm-delivery-grid">
         <div className="adm-card">
           <div className="adm-card-head" style={{ alignItems: "center" }}>
             <div className="adm-card-title">Andamento tasso di consegna</div>
             <ChartLegend items={[{ label: "Tentate", color: "#94a3b8" }, { label: "Confermate", color: "hsl(var(--primary))" }, { label: "Non confermate", color: "#f87171" }]} />
           </div>
           <div className="adm-card-body">
-            <LineChart fill legend={false} height={200} labels={labels} series={[
+            <LineChart legend={false} height={132} labels={labels} series={[
               { label: "Tentate", color: "#94a3b8", data: sTentate },
               { label: "Confermate", color: "hsl(var(--primary))", data: sConf },
               { label: "Non confermate", color: "#f87171", data: sNon },
@@ -273,13 +271,13 @@ export default async function AdminDeliveryPage({ searchParams }: { searchParams
 
         <div className="adm-card">
           <div className="adm-card-head"><div className="adm-card-title">Cause non conferma</div></div>
-          <div className="adm-card-body" style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-            <Donut segments={causeSegments.filter((s) => s.value > 0)} center={{ top: causeTotal.toLocaleString("it-IT"), bottom: "Totali" }} size={128} thickness={18} />
+          <div className="adm-card-body adm-delivery-cause">
+            <Donut segments={causeSegments.filter((s) => s.value > 0)} center={{ top: causeTotal.toLocaleString("it-IT"), bottom: "Totali" }} size={84} thickness={12} />
             <div style={{ flex: 1, minWidth: 0, display: "grid", gap: 6, fontSize: 11.5 }}>
               {causeSegments.map((s) => (
                 <div key={s.label} style={{ display: "grid", gridTemplateColumns: "10px 1fr auto 34px", gap: 8, alignItems: "center" }}>
                   <span style={{ width: 8, height: 8, borderRadius: 999, background: s.color }} />
-                  <span className="adm-ellipsis" style={{ color: "var(--fg-muted)" }}>{s.label}</span>
+                  <span className="adm-delivery-wrap" style={{ color: "var(--fg-muted)" }}>{s.label}</span>
                   <span className="adm-num" style={{ color: "var(--fg)", fontWeight: 700 }}>{s.value}</span>
                   <span className="adm-num" style={{ color: "var(--fg-subtle)", textAlign: "right" }}>{causeTotal > 0 ? `${Math.round((s.value / causeTotal) * 100)}%` : "—"}</span>
                 </div>

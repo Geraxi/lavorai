@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { runAutoApplyCron } from "@/lib/auto-apply-cron";
+import { runAutoApplyCron, runAutoApplyForUser } from "@/lib/auto-apply-cron";
 import { getCurrentUser } from "@/lib/session";
 import { isAdmin } from "@/lib/admin";
 
@@ -11,8 +11,10 @@ export const maxDuration = 300;
  * Auth: header X-Admin-Key == ADMIN_SYNC_KEY (script) OPPURE sessione
  * admin loggata (bottone founder).
  *
- * Scova e accoda candidature per gli utenti in modalità "auto" (queued +
- * enqueue) e "hybrid" (awaiting_consent, da approvare).
+ * Query param opzionale: ?userId=<uuid> — quando presente, esegue
+ * runAutoApplyForUser per solo quell'utente (stessi cap, consenso, liveness,
+ * dedup) e ritorna il suo risultato; senza userId, comportamento invariato.
+ * Il guard orario è bypassato allo stesso modo dell'X-Admin-Key.
  */
 async function authorized(request: NextRequest): Promise<boolean> {
   const headerKey = request.headers.get("x-admin-key");
@@ -28,8 +30,29 @@ async function handle(request: NextRequest) {
   }
   const t0 = Date.now();
   try {
+    const { searchParams } = new URL(request.url);
+    const userId = searchParams.get("userId");
+    const { drainQueuedApplications } = await import("@/lib/queue-drain");
+    if (userId) {
+      const stats = await runAutoApplyForUser(userId);
+      const drain = await drainQueuedApplications({ startedMs: t0, maxDurationMs: 280_000 });
+      stats.attempted = drain.attempted;
+      stats.accepted = drain.accepted;
+      stats.failed = drain.failed + stats.errors;
+      stats.blockedByReason = { ...stats.blockedByReason, ...drain.blockedByReason };
+      stats.awaitingAction = drain.awaitingAction + stats.applicationsHandedOff + stats.applicationsAwaitingConsent;
+      stats.deployedVersion = drain.deployedVersion;
+      return NextResponse.json({ ok: true, ms: Date.now() - t0, userId, ...stats, drain });
+    }
     const stats = await runAutoApplyCron();
-    return NextResponse.json({ ok: true, ms: Date.now() - t0, ...stats });
+    const drain = await drainQueuedApplications({ startedMs: t0, maxDurationMs: 280_000 });
+    stats.attempted = drain.attempted;
+    stats.accepted = drain.accepted;
+    stats.failed = drain.failed + stats.errors;
+    stats.blockedByReason = { ...stats.blockedByReason, ...drain.blockedByReason };
+    stats.awaitingAction = drain.awaitingAction + stats.applicationsHandedOff + stats.applicationsAwaitingConsent;
+    stats.deployedVersion = drain.deployedVersion;
+    return NextResponse.json({ ok: true, ms: Date.now() - t0, ...stats, drain });
   } catch (err) {
     console.error("[api/admin/run-auto-apply]", err);
     return NextResponse.json(

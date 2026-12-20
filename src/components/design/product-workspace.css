@@ -49,14 +49,13 @@
 .profile-workspace :is(#account,#billing) { scroll-margin-top: 12px; }
 .profile-workspace .profile-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .profile-workspace input, .profile-workspace textarea { max-width: 100%; }
-.product-workspace .qa-page { padding: 20px 22px; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.product-workspace .qa-page { padding: 20px 22px; flex: none; min-width: 0; display: flex; flex-direction: column; }
 .product-workspace .qa-header { margin-bottom: 16px; flex: none; align-items: start; }
 .product-workspace .qa-header h1 { font-size: 24px; font-weight: 650; letter-spacing: -.035em; margin-top: 6px; }
 .product-workspace .qa-header p { font-size: 13px; }
-.product-workspace .qa-layout,.product-workspace .qa-focus-layout { flex: 1; min-height: 0; gap: 18px; align-items: stretch; }
+.product-workspace .qa-layout,.product-workspace .qa-focus-layout { flex: none; min-width: 0; gap: 18px; align-items: start; }
 .product-workspace .qa-main { min-height: 0; display: flex; flex-direction: column; }
-.product-workspace .qa-list { overflow-y: auto; min-height: 0; flex: 1; scrollbar-width: thin; }
-.product-workspace :is(.qa-aside,.qa-focus-main,.qa-focus-aside) { overflow-y: auto; min-height: 0; scrollbar-width: thin; }
+.product-workspace :is(.qa-aside,.qa-focus-main,.qa-focus-aside) { min-width: 0; }
 .product-workspace .qa-toolbar { flex-wrap: wrap; }
 .product-workspace .qa-overview { margin-bottom: 14px; }
 .product-workspace .qa-primary { background: hsl(var(--primary)); color: var(--primary-fg-ds); }
@@ -68,14 +67,13 @@
 .workspace-loading { width: 100%; min-width: 0; padding: 22px; overflow: hidden; }
 .workspace-loading > div { max-width: 100%; }
 .workspace-loading-header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin-bottom: 24px; }
-@media(min-width:1024px) { .profile-workspace { overflow: hidden; } .product-workspace .qa-page { overflow: hidden; } }
+@media(min-width:1024px) { .profile-workspace { overflow: hidden; } }
 @media(max-width:1023px) {
   .product-workspace.lavorai-app-shell { min-height: 100dvh; }
   .product-workspace .workspace-topbar { position: static; padding: 12px 16px !important; }
   .profile-workspace { padding: 18px 16px !important; flex: none; }
   .profile-scroll { overflow: visible; flex: none; }
   .product-workspace .qa-page { padding: 18px 16px; flex: none; }
-  .product-workspace :is(.qa-list,.qa-aside,.qa-focus-main,.qa-focus-aside) { overflow: visible; }
   .product-workspace .qa-layout,.product-workspace .qa-focus-layout { align-items: start; }
 }
 @media(max-width:600px) {

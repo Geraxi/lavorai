@@ -42,13 +42,25 @@ const HOUR = 3_600_000;
 const NOW = new Date("2026-10-18T10:00:00.000Z");
 const CUTOFF = new Date("2026-10-14T11:47:00.000Z");
 process.env.APPLICATION_ROLLOUT_START_AT = CUTOFF.toISOString();
+delete process.env.APPLICATION_RECOVERY_RELEASE;
+delete process.env.APPLICATION_RECOVERY_RELEASE_CAP;
 delete process.env.APPLICATION_SENDING_MODE;
 delete process.env.APPLY_GLOBAL_DAILY_CAP;
 delete process.env.APPLICATIONS_PAUSED;
 
 const pause = { applicationsPaused: () => process.env.APPLICATIONS_PAUSED === "true" };
+const alwaysRelease = {
+  tryConsumeRecoveryRelease: async () => true,
+  controlledReleaseHoldData: () => ({ startedAt: new Date(), errorMessage: "held" }),
+  controlledReleaseMessage: () => "held",
+};
 const budget = load("src/lib/application-submission-budget.ts", { "node:crypto": require("node:crypto"), "@/lib/application-rollout": rollout });
-const gates = load("src/lib/application-worker-gates.ts", { "@/lib/application-rollout": rollout, "@/lib/application-pause": pause, "@/lib/application-submission-budget": budget }, false);
+const gates = load("src/lib/application-worker-gates.ts", {
+  "@/lib/application-rollout": rollout, "@/lib/application-pause": pause, "@/lib/application-submission-budget": budget,
+  "@/lib/recruiter-email-send": { matchesApplicationEmailProofKey: () => false },
+  "@/lib/application-recovery-release": alwaysRelease,
+  "@/lib/uncertain-submission": { blocksUncertainAutoRetry: () => false, UNCERTAIN_SUBMISSION_MESSAGE: "uncertain" },
+}, false);
 const LIVENESS = "Disponibilità dell'annuncio non verificabile: invio sospeso, nuovo controllo più tardi.";
 const CLOSED = "Annuncio chiuso dall'azienda. Nessun invio effettuato.";
 const closedJobs: string[] = [];
@@ -91,7 +103,7 @@ function app(id: string, extra: Record<string, any> = {}) {
 
 async function testConsentRelease() {
   const rel = load("src/lib/held-application-release.ts", { "@/lib/db": { prisma: null }, "@/lib/application-pause": pause,
-    "@/lib/application-rollout": rollout, "@/lib/application-submission-budget": budget, "@/lib/application-worker-gates": gates, "@/lib/job-liveness": liveness });
+    "@/lib/application-rollout": rollout, "@/lib/application-submission-budget": budget, "@/lib/application-worker-gates": gates, "@/lib/job-liveness": liveness, "@/lib/application-recovery-release": alwaysRelease });
   const subject = budget.submissionSubjectKey("u1", "job-reserved-subject");
   const state = {
     users: { u1: { ...READY } } as Record<string, any>,
@@ -151,6 +163,10 @@ async function testConsentRelease() {
   assert.equal(byId("ready-to-apply").status, "ready_to_apply");
   // Idempotent.
   assert.equal(await rel.releaseHeldApplicationsForUser("u1", "privacy_consent", db, NOW), 0);
+  state.apps.push(app("needs-user", { status: "needs_user", errorMessage: gates.heldMessage("privacy_consent_missing") }));
+  assert.equal(await rel.releaseHeldApplicationsForUser("u1", "privacy_consent", db, NOW), 1);
+  assert.equal(byId("needs-user").status, "queued");
+  assert.equal(byId("needs-user").sendStatus, "not_sent");
 
   // Profile trigger only releases profile holds.
   state.apps.push(app("profile-held", { errorMessage: gates.heldMessage("profile_unverified") }));
@@ -164,7 +180,7 @@ async function testConsentRelease() {
 
 async function testLivenessRecheck() {
   const rel = load("src/lib/held-application-release.ts", { "@/lib/db": { prisma: null }, "@/lib/application-pause": pause,
-    "@/lib/application-rollout": rollout, "@/lib/application-submission-budget": budget, "@/lib/application-worker-gates": gates, "@/lib/job-liveness": liveness });
+    "@/lib/application-rollout": rollout, "@/lib/application-submission-budget": budget, "@/lib/application-worker-gates": gates, "@/lib/job-liveness": liveness, "@/lib/application-recovery-release": alwaysRelease });
 
   // Backoff schedule: bounded number of checks inside the window.
   let checks = 0;
@@ -203,15 +219,14 @@ async function testLivenessRecheck() {
   };
   closedJobs.length = 0;
   const report = await rel.recheckLivenessHeldApplications({ db, now: NOW, check, markClosed: liveness.markJobClosed });
-  assert.equal(report.released, 1);
+  assert.equal(report.released, 2, "live and unknown both proceed");
   assert.equal(byId("live").startedAt, null); assert.equal(byId("live").submitConfirmation, null); assert.equal(byId("live").errorMessage, null);
+  assert.equal(byId("unknown").startedAt, null); assert.equal(byId("unknown").errorMessage, null);
   assert.ok((byId("live").lastStatusCheckAt as unknown) instanceof Date, "first check recorded for backoff bound");
   assert.equal(byId("closed").status, "failed"); assert.equal(byId("closed").submitConfirmation, "JOB_CLOSED");
   assert.equal(byId("already-closed-job").status, "failed");
   assert.deepEqual(closedJobs, ["job-closed"]);
   assert.equal(report.closed, 2);
-  assert.equal(+byId("unknown").startedAt, +NOW, "unknown stays held, backoff restarts");
-  assert.equal(byId("unknown").status, "queued"); assert.equal(byId("unknown").errorMessage, LIVENESS);
   assert.equal(byId("exhausted").errorMessage, rel.LIVENESS_RECHECK_EXHAUSTED_MESSAGE);
   assert.equal(report.exhausted, 1);
   for (const id of ["too-soon", "live-but-reserved", "submitted", "email-attempt", "unready-user", "other-message"]) {
@@ -221,16 +236,26 @@ async function testLivenessRecheck() {
   // Exhausted rows are never picked again.
   const again = await rel.recheckLivenessHeldApplications({ db, now: new Date(+NOW + 30 * HOUR), check, markClosed: liveness.markJobClosed });
   assert.equal(byId("exhausted").errorMessage, rel.LIVENESS_RECHECK_EXHAUSTED_MESSAGE);
-  assert.equal(again.released, 0);
+  assert.equal(byId("too-soon").startedAt, null, "later unknown/live holds are released when due");
+  assert.ok(again.released >= 1);
   process.env.APPLICATIONS_PAUSED = "true";
   assert.deepEqual(await rel.recheckLivenessHeldApplications({ db, now: NOW, check }), { checked: 0, released: 0, closed: 0, stillUnknown: 0, exhausted: 0 });
   delete process.env.APPLICATIONS_PAUSED;
-  console.log("PASS liveness recheck: backoff bounded (≤5 checks/12h), closed → JOB_CLOSED + job closed, live → fenced release, evidence/ledger/unready rows untouched, paused → no-op.");
+  const leftover = held("still-unverified", { startedAt: new Date(+NOW - HOUR) });
+  leftover.errorMessage = LIVENESS;
+  leftover.submitConfirmation = "NOT_SUBMITTED";
+  state.apps.push(leftover);
+  const unverifiable = await rel.releaseUnverifiableLivenessHolds({ db, now: NOW });
+  assert.ok(unverifiable >= 1);
+  assert.equal(byId("still-unverified").startedAt, null);
+  assert.equal(byId("exhausted").startedAt, null, "exhausted unverifiable holds also re-enter admission");
+  console.log("PASS liveness recheck: backoff bounded (≤5 checks/12h), closed → JOB_CLOSED + job closed, live/unknown → fenced release, evidence/ledger/unready rows untouched, paused → no-op.");
 }
 
 async function testCvProfileEnsure() {
   const releasedFor: string[] = [];
   const ensure = load("src/lib/cv-profile-ensure.ts", { "@/lib/db": { prisma: null }, "@/lib/admin": { isTestAccount: (e: string) => e.endsWith("@test.invalid") },
+    "@/lib/cv-extraction-log": await import("../src/lib/cv-extraction-log"),
     "@/lib/cv-profile-ai-full": { extractFullProfile: async () => { throw new Error("must be injected"); } },
     "@/lib/cv-profile-types": cvTypes, "@/lib/held-application-release": { releaseHeldApplicationsForUser: async () => 0 } });
   const TEXT = "Mario Rossi — Backend Engineer. Esperienza: 5 anni Node.js, PostgreSQL, Kubernetes presso Acme.";

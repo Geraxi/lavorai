@@ -1,8 +1,9 @@
-import { automaticApplicationsBlocked, historicalRetriesBlocked } from "@/lib/application-rollout";
+import { automaticApplicationsBlocked } from "@/lib/application-rollout";
 import { applicationsPaused } from "@/lib/application-pause";
 import { backfillMissingCvProfiles } from "@/lib/cv-profile-ensure";
-import { recheckLivenessHeldApplications } from "@/lib/held-application-release";
+import { recheckLivenessHeldApplications, releaseUnverifiableLivenessHolds } from "@/lib/held-application-release";
 import { recoverStuckApplications } from "@/lib/application-claim";
+import { recheckSkippedAtsHandoffs } from "@/lib/skip-list-handoff-recheck";
 
 /**
  * Cron self-heal step — girato PRIMA di runAutoApplyCron.
@@ -10,8 +11,9 @@ import { recoverStuckApplications } from "@/lib/application-claim";
  *   1. Crea i CVProfile mancanti/vuoti dal CV già caricato (backfill
  *      limitato e idempotente, cv-profile-ensure.ts), poi ricontrolla le
  *      candidature ferme per "disponibilità annuncio non verificabile".
- *   2. Recover stale preparation only through evidence-aware, exact-token CAS.
- *      In-flight or uncertain submissions are held for review, never replayed.
+ *   2. Recover expired queued leases (claim taken, never sent) even while
+ *      historical retries stay blocked. In-flight or uncertain submissions
+ *      are held for review, never replayed.
  *
  * Idempotente. Errori mai fatali: se un CV fallisce riparsing, passa
  * al prossimo. Se un enqueue fallisce, salta.
@@ -54,21 +56,35 @@ export async function runCronSelfHeal(): Promise<SelfHealReport> {
     report.cvSkipped = cv.noCv + cv.emptyExtraction + cv.skipped;
   } catch (err) {
     report.cvFailed++;
-    console.error("[self-heal] CV profile backfill failed", err instanceof Error ? err.message : err);
+    const { logCvExtractionFailure } = await import("@/lib/cv-extraction-log");
+    logCvExtractionFailure("cv-profile-backfill", err);
   }
 
   // ---------- 1b. Re-check rows held on a temporary job-availability failure ----------
   try {
+    const releasedHeld = await releaseUnverifiableLivenessHolds({ limit: 80 });
     const live = await recheckLivenessHeldApplications({ limit: 50 });
-    report.livenessReleased = live.released;
+    report.livenessReleased = releasedHeld + live.released;
     report.livenessClosed = live.closed;
   } catch (err) {
     console.error("[self-heal] liveness recheck failed", err instanceof Error ? err.message : err);
   }
 
+  // ---------- 1c. One-time skip-list email recheck (pre-discovery handoffs) ----------
+  try {
+    if (typeof recheckSkippedAtsHandoffs === "function") {
+      const recheck = await recheckSkippedAtsHandoffs({ limit: 20 });
+      if (recheck.checked) console.log("[self-heal] skip-list email recheck", recheck);
+    }
+  } catch (err) {
+    console.error("[self-heal] skip-list email recheck failed", err instanceof Error ? err.message : err);
+  }
+
   // ---------- 2. Shared evidence-aware recovery ----------
-  // Stale-claim recovery stays suspended with the other replay paths.
-  if (!historicalRetriesBlocked()) try {
+  // Queued lease release runs even while historicalRetriesBlocked: those
+  // rows never started sending. In-flight replay stays gated inside
+  // recoverStuckApplications.
+  try {
     report.appsRecoveredSafely = await recoverStuckApplications();
   } catch {
     report.appsFailed++;

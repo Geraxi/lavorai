@@ -1,18 +1,51 @@
+import type { Prisma } from "@prisma/client";
+import { isTestAccount } from "@/lib/admin";
+import { AUTO_APPLY_SELECTION_WHERE, isCurrentPaidPlan, profileHasMatcherContent } from "@/lib/auto-apply-selection";
+import { catalogueWhere, catalogueJobVisible, PUBLICATION_FRESH_MS } from "@/lib/job-catalogue-policy";
+import { providerOfferAllowed } from "./application-provider-policy";
+import { createLivenessGate, livenessMaxChecksFromEnv, type LivenessGate } from "@/lib/auto-apply-liveness-gate";
+import { checkJobUrlLiveness, markJobClosed } from "@/lib/job-liveness";
 import { automaticApplicationsBlocked } from "@/lib/application-rollout";
 import { applicationsPaused } from "@/lib/application-pause";
-import { autoApplyPreferenceMismatch, parsePreferenceList, isAvoidedCompany } from "@/lib/auto-apply-preferences";
+import { autoApplyPreferenceMismatch, parsePreferenceList, isAvoidedCompany, locationPreferenceMismatch } from "@/lib/auto-apply-preferences";
 import { prisma } from "@/lib/db";
 import { monthlyQuotaSince } from "@/lib/admin-user-actions";
 import { rowToProfile } from "@/lib/cv-profile-types";
 import { quickMatchScore } from "@/lib/match-score";
+import { roleTitleTokenGroups, titleTokenWhere, paidRoleTitleTokenGroups, collectPaidRoleMatches, PAID_ROLE_SCAN_MS } from "@/lib/role-query";
+import { searchRoleTitles } from "@/lib/auto-apply-roles";
+import { DESCRIPTION_SOURCES, fillMissingDescriptions, needsFullDescription } from "@/lib/scrapers/posting-description";
+
+/** Public detail fetches to fill empty descriptions: per user, per run, and time. */
+const DESCRIPTION_BACKFILL_PER_USER = 15;
+const DESCRIPTION_BACKFILL_PER_RUN = 60;
+const DESCRIPTION_BACKFILL_BUDGET_MS = 20_000;
 import { enqueueApplication } from "@/lib/application-queue";
 import { resolveSession } from "@/lib/apply-session";
-import { dailyApplicationLimit, effectiveTier, getLimits, isApplicationAccessPaused, requiresPaymentMethodBeforeApp } from "@/lib/billing";
+import { dailyApplicationLimit, effectiveTier, getLimits, freeWeeklyApplyQuota, hasPaidOrTrialApplicationAccess, usesFreeWeeklyQuota } from "@/lib/billing";
 import { titleMatchesAnyRole } from "@/lib/role-match";
 import { runSelfHeal } from "@/lib/auto-apply-self-heal";
 import { recordConversionEvent } from "@/lib/conversion-events";
 import { AnalyticsEvent } from "@/lib/analytics";
 import { resolveBoardListingsForRoles } from "@/lib/board-apply-resolver";
+import { sortByPaidPriority } from "@/lib/paid-priority";
+import { compareJobsForAutoApply, isSkippedPortalUrl, portalFamily, SKIPPED_ATS_MANUAL_MESSAGE } from "@/lib/ats-skip-hosts";
+import { lookupPublishedSkipListInbox } from "@/lib/skip-list-email-lookup";
+import { skipListEmailSendDecision } from "@/lib/recruiter-email-fallback";
+import { companyCapUsageWhere, countDailyCapUsage, countsTowardQuota, monthlyQuotaUsageWhere, weeklyQuotaUsageWhere } from "@/lib/daily-application-cap";
+import { usesProvenChannelFilter } from "@/lib/proven-channels";
+import { deployedAppVersion } from "@/lib/deployed-version";
+import {
+  GREENHOUSE_FORM_FETCH_BUDGET,
+  buildProvenChannelFactContext,
+  evaluateProvenChannelEligibility,
+  type ProvenChannelUserContext,
+} from "@/lib/proven-channel-eligibility";
+import { inspectRecruiteeOffer } from "@/lib/recruitee-form-capability";
+import {
+  maybeRefreshRecruiteeCatalogue,
+  persistRecruiteeObservation,
+} from "@/lib/recruitee-catalogue-refresh";
 
 /**
  * Auto-apply cron: per ogni utente con autoApplyMode="auto", scova job
@@ -30,6 +63,36 @@ import { resolveBoardListingsForRoles } from "@/lib/board-apply-resolver";
  */
 
 const PER_USER_RUN_CAP = 5;
+
+/** Skip-list ("apply yourself") suggestions created per user per run. They
+ * never take a send slot, but each one costs a liveness check and an inbox
+ * lookup inside the 300 s cron (17 Nov: 18 Ashby rows for one user). */
+export const MAX_HANDOFFS_PER_USER_RUN = 5;
+/** Liveness checks reserved for skip-list suggestions, separate from the
+ * shared budget that protects sendable jobs. */
+export const HANDOFF_LIVENESS_MAX_CHECKS = 20;
+
+/** Età massima (giorni) di un annuncio per l'auto-apply. Env AUTO_APPLY_MAX_JOB_AGE_DAYS (1-365, default 30). */
+export const DEFAULT_MAX_JOB_AGE_DAYS = 30;
+export function maxJobAgeDays(env: Record<string, string | undefined> = typeof process === "undefined" ? {} : process.env): number {
+  const n = Number.parseInt(env.AUTO_APPLY_MAX_JOB_AGE_DAYS ?? "", 10);
+  return Number.isFinite(n) && n >= 1 && n <= 365 ? n : DEFAULT_MAX_JOB_AGE_DAYS;
+}
+/** Filtro Prisma: job aperto e recente. Senza postedAt si usa cachedAt (prima vista). */
+export function jobFreshnessWhere(now = new Date(), days = maxJobAgeDays()) {
+  const cutoff = new Date(now.getTime() - days * 86_400_000);
+  return {
+    AND: [catalogueWhere(now)],
+    closedAt: null,
+    OR: [
+      { postedAt: { gte: cutoff } },
+      { postedAt: null, cachedAt: { gte: cutoff } },
+      // A current provider publication/form check is stronger evidence than
+      // posting age. This does not reopen old applications or bypass catalogue gates.
+      { source: "recruitee", applicationFormCapability: "standard", publicationVerifiedAt: { gte: new Date(now.getTime() - PUBLICATION_FRESH_MS), lte: now } },
+    ],
+  };
+}
 /** Total wall-clock for board apply-link lookups in one cron run. */
 const BOARD_RESOLUTION_RUN_BUDGET_MS = 60_000;
 /** Same, for a single-user (onboarding) run. */
@@ -45,12 +108,16 @@ function randomToken(): string {
 
 export { expandLocationPref, jobMatchesLocationPrefs, autoApplyPreferenceMismatch } from "@/lib/auto-apply-preferences";
 
-interface RunStats {
+export interface RunStats {
   usersProcessed: number;
   applicationsEnqueued: number;
+  applicationsHandedOff: number;
+  applicationsHeld: number;
   applicationsAwaitingConsent: number;
+  skippedIncompleteProfile: number;
   skippedDailyCap: number;
   skippedMonthlyPaywall: number;
+  skippedFreeWeeklyQuota: number;
   skippedMatchThreshold: number;
   skippedRoleMismatch: number;
   skippedAlreadyApplied: number;
@@ -58,16 +125,60 @@ interface RunStats {
   skippedSessionPaused: number;
   skippedEmploymentMismatch: number;
   skippedLocationMismatch: number;
+  skippedLocationUnverified: number;
+  skippedSalaryMismatch: number;
+  skippedJobClosed: number;
+  skippedManualAts: number;
+  skippedUnprovenChannel: number;
+  /** Auto users without privacy consent who already have a held application:
+   * nothing new is created until they decide (the held rows are released on consent). */
+  skippedPrivacyConsent: number;
+  /** Skip-list suggestions not created because the per-user run cap was reached. */
+  skippedHandoffCap: number;
+  /** Proven-channel admissions per channel/reason, e.g. "admitted:recruitee",
+   * "rejected:lever:lever_form_precheck_missing". Logged once per run. */
+  provenChannelAdmissions: Record<string, number>;
+  candidatesFetched: number;
+  paidCandidateRowsScanned: number;
+  paidCandidateScansIncomplete: number;
+  descriptionsBackfilled: number;
   errors: number;
+  attempted: number;
+  accepted: number;
+  failed: number;
+  blockedByReason: Record<string, number>;
+  awaitingAction: number;
+  deployedVersion: string;
+}
+
+type PaidThresholdRejectCounts = {
+  gap1To5: number;
+  gap6To15: number;
+  gapOver15: number;
+  zeroScore: number;
+};
+
+/** This is telemetry only. Keep the candidate acceptance gate independent. */
+export function countPaidThresholdReject(counts: PaidThresholdRejectCounts, score: number, threshold: number): void {
+  if (!Number.isFinite(score) || !Number.isFinite(threshold) || threshold <= 0 || score >= threshold) return;
+  const gap = threshold - score;
+  if (gap <= 5) counts.gap1To5++;
+  else if (gap <= 15) counts.gap6To15++;
+  else counts.gapOver15++;
+  if (score === 0) counts.zeroScore++;
 }
 
 function emptyRunStats(): RunStats {
   return {
     usersProcessed: 0,
     applicationsEnqueued: 0,
+    applicationsHandedOff: 0,
+    applicationsHeld: 0,
     applicationsAwaitingConsent: 0,
+    skippedIncompleteProfile: 0,
     skippedDailyCap: 0,
     skippedMonthlyPaywall: 0,
+    skippedFreeWeeklyQuota: 0,
     skippedMatchThreshold: 0,
     skippedRoleMismatch: 0,
     skippedAlreadyApplied: 0,
@@ -75,12 +186,145 @@ function emptyRunStats(): RunStats {
     skippedSessionPaused: 0,
     skippedEmploymentMismatch: 0,
     skippedLocationMismatch: 0,
+    skippedLocationUnverified: 0,
+    skippedSalaryMismatch: 0,
+    skippedJobClosed: 0,
+    skippedManualAts: 0,
+    skippedUnprovenChannel: 0,
+    skippedPrivacyConsent: 0,
+    skippedHandoffCap: 0,
+    provenChannelAdmissions: {},
+    candidatesFetched: 0,
+    paidCandidateRowsScanned: 0,
+    paidCandidateScansIncomplete: 0,
+    descriptionsBackfilled: 0,
     errors: 0,
+    attempted: 0,
+    accepted: 0,
+    failed: 0,
+    blockedByReason: {},
+    awaitingAction: 0,
+    deployedVersion: deployedAppVersion(),
   };
 }
 
+/** Honest outcome counters for cron/admin. Enqueue-only until a drain is merged. */
+export function finalizeRunStats(stats: RunStats): RunStats {
+  const blockedByReason: Record<string, number> = {};
+  const add = (reason: string, n: number) => { if (n) blockedByReason[reason] = (blockedByReason[reason] ?? 0) + n; };
+  add("paid_candidate_scan_incomplete", stats.paidCandidateScansIncomplete);
+  add("matcher_cv_content_missing", stats.skippedIncompleteProfile);
+  add("free_weekly_quota_reached", stats.skippedFreeWeeklyQuota);
+  add("daily_quota_reached", stats.skippedDailyCap);
+  add("billing_ineligible", stats.skippedMonthlyPaywall);
+  add("job_closed", stats.skippedJobClosed);
+  add("unproven_channel", stats.skippedUnprovenChannel);
+  add("preference_match_threshold", stats.skippedMatchThreshold);
+  add("preference_role", stats.skippedRoleMismatch);
+  add("preference_location", stats.skippedLocationMismatch);
+  add("preference_location_unverified", stats.skippedLocationUnverified);
+  add("preference_employment", stats.skippedEmploymentMismatch);
+  add("preference_salary", stats.skippedSalaryMismatch);
+  add("company_avoided", stats.skippedAvoidedCompany);
+  add("session_paused", stats.skippedSessionPaused);
+  add("already_applied", stats.skippedAlreadyApplied);
+  add("manual_ats", stats.skippedManualAts);
+  add("privacy_consent_pending_user", stats.skippedPrivacyConsent);
+  add("manual_ats_run_cap", stats.skippedHandoffCap);
+  stats.attempted = stats.applicationsEnqueued + stats.applicationsHandedOff
+    + stats.applicationsHeld + stats.applicationsAwaitingConsent;
+  stats.accepted = 0;
+  stats.failed = stats.errors;
+  stats.blockedByReason = blockedByReason;
+  stats.awaitingAction = stats.applicationsHandedOff + stats.applicationsAwaitingConsent;
+  stats.deployedVersion = deployedAppVersion();
+  if (Object.keys(stats.provenChannelAdmissions ?? {}).length) {
+    console.log("[auto-apply] proven-channel admissions", JSON.stringify(stats.provenChannelAdmissions));
+  }
+  return stats;
+}
+
+function newLivenessGate(): LivenessGate {
+  return createLivenessGate({ check: checkJobUrlLiveness, markClosed: markJobClosed, maxChecks: livenessMaxChecksFromEnv() });
+}
+
+function newHandoffLivenessGate(): LivenessGate {
+  return createLivenessGate({ check: checkJobUrlLiveness, markClosed: markJobClosed, maxChecks: HANDOFF_LIVENESS_MAX_CHECKS });
+}
+
+/** Skip-list job with no published inbox: can only become a manual suggestion. */
+function isHandoffCandidate(job: { url: string; recruiterEmail?: string | null }): boolean {
+  return isSkippedPortalUrl(job.url) && !job.recruiterEmail?.trim();
+}
+
+/**
+ * Ashby public boards never auto-send (CAPTCHA). Do not prepare new application
+ * rows for them in auto-apply; existing rows are left untouched. Manual apply
+ * and prepare-materials remain available outside this cron.
+ */
+function isAshbyExcludedFromAutoApply(job: { url: string }): boolean {
+  return portalFamily(job.url) === "ashby";
+}
+
+/** Known-bad Recruitee forms must never auto-prepare. Null/unknown are probed. */
+function isRecruiteeKnownNonSendable(job: {
+  url: string;
+  applicationFormCapability?: string | null;
+}): boolean {
+  if (portalFamily(job.url) !== "recruitee") return false;
+  const capability = job.applicationFormCapability;
+  return capability === "questions" || capability === "unsupported" || capability === "closed";
+}
+
+type RecruiteeProbeJob = {
+  id: string;
+  externalId: string;
+  url: string;
+  source?: string;
+  applicationFormCapability?: string | null;
+};
+
+/**
+ * GET-only classify when catalogue evidence is missing. Persists the observation
+ * so later runs (and restricted catalogue mode) see standard forms. Never admits
+ * questions/closed/unsupported.
+ */
+async function ensureRecruiteeSendableForAutoApply(
+  job: RecruiteeProbeJob,
+  formBudget: { remaining: number },
+  stats: RunStats,
+): Promise<boolean> {
+  if (portalFamily(job.url) !== "recruitee") return true;
+  if (job.applicationFormCapability === "standard") return true;
+  const reject = (reason: "questions" | "unsupported" | "closed" | "unavailable" | "budget") => {
+    stats.skippedUnprovenChannel++;
+    const counter = `rejected:recruitee:recruitee_precheck_${reason}`;
+    stats.provenChannelAdmissions[counter] = (stats.provenChannelAdmissions[counter] ?? 0) + 1;
+    return false;
+  };
+  if (isRecruiteeKnownNonSendable(job)) {
+    const capability = job.applicationFormCapability;
+    return reject(capability === "questions" || capability === "closed" ? capability : "unsupported");
+  }
+  if (formBudget.remaining <= 0) return reject("budget");
+  formBudget.remaining -= 1;
+  const observation = await inspectRecruiteeOffer(job.url).catch(() => ({
+    at: new Date(),
+    capability: null as null,
+  }));
+  await persistRecruiteeObservation(
+    prisma,
+    { id: job.id, externalId: job.externalId, url: job.url, source: job.source ?? "recruitee" },
+    observation,
+  ).catch(() => undefined);
+  job.applicationFormCapability = observation.capability;
+  const result = observation.capability;
+  if (result === "standard") return true;
+  return reject(result === "questions" || result === "closed" || result === "unsupported" ? result : "unavailable");
+}
+
 export async function runAutoApplyCron(): Promise<RunStats> {
-  if (applicationsPaused() || automaticApplicationsBlocked()) return emptyRunStats();
+  if (applicationsPaused() || automaticApplicationsBlocked()) return finalizeRunStats(emptyRunStats());
   // Self-heal PRIMA di processare gli utenti: archivia sessioni garbage,
   // re-enqueue safe stuck apps, preserve user matchMin, alert
   // admin su credit exhaustion. Idempotente, gira ogni tick (~30min).
@@ -90,7 +334,8 @@ export async function runAutoApplyCron(): Promise<RunStats> {
       heal.garbageSessionsArchived +
         heal.stuckAppsRequeued +
         heal.matchMinAutoLowered.length +
-        heal.creditExhaustedUsers.length >
+        heal.creditExhaustedUsers.length +
+        heal.needsAnswersProofMissingHandedOff >
       0
     ) {
       console.log("[auto-apply-cron] self-heal report", heal);
@@ -99,7 +344,21 @@ export async function runAutoApplyCron(): Promise<RunStats> {
     console.error("[auto-apply-cron] self-heal crashed (non-fatal)", err);
   }
 
+  // Bounded catalogue refresh so open Recruitee forms get classified even when
+  // the dedicated /api/cron/recruitee-catalogue path is never hit (Hobby plan).
+  try {
+    const catalogue = await maybeRefreshRecruiteeCatalogue(prisma, { budgetMs: 45_000, limit: 40 });
+    if (catalogue && !("skipped" in catalogue && catalogue.skipped)) {
+      console.log("[auto-apply-cron] recruitee catalogue refresh", catalogue);
+    }
+  } catch (err) {
+    console.error("[auto-apply-cron] recruitee catalogue refresh failed (non-fatal)", err);
+  }
+
   const stats = emptyRunStats();
+  // One bounded liveness budget per cron run, shared by all users.
+  const livenessGate = newLivenessGate();
+  const handoffLivenessGate = newHandoffLivenessGate();
 
   // Utenti in modalità auto O hybrid con CV + preferenze.
   // - "auto":   creiamo candidature "queued" e le mandiamo subito in coda.
@@ -107,32 +366,18 @@ export async function runAutoApplyCron(): Promise<RunStats> {
   //             prepara i job, l'utente li approva dal dashboard. Senza
   //             questo, hybrid era di fatto morto (zero candidature mai).
   const eligibleUsers = await prisma.user.findMany({
-    where: {
-      suspendedAt: null,
-      emailVerified: { not: null },
-      onboardedAt: { not: null },
-      seniority: { not: null },
-      englishLevel: { not: null },
-      noticePeriod: { not: null },
-      preferences: {
-        is: {
-          autoApplyMode: { in: ["auto", "hybrid"] },
-          rolesJson: { not: "[]" },
-          locationsJson: { not: "[]" },
-          sourcesJson: { not: "[]" },
-        },
-      },
-      cvDocuments: { some: {} },
-      cvProfile: { isNot: null },
-    },
+    where: AUTO_APPLY_SELECTION_WHERE,
     select: {
       id: true,
       email: true,
       tier: true,
-      trialEndsAt: true, trialGraceEndsAt: true,
+      subscriptionStatus: true,
+      currentPeriodEnd: true,
+      trialEndsAt: true, trialGraceEndsAt: true, trialExtensionEndsAt: true,
       createdAt: true,
       avoidCompanies: true,
       quotaResetAt: true,
+      privacyConsentAt: true,
       preferences: {
         select: {
           autoApplyMode: true,
@@ -157,15 +402,46 @@ export async function runAutoApplyCron(): Promise<RunStats> {
   // Board apply-link lookups share one bounded budget across the whole run
   // (route maxDuration is 300s); later users simply skip new lookups.
   const resolutionDeadline = Date.now() + BOARD_RESOLUTION_RUN_BUDGET_MS;
-  for (const user of eligibleUsers) {
+  // Paid Pro/Pro+ and active trials go first: the liveness-check budget and the
+  // board-resolution deadline are shared per run, so later users can be starved.
+  const orderedUsers = sortByPaidPriority(eligibleUsers, (u) => u, (u) => u.createdAt);
+  // Paid-only aggregate deltas. A queue event is not a delivery receipt;
+  // never record names, IDs, profile data or job titles in this aggregate.
+  const paidStageKeys = [
+    "usersProcessed", "candidatesFetched", "paidCandidateRowsScanned", "paidCandidateScansIncomplete", "applicationsEnqueued",
+    "applicationsAwaitingConsent", "applicationsHandedOff", "applicationsHeld",
+    "skippedIncompleteProfile", "skippedMatchThreshold", "skippedRoleMismatch", "skippedEmploymentMismatch",
+    "skippedUnprovenChannel", "skippedPrivacyConsent", "skippedDailyCap",
+    "skippedMonthlyPaywall", "skippedJobClosed", "skippedSessionPaused", "errors",
+  ] as const;
+  const paidStages = Object.fromEntries(paidStageKeys.map((key) => [key, 0])) as Record<(typeof paidStageKeys)[number], number>;
+  const paidChannelAdmissions: Record<string, number> = {};
+  const paidScanDeadline = Date.now() + 60_000;
+  const paidThresholdRejects: PaidThresholdRejectCounts = { gap1To5: 0, gap6To15: 0, gapOver15: 0, zeroScore: 0 };
+  for (const user of orderedUsers) {
+    const isCurrentStripePlan = !isTestAccount(user.email) && isCurrentPaidPlan(user, now);
+    const before = isCurrentStripePlan ? paidStageKeys.map((key) => stats[key]) : null;
+    const beforeChannels = isCurrentStripePlan ? { ...stats.provenChannelAdmissions } : null;
     try {
       stats.usersProcessed++;
-      await processUser(user, stats, todayStart, monthStart, resolutionDeadline);
+      await processUser(
+        user, stats, todayStart, monthStart, resolutionDeadline, livenessGate, handoffLivenessGate, paidScanDeadline,
+        isCurrentStripePlan ? paidThresholdRejects : undefined,
+      );
     } catch (err) {
       console.error(`[auto-apply-cron] user ${user.id} errored`, err);
       stats.errors++;
+    } finally {
+      if (before) paidStageKeys.forEach((key, index) => { paidStages[key] += stats[key] - before[index]; });
+      if (beforeChannels) {
+        for (const [key, count] of Object.entries(stats.provenChannelAdmissions)) {
+          const delta = count - (beforeChannels[key] ?? 0);
+          if (delta > 0) paidChannelAdmissions[key] = (paidChannelAdmissions[key] ?? 0) + delta;
+        }
+      }
     }
   }
+  console.info("[auto-apply-cron] active paid plans (matching, not delivery)", { ...paidStages, paidThresholdRejects, paidChannelAdmissions });
 
   // Daily summary: al termine, invia un'email onesta a ogni utente con
   // attività nelle 24h ("N inviate + N preparate"). Idempotente lato
@@ -181,7 +457,7 @@ export async function runAutoApplyCron(): Promise<RunStats> {
     console.error("[auto-apply-cron] daily-summary failed (non-fatal)", err);
   }
 
-  return stats;
+  return finalizeRunStats(stats);
 }
 
 /**
@@ -194,36 +470,21 @@ export async function runAutoApplyCron(): Promise<RunStats> {
  * che mostra "N candidature accodate").
  */
 export async function runAutoApplyForUser(userId: string): Promise<RunStats> {
-  if (applicationsPaused() || automaticApplicationsBlocked()) return emptyRunStats();
+  if (applicationsPaused() || automaticApplicationsBlocked()) return finalizeRunStats(emptyRunStats());
   const stats = emptyRunStats();
   const user = await prisma.user.findUnique({
-    where: {
-      id: userId,
-      suspendedAt: null,
-      emailVerified: { not: null },
-      onboardedAt: { not: null },
-      seniority: { not: null },
-      englishLevel: { not: null },
-      noticePeriod: { not: null },
-      preferences: {
-        is: {
-          autoApplyMode: { in: ["auto", "hybrid"] },
-          rolesJson: { not: "[]" },
-          locationsJson: { not: "[]" },
-          sourcesJson: { not: "[]" },
-        },
-      },
-      cvDocuments: { some: {} },
-      cvProfile: { isNot: null },
-    },
+    where: { id: userId, ...AUTO_APPLY_SELECTION_WHERE },
     select: {
       id: true,
       email: true,
       tier: true,
-      trialEndsAt: true, trialGraceEndsAt: true,
+      subscriptionStatus: true,
+      currentPeriodEnd: true,
+      trialEndsAt: true, trialGraceEndsAt: true, trialExtensionEndsAt: true,
       createdAt: true,
       avoidCompanies: true,
       quotaResetAt: true,
+      privacyConsentAt: true,
       preferences: {
         select: {
           autoApplyMode: true,
@@ -240,18 +501,18 @@ export async function runAutoApplyForUser(userId: string): Promise<RunStats> {
       cvProfile: true,
     },
   });
-  if (!user || !user.preferences || !user.cvProfile) return stats;
+  if (!user || !user.preferences || !user.cvProfile) return finalizeRunStats(stats);
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   try {
     stats.usersProcessed = 1;
-    await processUser(user, stats, todayStart, monthStart, Date.now() + BOARD_RESOLUTION_USER_BUDGET_MS);
+    await processUser(user, stats, todayStart, monthStart, Date.now() + BOARD_RESOLUTION_USER_BUDGET_MS, newLivenessGate(), newHandoffLivenessGate());
   } catch (err) {
     console.error(`[runAutoApplyForUser] ${userId} errored`, err);
     stats.errors++;
   }
-  return stats;
+  return finalizeRunStats(stats);
 }
 
 async function processUser(
@@ -259,10 +520,14 @@ async function processUser(
     id: string;
     email: string;
     tier: string;
+    subscriptionStatus?: string | null;
+    currentPeriodEnd?: Date | null;
     trialEndsAt: Date | null;
     trialGraceEndsAt: Date | null;
+    trialExtensionEndsAt?: Date | null;
     createdAt: Date;
     avoidCompanies: string | null;
+    privacyConsentAt?: Date | null;
     preferences: {
       autoApplyMode: string;
       matchMin: number;
@@ -279,11 +544,108 @@ async function processUser(
   todayStart: Date,
   monthStart: Date,
   resolutionDeadline: number,
+  livenessGate: LivenessGate = newLivenessGate(),
+  handoffLivenessGate: LivenessGate = newHandoffLivenessGate(),
+  paidScanDeadline = Number.POSITIVE_INFINITY,
+  paidThresholdRejects?: PaidThresholdRejectCounts,
 ): Promise<void> {
   if (!user.preferences || !user.cvProfile) return;
   const prefs = user.preferences;
   const profile = rowToProfile(user.cvProfile);
-  if (!profile.title && !profile.summary && !profile.skills.length && !profile.experiences.length) return;
+  if (!profileHasMatcherContent(profile)) { stats.skippedIncompleteProfile++; return; }
+
+  const restrictProven = usesProvenChannelFilter(user.id);
+  const formBudget = { remaining: GREENHOUSE_FORM_FETCH_BUDGET };
+  let provenCtx: ProvenChannelUserContext | null = null;
+  if (restrictProven) {
+    const extra = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: {
+        name: true,
+        yearsExperience: true,
+        englishLevel: true,
+        noticePeriod: true,
+        privacyConsentAt: true,
+        euAuthorized: true,
+        onboardedAt: true,
+        preferences: { select: { applicationAnswersJson: true, locationsJson: true, availableFrom: true, portfolioUrl: true } },
+        answers: {
+          where: { source: "user", answeredAt: { not: null } },
+          select: { label: true, answer: true, kind: true, optionsJson: true, source: true, answeredAt: true },
+        },
+      },
+    });
+    provenCtx = {
+      factContext: buildProvenChannelFactContext({
+        profile: user.cvProfile,
+        user: {
+          email: user.email,
+          name: extra?.name,
+          yearsExperience: extra?.yearsExperience,
+          englishLevel: extra?.englishLevel,
+          noticePeriod: extra?.noticePeriod,
+          privacyConsentAt: extra?.privacyConsentAt,
+          availableFrom: extra?.preferences?.availableFrom,
+          portfolioUrl: extra?.preferences?.portfolioUrl,
+          // Column defaults to true: only a submitted onboarding answer counts.
+          euAuthorized: extra?.onboardedAt ? extra.euAuthorized : null,
+        },
+        applicationAnswersJson: extra?.preferences?.applicationAnswersJson,
+        locationsJson: extra?.preferences?.locationsJson,
+        savedAnswers: extra?.answers ?? [],
+      }),
+      hasCv: true,
+    };
+  }
+
+  const provenByJob = new Map<string, boolean>();
+  const admitProven = async (job: {
+    id: string;
+    externalId?: string;
+    url: string;
+    sourceSlug?: string | null;
+    company?: string | null;
+    recruiterEmail?: string | null;
+    applicationFormCapability?: string | null;
+    location?: string | null;
+  }): Promise<boolean> => {
+    if (!restrictProven || !provenCtx) return true;
+    const previous = provenByJob.get(job.id);
+    if (previous !== undefined) return previous;
+    const provenJob = {
+      id: job.id,
+      externalId: job.externalId,
+      url: job.url,
+      sourceSlug: job.sourceSlug,
+      company: job.company,
+      recruiterEmail: job.recruiterEmail,
+      applicationFormCapability: job.applicationFormCapability ?? null,
+    };
+    const verdict = await evaluateProvenChannelEligibility(
+      provenJob,
+      { ...provenCtx, factContext: { ...provenCtx.factContext, company: job.company, jobLocation: job.location ?? null } },
+      {
+        formBudget,
+        persistRecruiteeObservation: async (target, observation) => {
+          if (!target.id || !target.externalId) return;
+          await persistRecruiteeObservation(
+            prisma,
+            { id: target.id, externalId: target.externalId, url: target.url, source: "recruitee" },
+            observation,
+          );
+        },
+      },
+    );
+    job.applicationFormCapability = provenJob.applicationFormCapability;
+    provenByJob.set(job.id, verdict.ok);
+    const counter = `${verdict.ok ? "admitted" : "rejected"}:${verdict.channel ?? "none"}${verdict.ok ? "" : `:${verdict.reason}`}`;
+    stats.provenChannelAdmissions[counter] = (stats.provenChannelAdmissions[counter] ?? 0) + 1;
+    if (!verdict.ok) {
+      stats.skippedUnprovenChannel++;
+      return false;
+    }
+    return true;
+  };
 
   // Modalità: "auto" candida direttamente (queued + enqueue), "hybrid"
   // prepara la candidatura e la lascia in "awaiting_consent" perché
@@ -313,41 +675,16 @@ async function processUser(
     orderBy: { createdAt: "asc" },
   });
 
-  // UNION delle source: i ruoli da cercare sono l'unione di
-  // (a) titles delle sessioni attive non piene, e
-  // (b) preferences.rolesJson scelti dall'utente in onboarding/preferenze.
-  // Le sessioni servono per il tracking (sentCount/targetCount/customContext).
-  // I ruoli senza sessione associata vengono comunque applicati e useranno
-  // il fallback `resolveSession()` per assegnare una sessione virtuale.
-  const rolesSet = new Map<string, string>(); // lowercase -> display
+  // Ruoli da cercare: preferences.rolesJson (ruoli salvati) e basta; i titoli
+  // delle sessioni attive servono solo da fallback filtrato se rolesJson è
+  // vuoto (vedi auto-apply-roles). Le sessioni restano per il tracking
+  // (sentCount/targetCount); i ruoli senza sessione usano resolveSession().
+  const rolesSet = searchRoleTitles(prefs.rolesJson, activeSessions);
   const sessionByRole = new Map<string, (typeof activeSessions)[number]>();
-
   for (const s of activeSessions) {
-    if (s.sentCount >= s.targetCount) continue; // round già pieno
-    const t = (s.title ?? s.label).trim();
-    if (!t) continue;
-    // Skip session "garbage" con titolo concatenato `category · role`
-    // generato da una vecchia versione: inquina roleTerms e abbassa
-    // quickMatchScore. I round puliti hanno solo il role title.
-    if (t.includes("·")) continue;
-    const key = t.toLowerCase();
-    if (!rolesSet.has(key)) rolesSet.set(key, t);
-    sessionByRole.set(key, s);
-  }
-
-  try {
-    const arr = JSON.parse(prefs.rolesJson);
-    if (Array.isArray(arr)) {
-      for (const r of arr) {
-        if (typeof r !== "string") continue;
-        const t = r.trim();
-        if (!t) continue;
-        const key = t.toLowerCase();
-        if (!rolesSet.has(key)) rolesSet.set(key, t);
-      }
-    }
-  } catch {
-    /* noop */
+    if (s.sentCount >= s.targetCount) continue;
+    const key = (s.title ?? s.label).trim().toLowerCase();
+    if (rolesSet.has(key)) sessionByRole.set(key, s);
   }
 
   const roles: string[] = Array.from(rolesSet.values());
@@ -357,49 +694,77 @@ async function processUser(
   const locationPrefs = parsePreferenceList(prefs.locationsJson);
   if (!locationPrefs?.length) return;
 
-  // Daily cap = quante già create oggi
-  // Le candidature fallite (annuncio chiuso, form rotto, crediti) NON
-  // consumano cap/quota: l'utente non ha ricevuto nulla.
-  const todayCount = await prisma.application.count({
-    where: { userId: user.id, createdAt: { gte: todayStart }, status: { notIn: ["failed", "diagnostic"] } },
-  });
-  if (isApplicationAccessPaused(user)) {
-    stats.skippedMonthlyPaywall++;
-    return;
-  }
-  // Una prova senza metodo di pagamento non può consumare crediti o creare
-  // candidature: l'utente deve prima completare il checkout Stripe.
-  if (requiresPaymentMethodBeforeApp(user)) {
-    stats.skippedMonthlyPaywall++;
-    return;
-  }
-  const dailyLimit = dailyApplicationLimit(user, prefs.dailyCap);
-  let remainingToday = Math.max(0, dailyLimit - todayCount);
-  if (remainingToday === 0) {
-    stats.skippedDailyCap++;
-    return;
-  }
+  // Daily cap = sent today or currently in flight (queued/claimed/sending).
+  // needs_answers, CAPTCHA / finish-it-yourself, NOT_SUBMITTED do not count.
+  // The day boundary is Europe/Rome, not UTC midnight.
+  const todayCount = await countDailyCapUsage(prisma, user.id);
+  // Accesso pagato/prova: limiti storici (giornaliero + mensile del tier).
+  // Altrimenti (Free a prova scaduta, prova senza carta, past_due/canceled):
+  // quota gratuita di N candidature su 7 giorni mobili, vedi billing.ts.
+  let remainingToday: number;
+  if (hasPaidOrTrialApplicationAccess(user)) {
+    const dailyLimit = dailyApplicationLimit(user, prefs.dailyCap);
+    remainingToday = Math.max(0, dailyLimit - todayCount);
+    if (remainingToday === 0) {
+      stats.skippedDailyCap++;
+      stats.applicationsHeld++;
+      return;
+    }
 
-  // Paywall mensile (Free fuori prova = view-only; Pro/Pro+ = più alto)
-  const tier = effectiveTier(user);
-  const limits = getLimits(tier);
-  if (limits.monthlyApplications !== Infinity) {
-    const monthCount = await prisma.application.count({
-      where: { userId: user.id, createdAt: { gte: monthlyQuotaSince((user as { quotaResetAt?: Date | null }).quotaResetAt ?? null) }, status: { notIn: ["failed", "diagnostic"] } },
-    });
-    const remainingMonth = Math.max(
-      0,
-      limits.monthlyApplications - monthCount,
-    );
-    if (remainingMonth === 0) {
+    // Paywall mensile (Pro/Pro+)
+    const tier = effectiveTier(user);
+    const limits = getLimits(tier);
+    if (limits.monthlyApplications !== Infinity) {
+      const monthCount = await prisma.application.count({
+        where: monthlyQuotaUsageWhere(
+          user.id,
+          monthlyQuotaSince((user as { quotaResetAt?: Date | null }).quotaResetAt ?? null),
+        ),
+      });
+      const remainingMonth = Math.max(
+        0,
+        limits.monthlyApplications - monthCount,
+      );
+      if (remainingMonth === 0) {
+        stats.skippedMonthlyPaywall++;
+        return;
+      }
+      remainingToday = Math.min(remainingToday, remainingMonth);
+    }
+  } else {
+    if (!usesFreeWeeklyQuota(user)) {
       stats.skippedMonthlyPaywall++;
       return;
     }
-    remainingToday = Math.min(remainingToday, remainingMonth);
+    const weekCount = await prisma.application.count({
+      where: weeklyQuotaUsageWhere(user.id),
+    });
+    remainingToday = Math.max(0, freeWeeklyApplyQuota() - weekCount);
+    if (remainingToday === 0) {
+      stats.skippedFreeWeeklyQuota++;
+      stats.applicationsHeld++;
+      return;
+    }
   }
 
   // Cap globale per run
   remainingToday = Math.min(remainingToday, PER_USER_RUN_CAP);
+
+  // Auto mode without privacy consent: the worker holds every row
+  // (needs_user / privacy_consent_missing) and releases them once the user
+  // consents. One held row is enough to keep a job waiting and the prompt
+  // visible; more only burn this run's shared liveness checks, board lookups
+  // and time. Consent is never assumed or granted here.
+  if (!isHybrid && user.privacyConsentAt === null) {
+    const alreadyHeld = await prisma.application.count({
+      where: { userId: user.id, status: "needs_user", sendFailureReason: "privacy_consent_missing", completedAt: null },
+    });
+    if (alreadyHeld > 0) {
+      stats.skippedPrivacyConsent++;
+      return;
+    }
+    remainingToday = Math.min(remainingToday, 1);
+  }
 
 
 
@@ -421,8 +786,12 @@ async function processUser(
   // EURES and weworkremotely are EXCLUDED: their ToS conflict with automated
   // application (EURES forbids non-partner extraction; WWR requires application
   // through their site).
-  const jobs = await prisma.job.findMany({
-    where: {
+  const currentPaidPlan = isCurrentPaidPlan({
+    tier: user.tier, subscriptionStatus: user.subscriptionStatus ?? null, currentPeriodEnd: user.currentPeriodEnd ?? null,
+  }, new Date());
+  // If the shared scan budget was exhausted, the original one-query lane remains available.
+  const paidRecall = currentPaidPlan && Date.now() < paidScanDeadline;
+  const candidateWhere: Prisma.JobWhereInput = {
       closedAt: null,
       // "linkedin" = job scovato da Apify il cui applyUrl è già stato
       // filtrato a un ATS supportato (vedi linkedin-apify.ts), quindi
@@ -434,7 +803,7 @@ async function processUser(
         in: [
           "greenhouse",
           "lever",
-          "ashby",
+          // Ashby excluded: CAPTCHA blocks all auto-sends; do not prepare new rows.
           "workable",
           "smartrecruiters",
           "linkedin",
@@ -445,14 +814,18 @@ async function processUser(
           "breezy",
           "pinpoint",
         ],
-        // Explicitly exclude sources with ToS conflicts
-        notIn: ["eures", "weworkremotely"],
+        // `ats_test` is excluded: restricted test destinations never enter
+        // the customer auto-apply pool.
+        // Board sources (weworkremotely, arbeitnow, etc.) and ToS-restricted
+        // sources (eures) are not included in the pool: they're either resolved
+        // to their canonical ATS posting via board-apply-resolver or disabled.
       },
       // URL canoniche vanilla: gli adapter Playwright funzionano solo
       // sui domini ATS noti. Aziende con career page custom
       // (es. stripe.com/jobs) falliscono sempre → skip.
       // Custom Greenhouse career pages with gh_jid parameter are also eligible
       // (the adapter will canonicalize them to boards.greenhouse.io).
+      // Ashby hosts are intentionally omitted (and filtered again in the loops).
       OR: [
         { url: { contains: "boards.greenhouse.io" } },
         { url: { contains: "job-boards.greenhouse.io" } },
@@ -460,8 +833,6 @@ async function processUser(
         { url: { contains: "jobs.lever.co" } },
         { url: { contains: "workable.com/j/" } },
         { url: { contains: "apply.workable.com" } },
-        { url: { contains: "jobs.ashbyhq.com" } },
-        { url: { contains: "ashbyhq.com" } },
         { url: { contains: "jobs.smartrecruiters.com" } },
         { url: { contains: "careers.smartrecruiters.com" } },
         { url: { contains: ".recruitee.com" } },
@@ -479,35 +850,76 @@ async function processUser(
       // Product Innovation". Il post-filter titleMatchesAnyRole con
       // stemming garantisce ulteriore precisione.
       AND: [
+        // Staleness: annunci vecchi sono quasi sempre chiusi ("Annuncio non
+        // più online"): non sprecare crediti AI né quota giornaliera.
+        jobFreshnessWhere(),
         {
-          OR: roles.slice(0, 5).map((r) => ({
-            AND: r
-              .split(/\s+/)
-              .filter((tok) => tok.length >= 3)
-              .map((tok) => ({
-                title: { contains: tok, mode: "insensitive" as const },
-              })),
+          OR: (paidRecall ? paidRoleTitleTokenGroups(roles) : roleTitleTokenGroups(roles, undefined, user)).map((toks) => ({
+            AND: toks.map((token) => titleTokenWhere(token, paidRecall) as Prisma.JobWhereInput),
           })),
         },
       ],
-      // Skip any job for which the user already has ANY application row.
-      // The worker (reserveApplicationWork) refuses to process a second row
-      // for the same user+job (sibling check + immutable submission ledger),
-      // and automatic retries are suspended (historicalRetriesBlocked). Creating
-      // such a duplicate here only burns a daily/monthly quota slot and leaves
-      // a claimed, never-sent "queued" row. Previously only success/queued/
-      // optimizing/applying/awaiting_consent or rows < 12h old were excluded,
-      // so failed / needs_answers / ready_to_apply rows re-entered the pool
-      // after 12h and produced exactly these dead duplicates.
+      // Skip jobs the user already has any application for, and Ashby URLs
+      // (CAPTCHA; board-resolved rows may still carry ashbyhq.com).
+      // Duplicate creates only burn quota and leave never-sent queued rows.
       NOT: {
-        applications: { some: { userId: user.id } },
+        OR: [
+          { applications: { some: { userId: user.id } } },
+          { url: { contains: "ashbyhq.com" } },
+        ],
       },
-    },
-    orderBy: { postedAt: "desc" },
-    take: 200, // pesca largo, poi diversifichiamo per azienda lato app
-  });
+  };
+  if (currentPaidPlan && !paidRecall) stats.paidCandidateScansIncomplete++;
+  const scan = paidRecall ? await collectPaidRoleMatches(
+    (afterId, take) => prisma.job.findMany({
+      where: candidateWhere,
+      orderBy: [{ postedAt: "desc" }, { id: "asc" }],
+      select: { id: true, title: true },
+      take,
+      ...(afterId ? { cursor: { id: afterId }, skip: 1 } : {}),
+    }),
+    roles,
+    Math.min(paidScanDeadline, Date.now() + PAID_ROLE_SCAN_MS),
+  ) : null;
+  if (scan) {
+    stats.paidCandidateRowsScanned += scan.fetched;
+    stats.skippedRoleMismatch += scan.rejected;
+    if (scan.incomplete) stats.paidCandidateScansIncomplete++;
+  }
+  const jobs = scan
+    ? scan.ids.length ? await prisma.job.findMany({
+      // Eligibility may have changed between the scan and hydration.
+      where: { AND: [candidateWhere, jobFreshnessWhere(), { id: { in: scan.ids } }] },
+      orderBy: [{ postedAt: "desc" }, { id: "asc" }],
+    }) : []
+    : await prisma.job.findMany({ where: candidateWhere, orderBy: { postedAt: "desc" }, take: 200 });
 
+  stats.candidatesFetched += jobs.length;
   if (jobs.length === 0) return;
+
+  // Lazy description backfill: empty or legacy-truncated (exactly 2,000 chars)
+  // rows score on company intro only. Greenhouse/Ashby/Lever public APIs now
+  // included. Only jobs that can still pass (title matches a role), bounded.
+  const backfillLimit = Math.min(DESCRIPTION_BACKFILL_PER_USER, DESCRIPTION_BACKFILL_PER_RUN - stats.descriptionsBackfilled);
+  if (backfillLimit > 0) {
+    const eligible = jobs.filter((j) => needsFullDescription(j.description) && DESCRIPTION_SOURCES.has(j.source)
+      && titleMatchesAnyRole(j.title, roles));
+    try {
+      const filled = await fillMissingDescriptions(eligible, {
+        limit: backfillLimit, concurrency: 4, timeoutMs: 8_000,
+        deadline: Date.now() + DESCRIPTION_BACKFILL_BUDGET_MS,
+      });
+      for (const j of filled) {
+        await prisma.job.update({
+          where: { id: j.id },
+          data: { description: j.description, descriptionFetchedAt: new Date() },
+        }).catch(() => {});
+      }
+      stats.descriptionsBackfilled += filled.length;
+    } catch (err) {
+      console.warn("[auto-apply-cron] description backfill failed (non-fatal)", err);
+    }
+  }
 
   // Diversificazione: per ogni candidatura già consegnata dall'utente,
   // contiamo quanti invii ha già ricevuto ciascuna azienda. Sortiamo i
@@ -539,18 +951,15 @@ async function processUser(
   // così se la quota giornaliera si esaurisce non sprechiamo slot sui
   // match deboli. A parità di score prevalgono i tie-break aziende
   // meno contattate (diversificazione) e postedAt più recente.
-  const roleProfileForScore = profile;
-  const scoreCache = new Map<string, number>();
-  const scoreOf = (j: (typeof jobs)[number]): number => {
-    let s = scoreCache.get(j.id);
-    if (s === undefined) {
-      s = quickMatchScore(
-        roleProfileForScore,
-        `${j.title}\n${j.company ?? ""}\n${j.description}`,
-      );
-      scoreCache.set(j.id, s);
-    }
-    return s;
+  const scoreCache = new Map<string, number | null>();
+  const scoreOf = (job: (typeof jobs)[number]): number | null => {
+    const cached = scoreCache.get(job.id);
+    if (cached !== undefined) return cached;
+    const raw = quickMatchScore(profile, `${job.title}\n${job.company ?? ""}\n${job.description}`);
+    // quickMatchScore reserves 100 for unavailable evidence; 0 is a real score.
+    const score = raw === 100 ? null : raw;
+    scoreCache.set(job.id, score);
+    return score;
   };
 
   jobs.sort((a, b) => {
@@ -561,10 +970,21 @@ async function processUser(
       const pb = b.protectedCategory ? 1 : 0;
       if (pa !== pb) return pb - pa;
     }
+    // 0b. Recruiter-email and captcha-free Greenhouse/Lever/Workable/Recruitee first.
+    const delivery = compareJobsForAutoApply(a, b);
+    if (delivery) return delivery;
     // 1. Match score DESC (più congruo prima)
-    const sb = scoreOf(b);
-    const sa = scoreOf(a);
+    const sb = scoreOf(b) ?? -1;
+    const sa = scoreOf(a) ?? -1;
     if (sb !== sa) return sb - sa;
+    // 1b. Location is a soft ranking signal (never a reject).
+    const locRank = (j: typeof a) => {
+      const r = locationPreferenceMismatch(j, locationPrefs);
+      return r === null ? 0 : r === "location_unverified" ? 1 : 2;
+    };
+    const la = locRank(a);
+    const lb = locRank(b);
+    if (la !== lb) return la - lb;
     // 2. Aziende mai contattate prima (diversificazione)
     const ca = companyApplyCount.get((a.company ?? "").toLowerCase()) ?? 0;
     const cb = companyApplyCount.get((b.company ?? "").toLowerCase()) ?? 0;
@@ -622,11 +1042,7 @@ async function processUser(
   const COMPANY_CAP_30D = 6;
   const recentByCompany30d = await prisma.application.groupBy({
     by: ["jobId"],
-    where: {
-      userId: user.id,
-      createdAt: { gte: new Date(Date.now() - 30 * 86400_000) },
-      status: { in: ["success", "queued", "optimizing", "applying", "ready_to_apply"] },
-    },
+    where: companyCapUsageWhere(user.id, new Date(Date.now() - 30 * 86400_000)),
     _count: { _all: true },
   });
   const recentJobIds30d = recentByCompany30d.map((r) => r.jobId);
@@ -649,7 +1065,13 @@ async function processUser(
   // tocchino 5 aziende diverse quando possibile.
   const usedThisRun = new Set<string>();
   let enqueued = 0;
+  let handoffs = 0;
+  const gateFor = (job: { url: string; recruiterEmail?: string | null }) =>
+    isHandoffCandidate(job) ? handoffLivenessGate : livenessGate;
   for (const job of jobs) {
+    if (!providerOfferAllowed(job.url) || !catalogueJobVisible(job)) continue;
+    if (isAshbyExcludedFromAutoApply(job)) continue;
+    if (!(await ensureRecruiteeSendableForAutoApply(job, formBudget, stats))) continue;
     if (enqueued >= remainingToday) break;
     const cKey = (job.company ?? "").toLowerCase();
     if (cKey && usedThisRun.has(cKey)) continue; // pass 1: skip duplicates
@@ -662,7 +1084,7 @@ async function processUser(
 
     const preferenceMismatch = autoApplyPreferenceMismatch(job, prefs, locationPrefs);
     if (preferenceMismatch) {
-      if (preferenceMismatch.startsWith("location")) stats.skippedLocationMismatch++;
+      if (preferenceMismatch === "salary") stats.skippedSalaryMismatch++;
       if (preferenceMismatch === "employment") stats.skippedEmploymentMismatch++;
       continue;
     }
@@ -691,12 +1113,11 @@ async function processUser(
     }
 
     // Desired roles are search intent, not CV experience or evidence of fit.
-    const score = quickMatchScore(
-      profile,
-      `${job.title}\n${job.company ?? ""}\n${job.description}`,
-    );
+    const score = scoreOf(job);
+    if (score === null) continue;
     if (prefs.matchMin > 0 && score < prefs.matchMin) {
       stats.skippedMatchThreshold++;
+      if (paidThresholdRejects) countPaidThresholdReject(paidThresholdRejects, score, prefs.matchMin);
       continue;
     }
 
@@ -731,33 +1152,34 @@ async function processUser(
       continue;
     }
 
+    if (isHandoffCandidate(job) && handoffs >= MAX_HANDOFFS_PER_USER_RUN) {
+      stats.skippedHandoffCap++;
+      continue;
+    }
+    // Never queue or ask consent for a posting the company already closed.
+    if (await gateFor(job).verdict(job) === "closed") {
+      stats.skippedJobClosed++;
+      continue;
+    }
+    if (!(await admitProven(job))) continue;
+
     const portal = portalOf(job.url);
 
     try {
-      const app = await prisma.application.create({
-        data: {
-          userId: user.id,
-          jobId: job.id,
-          portal,
-          status: initialStatus,
-          trackingToken: randomToken(),
-          atsScore: score,
-          sessionId,
-        },
-      });
-      await recordConversionEvent(AnalyticsEvent.APPLICATION_CREATED, {
+      const outcome = await admitAutoApplyApplication({
         userId: user.id,
-        properties: { mode: isHybrid ? "hybrid" : "auto", consentRequired: isHybrid },
-        dedupeKey: `application_created:${app.id}`,
+        job,
+        portal,
+        initialStatus,
+        isHybrid,
+        score,
+        sessionId,
+        stats,
       });
-      // Solo in auto mandiamo subito in coda. In hybrid resta
-      // "awaiting_consent" finché l'utente non approva dal dashboard.
-      if (!isHybrid) {
-        await enqueueApplication(app.id);
-        stats.applicationsEnqueued++;
-      } else {
-        stats.applicationsAwaitingConsent++;
-      }
+      // Handoffs (skip-list ATS, CAPTCHA) and later liveness holds must not
+      // consume the per-user daily slot, 30-day company cap, or session target.
+      if (outcome === "handoff" && isHandoffCandidate(job)) handoffs++;
+      if (outcome !== "slot") continue;
       enqueued++;
       // Marca azienda usata nel run (diversificazione)
       const usedKey = (job.company ?? "").toLowerCase();
@@ -786,6 +1208,9 @@ async function processUser(
   // pool), allenta il vincolo e ammetti ripetizioni.
   if (enqueued < remainingToday) {
     for (const job of jobs) {
+    if (!providerOfferAllowed(job.url) || !catalogueJobVisible(job)) continue;
+      if (isAshbyExcludedFromAutoApply(job)) continue;
+      if (!(await ensureRecruiteeSendableForAutoApply(job, formBudget, stats))) continue;
       if (enqueued >= remainingToday) break;
       if (autoApplyPreferenceMismatch(job, prefs, locationPrefs)) continue;
       // Salta job già processati nel pass 1 (rate-limited per company)
@@ -798,10 +1223,8 @@ async function processUser(
       if (cKey2 && (companyCount30d.get(cKey2) ?? 0) >= COMPANY_CAP_30D)
         continue;
 
-      const score = quickMatchScore(
-        profile,
-        `${job.title}\n${job.company ?? ""}\n${job.description}`,
-      );
+      const score = scoreOf(job);
+      if (score === null) continue;
       if (prefs.matchMin > 0 && score < prefs.matchMin) continue;
 
       // Salta se già candidato a questo job (pass 1)
@@ -830,24 +1253,26 @@ async function processUser(
         sessionId = legacy.id;
       }
 
+      if (isHandoffCandidate(job) && handoffs >= MAX_HANDOFFS_PER_USER_RUN) continue;
+      if (await gateFor(job).verdict(job) === "closed") {
+        stats.skippedJobClosed++;
+        continue;
+      }
+      if (!(await admitProven(job))) continue;
+
       try {
-        const app = await prisma.application.create({
-          data: {
-            userId: user.id,
-            jobId: job.id,
-            portal: portalOf(job.url),
-            status: initialStatus,
-            trackingToken: randomToken(),
-            atsScore: score,
-            sessionId,
-          },
+        const outcome = await admitAutoApplyApplication({
+          userId: user.id,
+          job,
+          portal: portalOf(job.url),
+          initialStatus,
+          isHybrid,
+          score,
+          sessionId,
+          stats,
         });
-        if (!isHybrid) {
-          await enqueueApplication(app.id);
-          stats.applicationsEnqueued++;
-        } else {
-          stats.applicationsAwaitingConsent++;
-        }
+        if (outcome === "handoff" && isHandoffCandidate(job)) handoffs++;
+        if (outcome !== "slot") continue;
         enqueued++;
         if (cKey2) {
           companyCount30d.set(cKey2, (companyCount30d.get(cKey2) ?? 0) + 1);
@@ -864,6 +1289,93 @@ async function processUser(
       }
     }
   }
+}
+
+type AdmitJob = {
+  id: string;
+  url: string;
+  company: string | null;
+  description?: string | null;
+  recruiterEmail?: string | null;
+  recruiterEmailSourceUrl?: string | null;
+  companyWebsite?: string | null;
+};
+
+/** Skip-list jobs get a cheap inbox lookup first. A miss is a handoff and does not occupy dailyCap. */
+async function admitAutoApplyApplication(input: {
+  userId: string;
+  job: AdmitJob;
+  portal: string;
+  initialStatus: string;
+  isHybrid: boolean;
+  score: number;
+  sessionId: string;
+  stats: RunStats;
+}): Promise<"slot" | "handoff" | "consent"> {
+  const job = input.job;
+  if (isSkippedPortalUrl(job.url)) {
+    const found = typeof lookupPublishedSkipListInbox === "function"
+      ? await lookupPublishedSkipListInbox(job)
+      : null;
+    if (found) {
+      await prisma.job.update({
+        where: { id: job.id },
+        data: {
+          recruiterEmail: found.email,
+          recruiterEmailSourceUrl: found.provenance.sourceUrl,
+          recruiterScrapedAt: new Date(),
+        },
+      }).catch(() => undefined);
+      job.recruiterEmail = found.email;
+    }
+    const decision = found ? skipListEmailSendDecision(found, job) : null;
+    if (!found || !decision?.ok) {
+      await prisma.application.create({
+        data: {
+          userId: input.userId,
+          jobId: job.id,
+          portal: input.portal,
+          status: "ready_to_apply",
+          trackingToken: randomToken(),
+          atsScore: input.score,
+          sessionId: input.sessionId,
+          errorMessage: SKIPPED_ATS_MANUAL_MESSAGE,
+          ...(decision && !decision.ok ? { sendFailureReason: decision.reason } : {}),
+          completedAt: new Date(),
+          recruiterEmailRecheckedAt: new Date(),
+        },
+      });
+      input.stats.skippedManualAts++;
+      input.stats.applicationsHandedOff++;
+      return "handoff";
+    }
+  }
+
+  const app = await prisma.application.create({
+    data: {
+      userId: input.userId,
+      jobId: job.id,
+      portal: input.portal,
+      status: input.initialStatus,
+      trackingToken: randomToken(),
+      atsScore: input.score,
+      sessionId: input.sessionId,
+    },
+  });
+  await recordConversionEvent(AnalyticsEvent.APPLICATION_CREATED, {
+    userId: input.userId,
+    properties: { mode: input.isHybrid ? "hybrid" : "auto", consentRequired: input.isHybrid },
+    dedupeKey: `application_created:${app.id}`,
+  });
+  if (!input.isHybrid) {
+    await enqueueApplication(app.id);
+    if (countsTowardQuota(app) && app.status === "queued") input.stats.applicationsEnqueued++;
+    else input.stats.applicationsHandedOff++;
+  } else {
+    input.stats.applicationsAwaitingConsent++;
+  }
+  if (!countsTowardQuota(app)) return input.isHybrid ? "consent" : "handoff";
+  return "slot";
 }
 
 function portalOf(url: string): string {

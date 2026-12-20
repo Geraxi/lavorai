@@ -18,13 +18,15 @@ import "@/components/application-pagination.css";
 import { applicationLabel, deliveryCopy } from "@/lib/application-presentation";
 import type { DeliveryView } from "@/lib/application-delivery-view";
 import { STAGE_LABEL, STAGE_ROW_LABEL, type JourneyStage } from "@/lib/ui-application-status";
-import { Briefcase, CalendarCheck, Check, ChevronRight, Download, ListTodo, Plus, Search, SearchX, Send } from "lucide-react";
-import { KpiCard } from "@/components/ui-premium/kpi-card";
+import { Briefcase, CalendarCheck, Check, ChevronRight, CircleAlert, Download, ListTodo, Plus, Search, SearchX, Send } from "lucide-react";
+import { PeakKpiCard } from "@/components/ui-premium/peak-kpi";
 import { Pill } from "@/components/ui-premium/pill";
 import { Avatar } from "@/components/ui-premium/avatar";
 import { EmptyState } from "@/components/ui-premium/empty-state";
 import { STAGE_ORDER, STAGE_TONE } from "@/components/ui-premium/tone";
 import "./applications.css";
+import { MailboxDeliveryBadge, type MailboxBadgeData } from "@/components/mailbox-delivery-badge";
+import "@/components/mailbox.css";
 
 interface ApiApplication {
   id: string;
@@ -50,6 +52,7 @@ interface ApiApplication {
   delivery: DeliveryView;
   stage: JourneyStage | null;
   deliveryRecipient: string | null;
+  mailbox?: MailboxBadgeData | null;
   job: {
     id: string;
     title: string;
@@ -92,6 +95,7 @@ interface Row {
   ghostingDays?: number;
   delivery?: DeliveryView;
   deliveryRecipient?: string | null;
+  mailbox?: MailboxBadgeData | null;
   journey?: JourneyStage | null;
 }
 
@@ -178,6 +182,7 @@ export default function ApplicationsPage() {
       ghostingDays,
       delivery: deliveryCopy(a.delivery, en ? "en" : "it"),
       deliveryRecipient: a.deliveryRecipient,
+      mailbox: a.mailbox ?? null,
       journey: a.stage,
     };
   };
@@ -227,7 +232,7 @@ export default function ApplicationsPage() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(body?.message ?? t("genericError"));
+        toast.error(body?.message ?? t("genericError"),body?.error==="session_inactive"&&typeof body.redirect==="string"&&body.redirect.startsWith("/preferences?")?{action:{label:tr("Apri Round","Open rounds"),onClick:()=>window.location.assign(body.redirect)}}:undefined);
         return;
       }
       toast.success(tr(`${body.enqueued} candidature accodate`, `${body.enqueued} applications queued`));
@@ -246,10 +251,12 @@ export default function ApplicationsPage() {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        toast.error(body?.message ?? t("genericError"));
+        toast.error(body?.message ?? t("genericError"),body?.error==="session_inactive"&&typeof body.redirect==="string"&&body.redirect.startsWith("/preferences?")?{action:{label:tr("Apri Round","Open rounds"),onClick:()=>window.location.assign(body.redirect)}}:undefined);
         return;
       }
-      toast.success(t("appQueued"));
+      const result=await res.json().catch(()=>({}));
+      if(result.enqueued>0)toast.success(t("appQueued"));
+      else toast.info(tr("Nessun nuovo invio accodato. Controlla lo stato della candidatura.","No new submission queued. Check the application status."));
       void mutate();
     } catch {
       toast.error(t("networkError"));
@@ -273,15 +280,10 @@ export default function ApplicationsPage() {
   return (
     <>
       <AppTopbar title={t("title")} breadcrumb={t("breadcrumb")} />
-      <div className="pm-page apps-page">
+      <div className={`pm-page apps-page apps-page--${view}`}>
         <header className="pm-page-head">
           <div>
             <h1>{t("title")}</h1>
-            <p>
-              {data ? `${data.summary.total} ${data.summary.total === 1 ? tr("candidatura", "application") : tr("candidature", "applications")}` : "—"}
-              {" · "}
-              {rangeLabel(range, t)}
-            </p>
           </div>
           <div className="pm-page-actions">
             <div className="pm-seg" role="group" aria-label={tr("Periodo", "Period")}>
@@ -299,6 +301,9 @@ export default function ApplicationsPage() {
               ))}
             </div>
             <AutoApplyToggle locale={lang} />
+            <a href="/applications/invio" className="pm-btn-ghost">
+              <Send size={14} strokeWidth={1.75} aria-hidden /> {tr("Approva invii", "Approve sends")}
+            </a>
             <a href="/applications/new" className="pm-btn-ghost">
               <Plus size={14} strokeWidth={1.75} aria-hidden /> {tr("Importa", "Import")}
             </a>
@@ -329,10 +334,11 @@ export default function ApplicationsPage() {
         )}
 
         <section className="apps-kpis" aria-label={tr("Riepilogo", "Summary")}>
-          <KpiCard id="total" label={tr("Candidature", "Applications")} value={num(summary?.total)} hint={tr("registrate, ogni stato", "recorded, any stage")} icon={Briefcase} locale={lang} />
-          <KpiCard id="confirmed" label={tr("Invii confermati", "Confirmed sends")} value={num(summary?.confirmed)} hint={tr("con prova di consegna", "with delivery evidence")} icon={Send} locale={lang} />
-          <KpiCard id="action" label={tr("Da fare", "To do")} value={num(summary?.actionNeeded)} hint={tr("da approvare o completare", "to approve or complete")} icon={ListTodo} locale={lang} />
-          <KpiCard id="interviews" label={tr("Colloqui", "Interviews")} value={num(summary?.interviews)} hint={tr("inviti ricevuti", "invites received")} icon={CalendarCheck} locale={lang} />
+          <PeakKpiCard id="total" label={tr("Candidature", "Applications")} value={num(summary?.total)} hint={tr("registrate, ogni stato", "recorded, any stage")} accent="blue" icon={<Briefcase size={15} strokeWidth={1.6} aria-hidden />} locale={lang} />
+          <PeakKpiCard id="confirmed" label={tr("Invii confermati", "Confirmed sends")} value={num(summary?.confirmed)} hint={tr("con prova di consegna", "with delivery evidence")} accent="mint" icon={<Send size={15} strokeWidth={1.6} aria-hidden />} locale={lang} />
+          <PeakKpiCard id="sent_unverified" label={tr("Invii registrati, senza conferma", "Recorded sends, unconfirmed")} value={num(summary?.stages?.sent_unverified)} hint={tr("inviate, senza ricevuta verificabile", "sent, without a verifiable receipt")} accent="amber" icon={<CircleAlert size={15} strokeWidth={1.6} aria-hidden />} locale={lang} />
+          <PeakKpiCard id="action" label={tr("Da fare", "To do")} value={num(summary?.actionNeeded)} hint={tr("da approvare o completare", "to approve or complete")} accent="violet" icon={<ListTodo size={15} strokeWidth={1.6} aria-hidden />} locale={lang} />
+          <PeakKpiCard id="interviews" label={tr("Colloqui", "Interviews")} value={num(summary?.interviews)} hint={tr("inviti ricevuti", "invites received")} accent="cyan" icon={<CalendarCheck size={15} strokeWidth={1.6} aria-hidden />} locale={lang} />
         </section>
 
         <section className="pm-card apps-card" aria-label={tr("Elenco candidature", "Application list")}>
@@ -390,69 +396,77 @@ export default function ApplicationsPage() {
 
           {data && !error && view === "table" && data.total > 0 && (
             <>
-              <div className="apps-table" ref={tableRef} aria-busy={busy} role="table" aria-label={tr("Candidature", "Applications")}>
-                <div className="apps-row apps-row-head" role="row">
-                  <span role="columnheader">{t("colCompanyRole")}</span>
-                  <span role="columnheader">{t("colStatus")}</span>
-                  <span role="columnheader">{tr("Risposta", "Reply")}</span>
-                  <span role="columnheader">{tr("Registrata", "Recorded")}</span>
-                  <span role="columnheader" className="apps-col-cv">CV</span>
-                  <span role="columnheader" aria-label={tr("Azioni", "Actions")} />
-                </div>
-                {filtered.map((a) => {
-                  const reply = replyLabel(a, en);
-                  return (
-                    <div
-                      key={a.id}
-                      role="row"
-                      tabIndex={0}
-                      className="apps-row"
-                      onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setSelected(a); } }}
-                      onClick={() => setSelected(a)}
-                    >
-                      <span role="cell" className="apps-cell-main">
-                        <Avatar name={a.company} />
-                        <span className="pm-row-text">
-                          <strong>{a.company}</strong>
-                          <small>{a.role}{a.location && a.location !== "—" ? ` · ${a.location}` : ""}</small>
+              <div className="apps-table-scroll" ref={tableRef} role="region" tabIndex={0} aria-label={tr("Risultati candidature", "Application results")}>
+                <div className="apps-table" aria-busy={busy} role="table" aria-label={tr("Candidature", "Applications")}>
+                  <div className="apps-row apps-row-head" role="row">
+                    <span role="columnheader">{t("colCompanyRole")}</span>
+                    <span role="columnheader">{t("colStatus")}</span>
+                    <span role="columnheader">{tr("Risposta", "Reply")}</span>
+                    <span role="columnheader">{tr("Registrata", "Recorded")}</span>
+                    <span role="columnheader" className="apps-col-cv">CV</span>
+                    <span role="columnheader" aria-label={tr("Azioni", "Actions")} />
+                  </div>
+                  {filtered.map((a) => {
+                    const reply = replyLabel(a, en);
+                    return (
+                      <div
+                        key={a.id}
+                        role="row"
+                        className="apps-row"
+                        onClick={(event) => {
+                          event.currentTarget.querySelector<HTMLButtonElement>(".apps-open")?.focus({ preventScroll: true });
+                          setSelected(a);
+                        }}
+                      >
+                        <span role="cell" className="apps-cell-main">
+                          <Avatar name={a.company} />
+                          <span className="pm-row-text">
+                            <strong>{a.company}</strong>
+                            <small>{a.role}{a.location && a.location !== "—" ? ` · ${a.location}` : ""}</small>
+                          </span>
                         </span>
-                      </span>
-                      <span role="cell" className="apps-cell-stage">
-                        {a.journey ? <Pill tone={STAGE_TONE[a.journey]} title={a.delivery?.detail}>{STAGE_ROW_LABEL[a.journey][lang]}</Pill> : <span className="pm-muted">—</span>}
-                        {a.delivery && a.journey && a.delivery.label.toLowerCase() !== STAGE_ROW_LABEL[a.journey][lang].toLowerCase() && a.journey !== "awaiting_approval" && <small className="apps-evidence">{a.delivery.label}</small>}
-                      </span>
-                      <span role="cell" className={`apps-cell-reply${reply ? "" : " is-empty"}`}>{reply ?? "—"}</span>
-                      <span role="cell" className="pm-time">{a.applied}</span>
-                      <span role="cell" className="apps-col-cv" onClick={(e) => e.stopPropagation()}>
-                        {a.hasCvPdf || a.hasCvDocx ? (
-                          <a
-                            href={`/api/applications/${a.id}/document?kind=${a.hasCvPdf ? "pdf" : "cv"}`}
-                            download
-                            title={tr(`Scarica il CV ${a.hasCvPdf ? "PDF" : "DOCX"} per ${a.role}`, `Download the ${a.hasCvPdf ? "PDF" : "DOCX"} CV for ${a.role}`)}
-                            className="apps-doc"
+                        <span role="cell" className="apps-cell-stage">
+                          {a.mailbox ? <MailboxDeliveryBadge data={a.mailbox} lang={lang} /> : a.journey ? <Pill tone={STAGE_TONE[a.journey]} title={a.delivery?.detail}>{STAGE_ROW_LABEL[a.journey][lang]}</Pill> : <span className="pm-muted">—</span>}
+                          {!a.mailbox && a.delivery && a.journey && a.delivery.label.toLowerCase() !== STAGE_ROW_LABEL[a.journey][lang].toLowerCase() && a.journey !== "awaiting_approval" && <small className="apps-evidence">{a.delivery.label}</small>}
+                        </span>
+                        <span role="cell" className={`apps-cell-reply${reply ? "" : " is-empty"}`}>{reply ?? "—"}</span>
+                        <span role="cell" className="pm-time">{a.applied}</span>
+                        <span role="cell" className="apps-col-cv" onClick={(e) => e.stopPropagation()}>
+                          {a.hasCvPdf || a.hasCvDocx ? (
+                            <a
+                              href={`/api/applications/${a.id}/document?kind=${a.hasCvPdf ? "pdf" : "cv"}`}
+                              download
+                              title={tr(`Scarica il CV ${a.hasCvPdf ? "PDF" : "DOCX"} per ${a.role}`, `Download the ${a.hasCvPdf ? "PDF" : "DOCX"} CV for ${a.role}`)}
+                              className="apps-doc"
+                            >
+                              <Download size={12} strokeWidth={1.75} aria-hidden /> {a.hasCvPdf ? "PDF" : "DOCX"}
+                            </a>
+                          ) : (
+                            <span className="pm-muted" title={tr("CV non ancora generato", "CV not generated yet")}>—</span>
+                          )}
+                        </span>
+                        <span role="cell" className="apps-cell-go" onClick={(e) => e.stopPropagation()}>
+                          {a.backendStatus === "awaiting_consent" ? (
+                            <button type="button" className="pm-btn-primary apps-approve" onClick={() => consentOne(a.id)}>
+                              {tr("Approva", "Approve")}
+                            </button>
+                          ) : a.backendStatus === "needs_answers" ? (
+                            <a href={`/questions?${new URLSearchParams({ applicationId: a.id })}`} className="pm-btn-ghost apps-approve">{tr("Rispondi", "Answer")}</a>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="apps-open"
+                            aria-haspopup="dialog"
+                            aria-label={tr(`Apri dettagli: ${a.company}, ${a.role}`, `Open details: ${a.company}, ${a.role}`)}
+                            onClick={() => setSelected(a)}
                           >
-                            <Download size={12} strokeWidth={1.75} aria-hidden /> {a.hasCvPdf ? "PDF" : "DOCX"}
-                          </a>
-                        ) : (
-                          <span className="pm-muted" title={tr("CV non ancora generato", "CV not generated yet")}>—</span>
-                        )}
-                      </span>
-                      <span role="cell" className="apps-cell-go" onClick={(e) => e.stopPropagation()}>
-                        {a.backendStatus === "awaiting_consent" ? (
-                          <button type="button" className="pm-btn-primary apps-approve" onClick={() => consentOne(a.id)}>
-                            {tr("Approva", "Approve")}
+                            <ChevronRight size={16} strokeWidth={1.75} aria-hidden />
                           </button>
-                        ) : a.backendStatus === "needs_answers" ? (
-                          <a href="/questions" className="pm-btn-ghost apps-approve">{tr("Rispondi", "Answer")}</a>
-                        ) : (
-                          <button type="button" className="apps-open" aria-label={tr(`Apri ${a.company}`, `Open ${a.company}`)} onClick={() => setSelected(a)}>
-                            <ChevronRight size={15} strokeWidth={1.75} aria-hidden />
-                          </button>
-                        )}
-                      </span>
-                    </div>
-                  );
-                })}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
               <div className="apps-pager">
                 <ApplicationPager pagination={data.pagination} label={tr("Candidature", "Applications")} busy={busy} onPage={setPage} />
@@ -515,6 +529,9 @@ function replyLabel(a: Row, en: boolean): string | null {
   if (a.lastReplyKind === "colloquio") return en ? "Interview invite" : "Invito a colloquio";
   if (a.lastReplyKind === "rifiutata") return en ? "Rejection" : "Rifiuto del recruiter";
   if (a.lastReplyKind === "risposta") return en ? "Recruiter reply" : "Risposta del recruiter";
+  if (a.lastReplyKind === "ricevuta") return en ? "Application receipt" : "Ricevuta di candidatura";
+  if (a.lastReplyKind === "redirected_to_portal") return en ? "Apply on the portal (not a rejection)" : "Candidati sul portale (non è un rifiuto)";
+  if (a.lastReplyKind === "auto_reply") return en ? "Automatic reply (not a rejection)" : "Risposta automatica (non è un rifiuto)";
   return null;
 }
 
@@ -537,12 +554,3 @@ function relativeTime(d: Date, en = false): string {
 }
 
 
-function rangeLabel(
-  r: "today" | "week" | "month" | "all",
-  t: (key: string) => string,
-): string {
-  if (r === "today") return t("rangeToday");
-  if (r === "week") return t("rangeWeek");
-  if (r === "month") return t("rangeMonth");
-  return t("rangeAll");
-}

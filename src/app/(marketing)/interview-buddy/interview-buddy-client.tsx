@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import { Icon } from "@/components/design/icon";
+import { sanitizeMockInterviewContext, type MockInterviewContext } from "@/lib/interview-mock-context";
 
 /**
  * Mock interview AI conversazionale. Client-side state holds full
@@ -22,13 +23,12 @@ interface Message {
   content: string;
 }
 
-interface JobContext {
-  jobDescription?: string;
-  role?: string;
-  company?: string;
-}
+type JobContext = MockInterviewContext;
 
-export function InterviewBuddyClient() {
+export function InterviewBuddyClient({ workspace = false, initialContext }: {
+  workspace?: boolean;
+  initialContext?: MockInterviewContext;
+} = {}) {
   const t = useTranslations("interviewBuddy");
   const locale = useLocale() === "en" ? "en" : "it";
 
@@ -42,6 +42,7 @@ export function InterviewBuddyClient() {
   const [paywall, setPaywall] = useState<string | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const startingRef = useRef(false);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -50,7 +51,7 @@ export function InterviewBuddyClient() {
   async function callTurn(
     nextHistory: Message[],
     ctx: JobContext,
-  ): Promise<void> {
+  ): Promise<boolean> {
     setLoading(true);
     try {
       const res = await fetch("/api/interview-buddy/turn", {
@@ -64,14 +65,12 @@ export function InterviewBuddyClient() {
       const body = await res.json().catch(() => ({}));
 
       if (res.status === 402) {
-        setPaywall(body.message ?? t("paywallBody"));
-        setLoading(false);
-        return;
+        setPaywall(workspace ? (locale === "en" ? "You’ve reached the current mock interview limit." : "Hai raggiunto il limite attuale del Mock Interview.") : body.message ?? t("paywallBody"));
+        return false;
       }
       if (!res.ok) {
         toast.error(body.message ?? t("genericError"));
-        setLoading(false);
-        return;
+        return false;
       }
 
       setHistory([
@@ -82,11 +81,12 @@ export function InterviewBuddyClient() {
       if (typeof body.freeRemaining === "number") {
         setFreeRemaining(body.freeRemaining);
       }
-      if (body.isFinal) {
-        setStep("summary");
-      }
+      if (body.isFinal) setStep("summary");
+      else if (!nextHistory.length) setStep("chat");
+      return true;
     } catch {
       toast.error(t("networkError"));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -94,18 +94,20 @@ export function InterviewBuddyClient() {
 
   async function onSetupSubmit(e: FormEvent) {
     e.preventDefault();
-    const form = e.target as HTMLFormElement;
+    if (startingRef.current) return;
+    startingRef.current = true;
+    setPaywall(null);
+    const form = e.currentTarget as HTMLFormElement;
     const data = new FormData(form);
-    const ctx: JobContext = {
+    const ctx = sanitizeMockInterviewContext({
       jobDescription: (data.get("jd") as string | null)?.trim() || undefined,
       role: (data.get("role") as string | null)?.trim() || undefined,
       company:
         (data.get("company") as string | null)?.trim() || undefined,
-    };
+    });
     setJobContext(ctx);
-    setStep("chat");
-    // First turn: history empty → AI introduces and asks q1
-    await callTurn([], ctx);
+    // Reuse the same service and limits; stay on setup if kickoff fails.
+    try { await callTurn([], ctx); } finally { startingRef.current = false; }
   }
 
   async function onAnswerSubmit(e: FormEvent) {
@@ -133,11 +135,16 @@ export function InterviewBuddyClient() {
       style={{
         maxWidth: 880,
         margin: "0 auto",
-        padding: "40px 24px 80px",
+        padding: workspace ? "20px 20px 88px" : "40px 24px 80px",
       }}
     >
       {/* Hero */}
-      <div style={{ textAlign: "center", marginBottom: 32 }}>
+      {workspace ? (
+        <header className="pm-page-head">
+          <div><h1>{locale === "en" ? "Mock interview" : "Simulazione colloquio"}</h1></div>
+          <Link href="/interview" className="pm-btn-ghost">{locale === "en" ? "Back to interviews" : "Torna ai colloqui"}</Link>
+        </header>
+      ) : <div style={{ textAlign: "center", marginBottom: 32 }}>
         <div
           style={{
             display: "inline-flex",
@@ -199,7 +206,7 @@ export function InterviewBuddyClient() {
           {step === "chat" && t("subtitleChat", { current: questionNumber, total: 5 })}
           {step === "summary" && t("subtitleSummary")}
         </p>
-      </div>
+      </div>}
 
       {/* Progress bar visibile durante chat */}
       {step === "chat" && (
@@ -241,15 +248,18 @@ export function InterviewBuddyClient() {
           <textarea
             id="jd"
             name="jd"
+            defaultValue={initialContext?.jobDescription ?? ""}
+            maxLength={8000}
             placeholder={t("jdPlaceholder")}
             rows={6}
             className="ds-textarea"
             style={{ marginBottom: 18 }}
           />
           <div
+            className={workspace ? "grid grid-cols-1 sm:grid-cols-2" : undefined}
             style={{
               display: "grid",
-              gridTemplateColumns: "1fr 1fr",
+              gridTemplateColumns: workspace ? undefined : "1fr 1fr",
               gap: 14,
               marginBottom: 22,
             }}
@@ -261,6 +271,8 @@ export function InterviewBuddyClient() {
               <input
                 id="role"
                 name="role"
+                defaultValue={initialContext?.role ?? ""}
+                maxLength={200}
                 type="text"
                 placeholder={t("rolePlaceholder")}
                 className="ds-input"
@@ -273,12 +285,15 @@ export function InterviewBuddyClient() {
               <input
                 id="company"
                 name="company"
+                defaultValue={initialContext?.company ?? ""}
+                maxLength={200}
                 type="text"
                 placeholder={t("companyPlaceholder")}
                 className="ds-input"
               />
             </div>
           </div>
+          {!workspace && (
           <p
             style={{
               fontSize: 12.5,
@@ -289,6 +304,7 @@ export function InterviewBuddyClient() {
           >
             {t("setupHint")}
           </p>
+          )}
           <button
             type="submit"
             disabled={loading}
@@ -413,11 +429,11 @@ export function InterviewBuddyClient() {
                 <Icon name="refresh" size={13} /> {t("restartCta")}
               </button>
               <Link
-                href="/signup"
+                href={workspace ? "/interview" : "/signup"}
                 className="ds-btn ds-btn-primary"
                 style={{ fontSize: 14, fontWeight: 600 }}
               >
-                <Icon name="zap" size={13} /> {t("signupCta")}
+                <Icon name="zap" size={13} /> {workspace ? (locale === "en" ? "Back to interviews" : "Torna ai colloqui") : t("signupCta")}
               </Link>
             </div>
           )}
@@ -458,11 +474,11 @@ export function InterviewBuddyClient() {
             {paywall}
           </p>
           <Link
-            href="/signup?plan=pro"
+            href={workspace ? "/interview" : "/signup?plan=pro"}
             className="ds-btn ds-btn-primary"
             style={{ fontSize: 14, fontWeight: 600 }}
           >
-            {t("paywallCta")} →
+            {workspace ? (locale === "en" ? "Back to interviews" : "Torna ai colloqui") : t("paywallCta")} →
           </Link>
         </div>
       )}

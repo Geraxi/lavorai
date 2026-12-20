@@ -4,6 +4,8 @@ import type { Page } from "playwright";
 import type { ApplyInput, ApplyOutcome, PendingQuestion } from "./types";
 import { detectBlockingCaptcha } from "./captcha";
 import { answerRequiredFields, type CandidateContext } from "./ai-answer";
+import { abortIfFieldsWrong, inspectLivePage } from "./page-guards";
+import { PageProgressTracker } from "./stuck-page";
 
 /**
  * Routine condivisa per i form di candidatura pubblici "semplici"
@@ -36,11 +38,7 @@ export interface WebFormConfig {
   };
   /** Regex del testo del bottone di invio. */
   submitRe: RegExp;
-  /** Testo che indica annuncio chiuso. */
-  closedRe?: RegExp;
 }
-
-const DEFAULT_CLOSED_RE = /no longer (accepting|available|open)|position (has been )?(filled|closed)|job not found|posizione (chiusa|non più)|non più (disponibile|attiva)|annuncio scaduto|expired/i;
 
 export async function applyOnPublicForm(page: Page, input: ApplyInput, cfg: WebFormConfig): Promise<ApplyOutcome> {
   const T = cfg.tag;
@@ -53,10 +51,9 @@ export async function applyOnPublicForm(page: Page, input: ApplyInput, cfg: WebF
   await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => void 0);
   await dismissCookies(page);
 
-  const bodyEarly = ((await page.locator("body").innerText().catch(() => "")) ?? "").slice(0, 4000);
-  if ((cfg.closedRe ?? DEFAULT_CLOSED_RE).test(bodyEarly)) {
-    return { ok: false, status: "job_closed", error: "Annuncio non più online." };
-  }
+  const progress = new PageProgressTracker(3);
+  const guarded = await inspectLivePage(page, progress);
+  if (guarded) return guarded;
 
   if (cfg.openForm) {
     await cfg.openForm(page).catch(() => false);
@@ -121,11 +118,13 @@ export async function applyOnPublicForm(page: Page, input: ApplyInput, cfg: WebF
 
     const captcha = await detectBlockingCaptcha(page);
     if (captcha.blocking) {
-      return { ok: false, status: "captcha", error: `Il form ha un captcha interattivo (${captcha.kind}): completa l'invio a mano, CV e risposte sono pronti.` };
+      return { ok: false, status: "captcha", error: `Il form ha un captcha interattivo (${captcha.kind}). Nessun invio effettuato: verifica documenti e risposte prima di completare personalmente il modulo.` };
     }
     if (pending.length > 0) {
       return { ok: false, status: "needs_user_input", error: `${pending.length} domande obbligatorie richiedono la tua risposta prima dell'invio.`, pendingQuestions: pending };
     }
+    const wrong = await abortIfFieldsWrong(page, input);
+    if (wrong) return wrong;
     if (input.dryRun) return { ok: true, status: "submitted", confirmation: "DRY_RUN" };
 
     // Submit once + verified receipt
@@ -136,7 +135,7 @@ export async function applyOnPublicForm(page: Page, input: ApplyInput, cfg: WebF
 
     await submit.first().scrollIntoViewIfNeeded().catch(() => void 0);
     return (await observeSubmission(page, cfg.id, input.jobUrl,
-      () => submit.first().click({ timeout: 8_000 }), input.beforeSubmit)).outcome;
+      () => submit.first().click({ timeout: 8_000 }), input.beforeSubmit, { applicationId: input.applicationId })).outcome;
   } catch (err) {
     return { ok: false, status: "unknown_error", error: err instanceof Error ? err.message : `Errore imprevisto ${cfg.id}` };
   }
@@ -228,7 +227,7 @@ async function attachCv(page: Page, cvPath: string, T: string): Promise<boolean>
 /** Contesto per l'AI answerer, uguale a quello usato da Greenhouse/Workable. */
 export function buildAnswerContext(input: ApplyInput): CandidateContext {
   const p = input.profile;
-  const facts = candidateFacts(p, { email: input.userEmail, yearsExperience: input.userYearsExperience, englishLevel: input.userEnglishLevel, noticePeriod: input.userNoticePeriod }, input.answers, input.reusableAnswers);
+  const facts = candidateFacts(p, { email: input.userEmail, name: input.userName, phone: input.userPhone, yearsExperience: input.userYearsExperience, englishLevel: input.userEnglishLevel, noticePeriod: input.userNoticePeriod, availableFrom: input.userAvailableFrom, portfolioUrl: input.userPortfolioUrl, euAuthorized: input.userEuAuthorized }, input.answers, input.reusableAnswers);
   const value = (label: string) => resolveCandidateFact({ label, kind: "text" }, { facts }).answer;
   const cvText = [p.summary, ...(p.experiences ?? []).map((e) => `${e.role} @ ${e.company} (${e.startDate}-${e.endDate || "end date unspecified"}): ${e.description || (e.bullets ?? []).join("; ")}`)].filter(Boolean).join("\n");
   return {
@@ -243,7 +242,8 @@ export function buildAnswerContext(input: ApplyInput): CandidateContext {
     mostRecentEmployer: value("Most recent employer"),
     currentJobTitle: value("Current job title"),
     mostRecentJobTitle: value("Most recent job title"),
-    school: value("Most recent school"),
+    school: value("Most recent school") || value("School"),
+    degree: value("Degree"),
     linkedinUrl: value("LinkedIn"),
     portfolioUrl: value("Portfolio"),
     workAuth: input.answers?.workAuthEU,
@@ -256,11 +256,15 @@ export function buildAnswerContext(input: ApplyInput): CandidateContext {
     cvText,
     jobTitle: input.jobTitle ?? p.title,
     company: input.company ?? null,
+    employers: (p.experiences ?? []).map((e) => e.company).filter((company) => Boolean(company?.trim())),
+    workRemote: input.workRemote === true,
     jobDescription: input.jobDescription,
     jobLocation: input.jobLocation,
+    jobSource: input.jobSource ?? null,
     protectedCategory: input.protectedCategory,
     autonomous: input.autonomous === true,
     storedAnswers: input.storedAnswers,
+    privacyConsentAt: input.privacyConsentAt ?? null,
   };
 }
 

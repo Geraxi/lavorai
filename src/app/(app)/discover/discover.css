@@ -105,3 +105,171 @@
   .lavorai-app-shell .pm-discover .discover-actions .pm-btn-ghost, .lavorai-app-shell .pm-discover .discover-actions .pm-btn-primary { padding: 0 10px; }
 }
 .lavorai-app-shell .pm-discover .discover-empty-actions > * { height: 32px; display: inline-flex; align-items: center; padding: 0 14px; }
+.discover-ghost { margin: 6px 0 2px; }
+
+/* ── Square Tinder-style card (feat/scopri-square-card) ─────────────────
+   Card is ~square/slightly portrait, centred in the main column; header and
+   filter tabs above stay left-aligned. Two stacked layers peek out below. */
+.lavorai-app-shell .pm-discover .discover-main { align-items: center; }
+.lavorai-app-shell .pm-discover .discover-deck {
+  width: 100%; max-width: 460px; height: auto; aspect-ratio: 460 / 500; margin: 0 auto 14px;
+}
+.lavorai-app-shell .pm-discover .discover-deck::before { content: none; }
+.pm-discover .discover-deck-layer {
+  position: absolute; inset: 0; border-radius: 18px; border: 1px solid var(--pm-line);
+  background: var(--pm-card); pointer-events: none; transform-origin: 50% 100%;
+}
+.pm-discover .discover-deck-layer.is-mid { z-index: 2; transform: translateY(8px) scale(.96); opacity: .8; }
+.pm-discover .discover-deck-layer.is-back { z-index: 1; transform: translateY(16px) scale(.92); opacity: .5; }
+.lavorai-app-shell .pm-discover .discover-card {
+  position: relative; gap: 10px; padding: 20px; border-radius: 18px; min-height: 0;
+}
+.lavorai-app-shell .pm-discover .discover-card-heading { gap: 10px; }
+.lavorai-app-shell .pm-discover .discover-card-heading strong { font-size: 13.5px; }
+.lavorai-app-shell .pm-discover .discover-card-heading p { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lavorai-app-shell .pm-discover .discover-card-heading > div { min-width: 0; }
+.lavorai-app-shell .pm-discover .discover-card h2 { font-size: 20px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pm-discover .discover-match { margin-bottom: 8px; }
+.pm-discover .discover-salary { margin-top: 4px; font-size: 13.5px; }
+.lavorai-app-shell .pm-discover .discover-description { font-size: 12.5px; line-height: 1.55; -webkit-line-clamp: 4; flex: 0 1 auto; min-height: 0; }
+.lavorai-app-shell .pm-discover .discover-ghost { margin: 0; }
+.lavorai-app-shell .pm-discover .discover-facts > div { padding: 8px 10px; min-width: 0; }
+.lavorai-app-shell .pm-discover .discover-facts strong { display: block; font-size: 12px; }
+.lavorai-app-shell .pm-discover .discover-card .discover-save { top: 18px; right: 18px; width: 30px; height: 30px; }
+.lavorai-app-shell .pm-discover .discover-actions { margin-top: 22px; width: 100%; max-width: 460px; justify-content: center; }
+.lavorai-app-shell .pm-discover .discover-hint { max-width: 460px; }
+[data-theme="light"] .pm-discover .discover-deck-layer { background: #f4f4f2; }
+[data-theme="light"] .lavorai-app-shell .pm-discover .discover-card { box-shadow: 0 1px 2px rgba(15,16,18,.04), 0 10px 28px rgba(15,16,18,.08); }
+@media (max-width: 640px) {
+  .lavorai-app-shell .pm-discover .discover-deck { max-width: none; height: auto; aspect-ratio: 358 / 440; min-height: 420px; }
+  .lavorai-app-shell .pm-discover .discover-card { padding: 16px; gap: 9px; }
+  .lavorai-app-shell .pm-discover .discover-card h2 { font-size: 18px; }
+  .lavorai-app-shell .pm-discover .discover-actions { max-width: none; }
+}
+
+/* Reference: charcoal workspace, centered deck, open evidence rail. */
+:root:not([data-theme="light"]) .lavorai-app-shell:has(.pm-discover) {
+  --pm-sidebar: #191d1f;
+  --pm-sidebar-border: #fff2;
+  --pm-sidebar-active-bg: #ffffff10;
+  --pm-sidebar-active-border: #ffffff0d;
+  --pm-sidebar-active-indicator: #79e7b6;
+}
+:root:not([data-theme="light"]) .lavorai-app-shell .lavorai-main:has(> .pm-discover) {
+  background: radial-gradient(ellipse at 42% 42%, #203630 0%, #171d1d 40%, #14181a 78%) !important;
+}
+:root:not([data-theme="light"]) .lavorai-main:has(> .pm-discover) :is(.workspace-topbar, .lavorai-mobile-topbar) {
+  background: #191d1f !important;
+  border-bottom-color: #ffffff14 !important;
+}
+:root:not([data-theme="light"]) .pm-discover {
+  --pm-fg: #f0f3f2;
+  --pm-muted: #b6c1be;
+  --pm-faint: #a0adab;
+  --pm-line: #ffffff21;
+  --pm-line-strong: #ffffff34;
+  --pm-green: #84e7bc;
+}
+.lavorai-app-shell .pm-discover { max-width: 1440px; gap: 12px; padding-block-start: 16px; }
+.pm-discover .discover-toolbar { justify-content: center; gap: 10px 18px; }
+.pm-discover .discover-toolbar .pm-seg { background: transparent; padding: 0; border: 0; border-radius: 0; gap: 10px; }
+.pm-discover .discover-toolbar .pm-seg button { background: transparent; border: 0; border-radius: 0; border-bottom: 2px solid transparent; box-shadow: none; }
+.pm-discover .discover-toolbar .pm-seg button[aria-pressed="true"] { border-bottom-color: var(--pm-green); }
+.lavorai-app-shell .pm-discover .discover-selection {
+  flex: 1 0 100%; justify-content: center; flex-wrap: wrap; margin: 0; gap: 3px 12px;
+}
+.lavorai-app-shell .pm-discover .discover-layout { grid-template-columns: minmax(0, 1fr) minmax(260px, 30%); gap: 24px; }
+.lavorai-app-shell .pm-discover .discover-main { min-width: 0; }
+.lavorai-app-shell .pm-discover .discover-deck {
+  max-width: 474px;
+  width: min(100% - 24px, 474px);
+  aspect-ratio: auto;
+  height: clamp(405px, calc(100dvh - 297px), 510px);
+  margin: 5px auto 16px;
+  isolation: isolate;
+}
+.pm-discover .discover-deck-layer.is-mid { transform: translate(-13px, 8px) rotate(-4deg) scale(.96); }
+.pm-discover .discover-deck-layer.is-back { transform: translate(15px, 12px) rotate(4deg) scale(.95); }
+:root:not([data-theme="light"]) .pm-discover .discover-deck-layer { background: #23322d; border-color: #a8d7c83d; }
+:root:not([data-theme="light"]) .lavorai-app-shell .pm-discover .discover-card {
+  background: linear-gradient(140deg, #313c39, #222b29 61%, #253831);
+  border-color: #b6ded360;
+  box-shadow: 0 13px 30px #040e0c65, inset 0 1px 0 #ffffff17;
+}
+.lavorai-app-shell .pm-discover .discover-card { padding: clamp(16px, 2.2vw, 29px); gap: 14px; }
+.lavorai-app-shell .pm-discover .discover-card-heading { padding-right: 0; }
+.lavorai-app-shell .pm-discover .discover-card h2 {
+  font-size: clamp(18px, 2vw, 24px); flex-shrink: 0; -webkit-line-clamp: 3; overflow-wrap: anywhere;
+}
+.lavorai-app-shell .pm-discover .discover-description { font-size: 13px; }
+.lavorai-app-shell .pm-discover .discover-facts {
+  margin-bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  border: 0;
+  border-block: 1px solid var(--pm-line);
+  border-radius: 0;
+  padding: 8px 0;
+  flex-shrink: 0;
+}
+.lavorai-app-shell .pm-discover .discover-facts > div,
+.lavorai-app-shell .pm-discover .discover-facts > div + div {
+  padding: 4px 0;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.15fr);
+  gap: 8px;
+  border: 0;
+}
+.pm-discover .discover-facts dt { color: var(--pm-muted); font-size: 12px; }
+.pm-discover .discover-facts dd { margin: 0; color: var(--pm-fg); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.lavorai-app-shell .pm-discover .discover-actions {
+  display: grid; grid-template-columns: repeat(4, minmax(0,1fr));
+  justify-items: center; gap: 4px 8px; max-width: 384px; margin-top: 12px;
+}
+.lavorai-app-shell .pm-discover .discover-actions :is(.pm-btn-ghost, .pm-btn-primary) {
+  display: grid; justify-items: center; gap: 6px; min-width: 0; min-height: 0; height: auto;
+  padding: 2px 3px; background: transparent; border: 0; box-shadow: none;
+  color: var(--pm-fg); font-size: 11.5px; line-height: 1.2;
+}
+.pm-discover .discover-action-icon {
+  display: grid; place-items: center; width: 43px; height: 43px;
+  border: 1px solid var(--pm-line-strong); border-radius: 50%;
+  background: var(--pm-card);
+}
+.pm-discover .discover-actions button:is(:hover, [aria-pressed="true"]) .discover-action-icon { border-color: var(--pm-green); color: var(--pm-green); }
+.pm-discover .discover-actions .pm-btn-primary .discover-action-icon { background: #88e4bb; color: #152e27; border-color: #88e4bb; }
+.lavorai-app-shell .pm-discover .discover-layout > aside { gap: 10px; padding-left: 18px; border-left: 1px solid var(--pm-line); min-width: 0; }
+.lavorai-app-shell .pm-discover .discover-layout > aside .workspace-panel {
+  background: transparent; border: 0; border-radius: 0; border-bottom: 1px solid var(--pm-line); padding: 8px 0 12px;
+}
+.lavorai-app-shell .pm-discover .discover-layout > aside h2 { font-size: 14px; }
+.pm-discover .discover-affinity h2 strong { color: var(--pm-green); }
+.pm-discover .discover-affinity progress { display: block; width: 100%; height: 6px; margin: 10px 0; accent-color: var(--pm-green); }
+.pm-discover .discover-affinity progress::-webkit-progress-bar { background: var(--pm-line); border-radius: 999px; }
+.pm-discover .discover-affinity progress::-webkit-progress-value { background: var(--pm-green); border-radius: 999px; }
+.pm-discover .discover-affinity progress::-moz-progress-bar { background: var(--pm-green); border-radius: 999px; }
+@media (max-width: 880px) {
+  .lavorai-app-shell .pm-discover .discover-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .lavorai-app-shell .pm-discover .discover-layout > aside { padding-left: 0; border-left: 0; border-top: 1px solid var(--pm-line); }
+}
+@media (max-width: 640px) {
+  .lavorai-app-shell .pm-discover .discover-deck { width: calc(100% - 16px); min-height: 0; height: 414px; }
+  .lavorai-app-shell .pm-discover .discover-card { padding: 14px; gap: 10px; }
+  .pm-discover .discover-deck-layer.is-mid { transform: translate(-7px, 5px) rotate(-2deg) scale(.98); }
+  .pm-discover .discover-deck-layer.is-back { transform: translate(7px, 8px) rotate(2deg) scale(.97); }
+}
+/* The top bar already names the route. Keep one accessible page heading. */
+.pm-discover .discover-page-heading {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pm-discover .match-explanation h3 { margin-top: 9px; }
+.pm-discover .match-explanation p { margin: 3px 0; }
+@media (min-width: 881px) {
+  .pm-discover .discover-toolbar { width: calc(70% - 24px); }
+}

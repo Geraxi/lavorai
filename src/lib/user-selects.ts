@@ -8,7 +8,7 @@ export const accessUserSelect = {
   tier: true,
   createdAt: true,
   trialEndsAt: true,
-  trialGraceEndsAt: true,
+  trialGraceEndsAt: true, trialExtensionEndsAt: true,
   subscriptionStatus: true,
 } satisfies Prisma.UserSelect;
 
@@ -20,6 +20,7 @@ export const sessionUserSelect = {
   name: true,
   emailVerified: true,
   privacyConsentAt: true,
+  pausedUntil: true,
   subscriptionStatus: true,
   stripeCustomerId: true,
   stripeSubscriptionId: true,

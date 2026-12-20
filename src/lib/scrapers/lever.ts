@@ -1,5 +1,6 @@
 import type { JobListItem } from "@/lib/adzuna";
-import { cleanHtmlText } from "./html-clean";
+import { companyWebsiteFromPublishedSource } from "@/lib/recruiter-email";
+import { storedJobDescription } from "./posting-description";
 
 /**
  * Lever public Postings API. Nessuna auth richiesta.
@@ -26,6 +27,7 @@ export interface LeverPosting {
     allLocations?: string[];
   };
   workplaceType?: string;
+  lists?: Array<{ text?: string; content?: string }>;
 }
 
 export async function fetchLeverJobs(
@@ -75,14 +77,20 @@ export async function fetchLeverMulti(
   return out;
 }
 
+/** Employer site from Lever description HTML / JSON-LD. Never a tenant slug. */
+export function leverCompanyWebsite(p: Pick<LeverPosting, "description" | "descriptionPlain" | "hostedUrl">, companyName: string): string | null {
+  return companyWebsiteFromPublishedSource(p.description ?? "", companyName, p.hostedUrl)
+    ?? companyWebsiteFromPublishedSource(p.descriptionPlain ?? "", companyName, p.hostedUrl);
+}
+
 function mapPosting(
   p: LeverPosting,
   companyName: string,
   companySlug?: string,
 ): JobListItem | null {
-  const description = cleanHtmlText(
-    p.descriptionPlain ?? p.description ?? "",
-  ).slice(0, 2000);
+  const description = storedJobDescription(
+    [p.descriptionPlain ?? p.description ?? "", ...(p.lists ?? []).map((l) => [l.text, l.content].filter(Boolean).join("\n"))].join("\n"),
+  );
   const location =
     p.categories?.location ??
     (p.categories?.allLocations && p.categories.allLocations[0]) ??
@@ -102,6 +110,7 @@ function mapPosting(
     location,
     description,
     url: p.hostedUrl,
+    companyWebsite: leverCompanyWebsite(p, companyName),
     contractType: p.categories?.commitment ?? null,
     remote:
       (p.workplaceType ?? "").toLowerCase() === "remote" ||

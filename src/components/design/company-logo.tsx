@@ -7,6 +7,7 @@
  */
 
 import { CompanyLogoImage } from "./company-logo-image";
+import "./company-logo.css";
 
 const PALETTE = [
   "#EF3E42", "#FE5FA3", "#1B3C89", "#0A0A0A", "#7E3FF2",
@@ -46,9 +47,9 @@ export function companyDomainGuess(name: string | null | undefined): string | nu
   return `${cleaned}.com`;
 }
 
-/** Host di ATS/aggregatori: NON sono il dominio dell'azienda. */
+/** Host di ATS/aggregatori / TLD riservati: NON sono il dominio dell'azienda. */
 const NOT_COMPANY_HOST =
-  /greenhouse\.io|lever\.co|workable\.com|ashbyhq\.com|smartrecruiters\.com|recruitee\.com|personio\.|teamtailor\.com|bamboohr\.com|adzuna\.|linkedin\.com|indeed\.|eures\.europa\.eu|europa\.eu|infojobs\.|glassdoor\.|jooble\.|randstad\.|adecco\.|gigroup\.|manpower\.|example\.com/i;
+  /greenhouse\.io|lever\.co|workable\.com|ashbyhq\.com|smartrecruiters\.com|recruitee\.com|personio\.|teamtailor\.com|bamboohr\.com|adzuna\.|linkedin\.com|indeed\.|eures\.europa\.eu|europa\.eu|infojobs\.|glassdoor\.|jooble\.|randstad\.|adecco\.|gigroup\.|manpower\.|example\.com|\.invalid$|\.test$|\.localhost$/i;
 
 /**
  * Domini candidati per il logo, in ordine: dominio reale dell'annuncio
@@ -101,17 +102,16 @@ export function CompanyLogo({
   // Fallback puro: bubble colorato con iniziali (RSC-compatible).
   return (
     <div
-      className="flex flex-none items-center justify-center font-semibold text-white"
+      className="company-logo"
       style={{
         background: c,
         width: size,
         height: size,
         fontSize: Math.max(10, size * 0.42),
-        letterSpacing: "-0.02em",
         borderRadius: rounded,
       }}
     >
-      {initials}
+      <span className="company-logo__initials">{initials}</span>
     </div>
   );
 }

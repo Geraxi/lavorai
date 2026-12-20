@@ -44,7 +44,13 @@ export interface AdzunaJob {
   created: string;
 }
 
-export type JobListItem = Omit<Job, "cachedAt" | "closedAt" | "protectedCategory"> & { closedAt?: Date | null; protectedCategory?: boolean };
+export type JobListItem = Omit<Job, "applicationFormCapability" | "catalogueCheckedAt" | "publicationVerifiedAt" | "cachedAt" | "closedAt" | "protectedCategory" | "recruiterEmailSourceUrl" | "companyWebsite" | "descriptionFetchedAt" | "descriptionFetchAttempts" | "descriptionFetchRetryAt"> & {
+  publicationVerifiedAt?: Date;
+  closedAt?: Date | null;
+  protectedCategory?: boolean;
+  recruiterEmailSourceUrl?: string | null;
+  companyWebsite?: string | null;
+};
 
 interface AdzunaSearchResponse {
   count: number;

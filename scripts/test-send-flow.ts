@@ -5,6 +5,7 @@ import { applicationDeliveryView } from "../src/lib/application-delivery-view";
 async function main() {
   process.env.DATABASE_URL = "postgresql://synthetic:synthetic@127.0.0.1:59999/test_only";
   process.env.DIRECT_URL = process.env.DATABASE_URL;
+  process.env.RECRUITER_EMAIL_FALLBACK_ENABLED = "on";
   const { sendRecruiterEmailOnce } = await import("../src/lib/recruiter-delivery");
   const input = { applicationId: "synthetic", attemptKey: "attempt-1", recipient: "jobs@acme.invalid", recipientProvenanceJson: "{}",
     payload: { from: "test@example.invalid", to: "must-be-overridden@example.invalid", subject: "Test", text: "Synthetic" } };
@@ -13,6 +14,8 @@ async function main() {
     let sends = 0;
     const result = await sendRecruiterEmailOnce(input, {
       withinQuota: async (_kind, _to, fn) => { await fn(); return { sent: true, reason: null }; },
+      recipientDomainAllowed: async () => ({ allowed: true, reason: null, domain: "acme.invalid", used: 0, limit: 12 }),
+      findAttempt: async () => null,
       createAttempt: async () => { events.push("persist"); if (duplicate) throw Object.assign(new Error("duplicate"), { code: "P2002" }); return { id: "attempt-1" } as any; },
       send: async (payload, key) => { sends++; assert.equal(events[0], "persist"); assert.equal(payload.to, input.recipient); assert.equal(key, input.attemptKey); if (throws) throw new Error("socket lost"); return response; },
       accepted: async () => { events.push("accepted"); },
@@ -38,6 +41,8 @@ async function main() {
   const gateEvents: string[] = [];
   const denied = await sendRecruiterEmailOnce({ ...input, beforeSend: async () => { gateEvents.push("gate"); return false; } }, {
     withinQuota: async (_kind, _to, fn) => { await fn(); gateEvents.push("quota-recorded"); return { sent: true, reason: null }; },
+    recipientDomainAllowed: async () => ({ allowed: true, reason: null, domain: "acme.invalid", used: 0, limit: 12 }),
+    findAttempt: async () => null,
     createAttempt: async () => { gateEvents.push("persist"); return { id: "gate-attempt" } as any; },
     send: async () => { throw new Error("Denied eligibility must not contact provider"); },
     accepted: async () => { throw new Error("Denied eligibility must not be accepted"); },
@@ -52,6 +57,8 @@ async function main() {
     globalThis.fetch = async () => { throw new Error("Synthetic connection lost after request"); };
     const result = await sendRecruiterEmailOnce(input, {
       withinQuota: async (_kind, _to, fn) => { await fn(); return { sent: true, reason: null }; },
+      recipientDomainAllowed: async () => ({ allowed: true, reason: null, domain: "acme.invalid", used: 0, limit: 12 }),
+      findAttempt: async () => null,
       createAttempt: async () => ({ id: "synthetic-sdk" } as any), accepted: async () => { throw new Error("not expected"); },
       uncertain: async (_id, rejected) => { assert.notEqual(rejected, true); },
     });
@@ -64,6 +71,7 @@ async function main() {
   assert.equal(applicationDeliveryView({ ...base, emailAttempts: [{ status: "bounced", providerEmailId: "id" }] }).phase, "failed");
   const uncertain = applicationDeliveryView({ ...base, status: "ready_to_apply", submitConfirmation: "UNCONFIRMED" });
   assert.equal(uncertain.phase, "unconfirmed"); assert(!uncertain.label.includes("NON inviata"));
+  assert.equal(applicationDeliveryView({ ...base, confirmedAt: "2026-10-24T12:00:00Z" }).phase, "confirmed");
   const worker = readFileSync("src/lib/application-worker.ts", "utf8");
   assert.match(worker, /: \{ status: "applying", submitConfirmation: "SUBMISSION_STARTED" \}/,
     "Late failure cannot downgrade a concurrently reconciled success");

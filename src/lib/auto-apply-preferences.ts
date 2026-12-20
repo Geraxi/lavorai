@@ -143,6 +143,8 @@ export interface LocationMatchOptions {
    * their home country is a place they want to work even when the location
    * list holds only towns. */
   acceptsRemote?: boolean;
+  /** Curated country of the company's board (seedCompanyCountry), if known. */
+  companyCountry?: string | null;
 }
 
 /** "(Bangkok - Based, Relocation Provided)", "London-based": a place the
@@ -171,12 +173,19 @@ export function locationPreferenceMismatch(
   // Aggregators join location parts with "·" ("Remote · Remote",
   // "Remote · EMEA"). Split and de-duplicate so a doubled bare "Remote" is
   // classified like a bare "Remote" (unverified), never as a region.
-  let location = Array.from(new Set((job.location ?? "").toLowerCase().split(/\s*·\s*/)
-    .map((part) => part.trim()).filter(Boolean))).join(", ");
+  const parts = Array.from(new Set((job.location ?? "").toLowerCase().split(/\s*·\s*/)
+    .map((part) => part.trim()).filter(Boolean)));
+  // "Anywhere in France, Belgium, Spain · European Union" (Ashby): the
+  // "anywhere in" part lists the countries; the other parts are only the
+  // board's region rollup and must not widen the scope to the whole EU.
+  const anywhereIn = parts.map((part) => part.match(/^anywhere in\s+(?!(?:the\s+)?world\b)(.+)$/)?.[1]).find(Boolean);
+  let location = anywhereIn ?? parts.join(", ");
   if (!location) return "location_unverified";
-  const remote = job.remote || /\b(remot[eo]|fully remote|anywhere|worldwide)\b/i.test(location);
-  let worldwide = /\b(anywhere|worldwide|global|work from anywhere)\b/i.test(location);
-  const bareRemote = remote && !worldwide && /^(?:fully\s+)?remot[eo]\s*$/i.test(location);
+  const remote = job.remote || !!anywhereIn || /\b(remot[eo]|fully remote|anywhere|worldwide)\b/i.test(location);
+  // "Anywhere in France" is remote within one country, not worldwide: only a
+  // bare "anywhere" (not followed by "in <place>") opens the job to everyone.
+  let worldwide = /\b(anywhere(?!\s+in\s+(?!(?:the\s+)?world\b))|worldwide|global)\b/i.test(location);
+  const bareRemote = remote && !worldwide && /^(?:fully\s+)?remot[eo](?:\s+job)?(?:,\s*remot[eo](?:\s+job)?)*\s*$/i.test(location);
   // A bare "Remote" field: read the scope the posting itself states.
   let scopedFromText = false;
   if (bareRemote) {
@@ -217,11 +226,27 @@ export function locationPreferenceMismatch(
     // "Remote" alone says nothing about geographic eligibility. Do not turn a
     // remote flag into permission for US-only or otherwise restricted vacancies.
     if (aliases && inLocation(aliases)) return null;
+    // City preference ("Milano") vs a country-level listing ("Italia",
+    // "Italy"): the job is open anywhere in the user's own country.
+    if (!remotePref && !restrictions) {
+      const cc = matchCity(pref)?.cc;
+      const countryNames = cc ? (COUNTRY_REGION_NAMES[cc] ?? []) : [];
+      if (countryNames.some((n) => location.trim() === n.toLowerCase())) return null;
+    }
     // Bare "Remote" field whose explicit eligibility sentence names this
     // preference's region ("Candidates must be based in the US").
     if (remotePref && aliases && bareRemote && restrictions) return null;
   }
-  if (bareRemote && !scopedFromText && !restrictions) return "location_unverified";
+  if (bareRemote && !scopedFromText && !restrictions) {
+    // A bare "Remote" from a company whose board is curated as EU-based is
+    // remote from the EU for a user who wants remote and lives in the EU.
+    // Discovered tenants have no reliable country: they stay unverified.
+    const cc = opts.companyCountry?.toUpperCase();
+    const wantsRemote = hasRemotePref || !!opts.acceptsRemote;
+    const homeEu = homeCountries(prefs).some((h) => EU_COUNTRIES.has(h));
+    if (wantsRemote && homeEu && cc && (cc === "EU" || EU_COUNTRIES.has(cc))) return null;
+    return "location_unverified";
+  }
   return "location";
 }
 
@@ -245,12 +270,11 @@ export function annualSalaryEur(value: number | null | undefined): number {
 
 export function autoApplyPreferenceMismatch(
   job: { location: string | null; remote: boolean; title: string; contractType: string | null;
-    description: string; salaryMin: number | null; salaryMax: number | null },
+    description: string; salaryMin: number | null; salaryMax: number | null; source?: string; sourceSlug?: string | null },
   prefs: { employmentType: string; salaryMin: number; sourcesJson?: string | null }, locationPrefs: string[],
 ): "location" | "location_unverified" | "employment" | "salary" | null {
-  const acceptsRemote = parsePreferenceList(prefs.sourcesJson)?.some((mode) => mode.toLowerCase() === "remoto") ?? false;
-  const locationReason = locationPreferenceMismatch(job, locationPrefs, { acceptsRemote });
-  if (locationReason) return locationReason;
+  // Location is a soft signal (locationPreferenceMismatch) used for ranking,
+  // never a hard reject. Role match + score threshold remain the gates.
   const employment = prefs.employmentType ?? "employee";
   if (employment !== "both") {
     const primary = `${job.title} ${job.contractType ?? ""}`.toLowerCase();
@@ -263,6 +287,14 @@ export function autoApplyPreferenceMismatch(
   const jobTop = annualSalaryEur(job.salaryMax ?? job.salaryMin ?? 0);
   if (prefs.salaryMin > 0 && jobTop > 0 && jobTop < prefs.salaryMin * 1000) return "salary";
   return null;
+}
+
+/** True when the user listed remote / hybrid (or home office) as a work-mode preference. */
+export function prefersRemoteOrHybrid(prefs: string[] | string | null | undefined): boolean {
+  const list = Array.isArray(prefs)
+    ? prefs
+    : parsePreferenceList(typeof prefs === "string" ? prefs : null) ?? [];
+  return list.some((p) => /^(?:remote|remoto|hybrid|ibrido|home\s*office|homeoffice)\b/i.test(p.trim()));
 }
 
 export function isAvoidedCompany(company: string | null, avoided: string | null): boolean {

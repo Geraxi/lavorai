@@ -6,6 +6,8 @@ import { createHmac } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { notSubmitted } from "../src/lib/proof-of-send";
+import { asWorkLease, liveLeaseFields } from "../src/lib/application-lease";
 
 async function main() {
   // Synthetic localhost only. Never consume ambient production credentials.
@@ -22,10 +24,15 @@ async function main() {
   process.env.DATABASE_URL = fixtureUrl ?? `postgresql://postgres:password@127.0.0.1:${port}/postgres?connection_limit=16`;
   process.env.DIRECT_URL = process.env.DATABASE_URL;
   (process.env as Record<string, string>).NODE_ENV = "test";
+  process.env.RECRUITER_EMAIL_FALLBACK_ENABLED = "on";
   process.env.RESEND_API_KEY = "re_synthetic_test_only";
   process.env.INBOUND_EMAIL_DOMAIN = "inbound.example.invalid";
   process.env.RESEND_FROM_OVERRIDE = "LavorAI <notifications@example.invalid>";
   process.env.RESEND_WEBHOOK_SECRET = `whsec_${Buffer.from("local-test-signature-key").toString("base64")}`;
+  // Existing send/receive cases expect a live forward. Fail-closed hold (unset
+  // cutoff) would mark every reply held and skip the provider POST.
+  process.env.USER_NOTIFICATIONS_HOLD = "false";
+  process.env.USER_NOTIFICATIONS_NOT_BEFORE = "2026-01-01T00:00:00.000Z";
   const dir = await mkdtemp(join(tmpdir(), "lavorai-send-reply-postgres-"));
   let pg: { initialise(): Promise<void>; start(): Promise<void>; stop(): Promise<void> } | undefined;
   if (!fixtureUrl) {
@@ -86,6 +93,8 @@ async function main() {
     const { POST: webhook } = await import("../src/app/api/webhooks/resend/route");
     const { NextRequest } = await import("next/server");
     const now = new Date();
+    const workLease = asWorkLease(now, "pg-email-failure-lease");
+    const leaseExpiresAt = new Date(+now + 10 * 60_000);
     const user = await db.user.create({ data: { id: "synthetic-user", email: "candidate@example.invalid", tier: "pro", emailVerified: now, privacyConsentAt: now,
       subscriptionStatus: "active", currentPeriodEnd: new Date(+now + 86400000), preferences: { create: { autoApplyMode: "auto" } } } });
     const job = await db.job.create({ data: { externalId: "synthetic-job", source: "synthetic", title: "Product Designer", company: "Acme", description: "Synthetic role", url: "https://acme.example.invalid/jobs/1" } });
@@ -138,12 +147,33 @@ async function main() {
     assert.equal(reply.forwardStatus, "sent"); assert.equal(reply.kind, "colloquio");
     console.log("PASS PostgreSQL: concurrent duplicate inbound creates one owner-scoped visible reply, increments once and forwards once.");
 
+    process.env.USER_NOTIFICATIONS_HOLD = "true";
+    const heldInbound = {
+      ...inbound,
+      data: { ...inbound.data, email_id: "inbound-held-pg", subject: "Interview slots?", text: "Could you share two slots next week?" },
+      providerEventId: "inbound-event-held",
+    };
+    const forwardsBeforeHold = forwarded.size;
+    await processInboundReply(heldInbound);
+    const heldReply = await db.applicationReply.findFirstOrThrow({ where: { providerMessageId: "inbound-held-pg" } });
+    assert.equal(heldReply.notifyStatus, "held");
+    assert.equal(heldReply.forwardStatus, "pending");
+    assert.equal(heldReply.forwardStartedAt, null);
+    assert.equal((await db.application.findUniqueOrThrow({ where: { id: app.id } })).replyCount, 2, "apply-to-application still runs while held");
+    assert.equal(forwarded.size, forwardsBeforeHold, "hold must not call the provider");
+    process.env.USER_NOTIFICATIONS_HOLD = "false";
+    await processInboundReply(heldInbound);
+    await retryPendingReplyForwards(20);
+    assert.equal((await db.applicationReply.findFirstOrThrow({ where: { providerMessageId: "inbound-held-pg" } })).notifyStatus, "held");
+    assert.equal(forwarded.size, forwardsBeforeHold, "held rows are not sent after the hold is lifted");
+    console.log("PASS PostgreSQL: hold marks reply pending/held with zero forwards; lift does not send the backlog.");
+
     for (const [suffix, subject, text, from] of [
       ["receipt", "Application received", "We have received your application. Do not reply to this email.", "noreply@acme.example.invalid"],
       ["bounce", "Mail delivery failed", "Delivery failure", "mailer-daemon@acme.example.invalid"],
       ["otp", "Security code", "Your verification code is 654321.", "no-reply@greenhouse.io"],
     ]) await processInboundReply({ ...inbound, data: { ...inbound.data, email_id: `inbound-${suffix}`, subject, text, from }, providerEventId: `event-${suffix}` });
-    assert.equal((await db.application.findUniqueOrThrow({ where: { id: app.id } })).replyCount, 1);
+    assert.equal((await db.application.findUniqueOrThrow({ where: { id: app.id } })).replyCount, 2, "receipts/bounces/OTP must not increment past the two human interviews");
     const otp = await db.applicationReply.findFirstOrThrow({ where: { providerMessageId: "inbound-otp" } });
     assert.equal(otp.isSecurityCode, true); assert.equal(otp.forwardStatus, "skipped");
     console.log("PASS PostgreSQL: receipts/bounces/OTP never inflate human replies; machine security code remains hidden and unforwarded.");
@@ -194,18 +224,37 @@ async function main() {
       ts.forEachChild(node, visit);
     }
     visit(ast); assert.ok(failureWrite);
+    assert.match(failureWrite, /notSubmitted\(/, "Worker email-failure write must use the shared proof-of-send helper");
     const executeFailure = new vm.Script(`(async () => { ${failureWrite}; })()`, { filename: "actual-worker-email-failure-write" });
-    await executeFailure.runInNewContext({ prisma: db, applicationId: raceApp.id, workToken: now, delivered: { kind: "uncertain" }, NOT_SUBMITTED: "NOT_SUBMITTED", Date });
+    const failureContext = {
+      prisma: db,
+      applicationId: raceApp.id,
+      workToken: workLease,
+      delivered: { kind: "uncertain" } as { kind: string; reason?: string },
+      NOT_SUBMITTED: "NOT_SUBMITTED",
+      notSubmitted,
+      liveLeaseFields,
+      Date,
+    };
+    await executeFailure.runInNewContext(failureContext);
     assert.equal((await db.application.findUniqueOrThrow({ where: { id: raceApp.id } })).status, "success", "Stale failure cannot overwrite reconciled success");
     assert.equal((await reconcileAcceptedApplicationEmails()).reconciled, 0);
     assert.equal((await db.applicationSession.findUniqueOrThrow({ where: { id: raceSession.id } })).sentCount, 1);
     console.log("PASS independent PostgreSQL review: actual worker ambiguous-outcome write cannot downgrade concurrent reconciled success or double-increment round.");
-    const deniedApp = await db.application.create({ data: { userId: user.id, jobId: job.id, portal: "email", status: "ready_to_apply", submitConfirmation: "UNCONFIRMED", startedAt: now } });
+    const deniedApp = await db.application.create({ data: { userId: user.id, jobId: job.id, portal: "email", status: "ready_to_apply", submitConfirmation: "UNCONFIRMED", startedAt: now, leaseToken: workLease.leaseToken, leaseExpiresAt } });
     const deniedAttempt = await delivery.createApplicationEmailAttempt({ applicationId: deniedApp.id, attemptKey: `application-${deniedApp.id}-${now.getTime()}`, recipient: submission.recipient });
     await delivery.recordApplicationEmailUncertain(deniedAttempt.id, true);
-    await executeFailure.runInNewContext({ prisma: db, applicationId: deniedApp.id, workToken: now, delivered: { kind: "not_sent", reason: "current_gate_blocked" }, NOT_SUBMITTED: "NOT_SUBMITTED", Date });
+    await executeFailure.runInNewContext({
+      ...failureContext,
+      applicationId: deniedApp.id,
+      delivered: { kind: "not_sent", reason: "current_gate_blocked" },
+    });
     assert.equal((await db.application.findUniqueOrThrow({ where: { id: deniedApp.id } })).submitConfirmation, "NOT_SUBMITTED", "Proven denied email send can release its own held fence");
-    await executeFailure.runInNewContext({ prisma: db, applicationId: raceApp.id, workToken: now, delivered: { kind: "not_sent", reason: "current_gate_blocked" }, NOT_SUBMITTED: "NOT_SUBMITTED", Date });
+    await executeFailure.runInNewContext({
+      ...failureContext,
+      applicationId: raceApp.id,
+      delivered: { kind: "not_sent", reason: "current_gate_blocked" },
+    });
     assert.equal((await db.application.findUniqueOrThrow({ where: { id: raceApp.id } })).status, "success", "Known no-send cannot overwrite another accepted attempt");
     console.log("PASS PostgreSQL: final email gate denial remains proven NOT_SUBMITTED without erasing accepted or uncertain outcomes.");
 

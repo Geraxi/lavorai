@@ -3,6 +3,8 @@ export type { VerifiedSubmissionReceipt as SubmissionReceipt } from "../submissi
 import type { Browser, Page } from "playwright";
 import type { CVProfile } from "@/lib/cv-profile-types";
 import type { ApplicationAnswers } from "@/lib/application-answers";
+import type { SubmissionAttemptEvidence } from "./submission-attempt-evidence";
+export type { SubmissionAttemptEvidence } from "./submission-attempt-evidence";
 
 /**
  * Portal Adapter: plug-in che sa come compilare il form di candidatura
@@ -24,6 +26,10 @@ export interface ApplyInput {
   userEmail: string;
   /** Telefono fallback (account/preferences) se profile.phone vuoto. */
   userPhone?: string;
+  /** Display name from User.name — fallback when CVProfile first/last are empty. */
+  userName?: string;
+  /** LavorAI privacy consent timestamp. Required privacy/GDPR checkboxes may be auto-checked when set. */
+  privacyConsentAt?: Date | string | null;
   /** Path locale del CV (assicurato via ensureLocalPath nel worker) */
   cvLocalPath: string;
   /** Path locale della cover letter (opzionale per alcuni ATS) */
@@ -34,6 +40,10 @@ export interface ApplyInput {
   jobUrl: string;
   /** "dryRun" → non preme submit, solo verifica che il form si compili */
   dryRun: boolean;
+  /** Branded ATS-test token. Ordinary callers cannot construct it. */
+  atsTestAuth?: unknown;
+  atsTestOwnerUserId?: string;
+  atsTestJobSource?: string;
   /** Fresh worker authorization immediately before the irreversible submission. */
   beforeSubmit?: () => Promise<boolean>;
   /** Greenhouse only: called on the blank public form, before filling any
@@ -54,6 +64,11 @@ export interface ApplyInput {
   userEnglishLevel?: string | null;
   userNoticePeriod?: string | null;
   userHighestEducation?: string | null;
+  /** UserPreferences.availableFrom / portfolioUrl, typed by the user. */
+  userAvailableFrom?: string | null;
+  userPortfolioUrl?: string | null;
+  /** User.euAuthorized only when the user submitted it (onboarded); else null. */
+  userEuAuthorized?: boolean | null;
   /** Application ID — opzionale, usato solo per naming canary asset
    *  (es. screenshot Blob filename). Non strettamente necessario per
    *  l'apply normale. */
@@ -63,11 +78,15 @@ export interface ApplyInput {
   autonomous?: boolean;
   /** Desired job location only; never a fallback for current residence. */
   preferredCity?: string | null;
+  /** True when the user listed remote / hybrid in location preferences. */
+  workRemote?: boolean | null;
   /** Dati dell'annuncio per le domande aperte ("perché noi?"). */
   jobTitle?: string | null;
   company?: string | null;
   jobDescription?: string | null;
   jobLocation?: string | null;
+  /** Catalogue source (greenhouse/lever/…) for "how did you hear" when unset. */
+  jobSource?: string | null;
   /** L'utente è iscritto alle categorie protette (L. 68/99). */
   protectedCategory?: boolean | null;
   /** Callback: risposte usate nel form (utente/profilo/regole/AI), per
@@ -75,10 +94,19 @@ export interface ApplyInput {
   onAiAnswers?: (answers: Array<{ label: string; kind: string; answer: string; source: "user" | "profile" | "ai" | "rule" | "assumed" }>) => void;
 }
 
+/** Captured ATS submit network response (truncated for canaryLog). */
+export interface SubmitNetworkEvidence {
+  url: string;
+  operation?: string;
+  httpStatus: number;
+  /** First ~2KB of the response body. */
+  body: string | null;
+}
+
 /**
- * Canary debug payload: ritornato dall'adapter quando CANARY_DEBUG=1.
- * Il worker lo serializza su Application.canaryLog per ispezione.
- * Risponde alla domanda: "il submit è davvero andato in porto?".
+ * Submit evidence persisted on Application.canaryLog for every portal
+ * attempt (Ashby, Greenhouse, …). Screenshot URLs are present only when
+ * Vercel Blob is configured.
  */
 export interface CanaryLog {
   /** Filename effettivo del CV attaccato all'input file (read da
@@ -99,18 +127,25 @@ export interface CanaryLog {
   }>;
   /** HTTP response status della POST di submission (null se nessuna POST). */
   submitHttpStatus: number | null;
-  /** Body excerpt (primi 800 char) della response. */
+  /** Body excerpt (primi ~2KB) della response. */
   submitHttpBody: string | null;
   /** URL prima del submit. */
   urlBeforeSubmit: string;
   /** URL dopo il submit. */
   urlAfterSubmit: string;
-  /** Body innerText post-submit (primi 800 char) — per spotting "thank
-   *  you" / error banner / nothing. */
+  /** Visible page text after the click (truncated). */
   bodyTextAfterSubmit: string;
+  /** All captured application-write responses in this click window. */
+  submitResponses?: SubmitNetworkEvidence[];
   /** Timestamp ISO del capture. */
   capturedAt: string;
 }
+
+export type RecruiteeOfferValidation = {
+  requiredFields: string[];
+  unsupportedRequired: string[];
+  wouldAcceptRealSubmit: boolean;
+};
 
 export type ApplyOutcome =
   | {
@@ -119,6 +154,8 @@ export type ApplyOutcome =
       confirmation?: string;
       receipt?: SubmissionReceipt;
       canary?: CanaryLog;
+      attemptEvidence?: SubmissionAttemptEvidence;
+      offerValidation?: RecruiteeOfferValidation;
     }
   | {
       ok: false;
@@ -130,9 +167,20 @@ export type ApplyOutcome =
         | "captcha"
         | "validation_failed"
         | "unknown_error"
-        | "submission_unconfirmed";
+        | "submission_unconfirmed"
+        | "login_required"
+        | "not_eligible"
+        | "stuck"
+        | "unsafe_permissions"
+        | "sso_required"
+        | "marketplace"
+        | "id_verification"
+        | "not_a_job_application";
       error: string;
       canary?: CanaryLog;
+      attemptEvidence?: SubmissionAttemptEvidence;
+      refusedBeforeSubmit?: boolean;
+      offerValidation?: RecruiteeOfferValidation;
     }
   | {
       // Form trovato e compilato per quanto possibile, ma restano campi
@@ -145,6 +193,7 @@ export type ApplyOutcome =
       /** Diagnostica: cosa ha fatto l'AI-answer (per capire i fallimenti prod). */
       debug?: string;
       canary?: CanaryLog;
+      attemptEvidence?: SubmissionAttemptEvidence;
     };
 
 /** Domanda obbligatoria di un form che richiede input dell'utente. */
@@ -164,6 +213,11 @@ export interface PortalAdapter {
   label: string;
   /** true se questo adapter gestisce l'URL passato */
   matches(url: string): boolean;
+  /**
+   * False when apply() is HTTP-only and ignores `page` (Recruitee careers API).
+   * Default is true: the worker launches Chromium. Not a TLS/HTTPS switch.
+   */
+  requiresBrowser?: boolean;
   /** Esegue la candidatura. Il worker gestisce il browser / ensureLocalPath. */
   apply(page: Page, input: ApplyInput): Promise<ApplyOutcome>;
 }

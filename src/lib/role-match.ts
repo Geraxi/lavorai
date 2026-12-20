@@ -45,8 +45,24 @@ const STOPWORDS = new Set([
   "contract",
 ]);
 
-function tokenize(s: string): string[] {
+/** "Full-Stack"/"Full Stack"/"Fullstack" are one word for matching. */
+export function canonicalCompounds(s: string): string {
   return s
+    .replace(/\bfull[\s-]?stack\b/gi, "fullstack")
+    .replace(/\bfront[\s-]?end\b/gi, "frontend")
+    .replace(/\bback[\s-]?end\b/gi, "backend");
+}
+
+/** Developer, Dev and Engineer name the same job in titles ("Full-Stack
+ * Developer" = "Fullstack Engineer"). "Engineering"/"Development" are not
+ * included: they are departments ("Engineering Manager"). */
+export const ENGINEER_SYNONYMS = new Set([
+  "engineer", "engineers", "developer", "developers", "dev", "devs",
+  "sviluppatore", "sviluppatori", "sviluppatrice", "programmer", "programmers",
+]);
+
+function tokenize(s: string): string[] {
+  return canonicalCompounds(s)
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .split(/\s+/)
@@ -78,26 +94,61 @@ function stem(t: string): string {
   return t;
 }
 
-function significantTokens(s: string): string[] {
-  return tokenize(s).filter((t) => t.length >= 3 && !STOPWORDS.has(t));
+/** Two-letter role acronyms that carry the meaning of a title: without them
+ * "AI Engineer" reduced to "Engineer" and matched every engineering job. */
+export const ROLE_ACRONYMS = new Set(["ai", "ml", "ui", "ux", "qa", "bi", "ki", "ia", "ar", "vr"]);
+
+export function significantTokens(s: string): string[] {
+  return tokenize(s).filter((t) => (t.length >= 3 || ROLE_ACRONYMS.has(t)) && !STOPWORDS.has(t));
+}
+
+const INTERNSHIP_WORDS = new Set([
+  "intern", "interns", "internship", "internships",
+  "tirocinio", "tirocini", "tirocinante", "tirocinanti",
+  "stagista", "stagisti", "stagiare",
+  "werkstudent", "werkstudents",
+]);
+const STAGE_PREFIX = new Set(["early", "late", "multi", "growth", "next", "on", "off", "seed"]);
+
+/** Internship / stage / tirocinio / working-student titles — not "early-stage". */
+export function isInternshipTitle(s: string): boolean {
+  const tokens = tokenize(s);
+  if (tokens.some((t) => INTERNSHIP_WORDS.has(t))) return true;
+  const joined = tokens.join(" ");
+  if (/\bworking student\b/.test(joined) || /\bstudent worker\b/.test(joined)) return true;
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i] === "stage" && !STAGE_PREFIX.has(tokens[i - 1] ?? "")) return true;
+  }
+  return false;
+}
+
+function wantsInternship(roles: string[], seniority?: string | null): boolean {
+  if (seniority && isInternshipTitle(seniority)) return true;
+  return roles.some((role) => isInternshipTitle(role));
 }
 
 /**
  * True se il titolo contiene tutti i token significativi del ruolo.
  * Match con stemming leggero — "Product Designer" matcha "Product Design
  * Lead", "Product Designers", "Product Design Manager".
+ * Internship / intern / stage / tirocinio / working-student titles match
+ * only when the selected role or seniority itself asks for internships.
  */
-export function titleMatchesRole(title: string, role: string): boolean {
+export const roleTokenKey = (token: string) => ENGINEER_SYNONYMS.has(token) ? "#engineer" : stem(token);
+
+export function titleMatchesRole(title: string, role: string, seniority?: string | null): boolean {
+  if (isInternshipTitle(title) && !wantsInternship([role], seniority)) return false;
   const roleTokens = significantTokens(role);
-  if (roleTokens.length === 0) return false;
-  const titleStems = new Set(tokenize(title).map(stem));
-  return roleTokens.every((rt) => titleStems.has(stem(rt)));
+  if (roleTokens.length === 0) return isInternshipTitle(title) && wantsInternship([role], seniority);
+  const titleStems = new Set(tokenize(title).map(roleTokenKey));
+  return roleTokens.every((rt) => titleStems.has(roleTokenKey(rt)));
 }
 
 /** True se almeno uno dei ruoli combacia col titolo. */
-export function titleMatchesAnyRole(title: string, roles: string[]): boolean {
+export function titleMatchesAnyRole(title: string, roles: string[], seniority?: string | null): boolean {
+  if (isInternshipTitle(title) && !wantsInternship(roles, seniority)) return false;
   for (const r of roles) {
-    if (titleMatchesRole(title, r)) return true;
+    if (titleMatchesRole(title, r, seniority)) return true;
   }
   return false;
 }

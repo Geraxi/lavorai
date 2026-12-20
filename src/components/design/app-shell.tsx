@@ -10,8 +10,11 @@ import { Menu, UserRound, X } from "lucide-react";
 import { navIcon } from "@/components/ui-premium/nav-icons";
 import { workspaceNavigation, isWorkspaceRouteActive } from "@/lib/workspace-navigation";
 import { useModalFocus } from "./use-modal-focus";
+import { ShaderAuroraVeil } from "@/components/ui/shader-aurora-veil";
 import "./user-workspace.css";
 import "./product-workspace.css";
+import "./cohesive-workspace.css";
+import "./workspace-finish.css";
 import "@/components/ui-premium/premium.css";
 import "@/components/ui-premium/shell.css";
 import "@/components/ui-premium/legacy.css";
@@ -24,9 +27,11 @@ import "@/components/ui-premium/legacy.css";
 export function AppShell({
   sidebarProps,
   children,
+  sidePanel,
 }: {
   sidebarProps: SidebarProps;
   children: React.ReactNode;
+  sidePanel?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -41,6 +46,12 @@ export function AppShell({
     setOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    if (!sidebarProps.isAdmin) return;
+    window.addEventListener("lavorai:admin-assistant", closeDrawer);
+    return () => window.removeEventListener("lavorai:admin-assistant", closeDrawer);
+  }, [sidebarProps.isAdmin, closeDrawer]);
+
   // Chiudi con ESC
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -52,14 +63,17 @@ export function AppShell({
 
   return (
     <div
-      className={`font-sans lavorai-app-shell product-workspace${["/dashboard", "/discover", "/applications", "/inbox", "/materiali", "/feedback"].includes(pathname) ? " reference-workspace" : ""}`}
+      className={`font-sans lavorai-app-shell product-workspace cohesive-workspace${["/dashboard", "/discover", "/applications", "/inbox", "/posta", "/materiali", "/feedback", "/questions", "/admin/users"].includes(pathname) ? " reference-workspace" : ""}`}
       style={{
         background: "var(--bg)",
         color: "var(--fg)",
         fontSize: 14,
-        minHeight: "100vh",
+        position: "relative",
       }}
     >
+      {/* Aurora veil shader background */}
+      <ShaderAuroraVeil intensity={0.7} />
+
       {/* Desktop sidebar */}
       <div className="lavorai-sidebar-desktop">
         <AppSidebar {...sidebarProps} />
@@ -111,6 +125,8 @@ export function AppShell({
         {children}
       </main>
 
+      {sidePanel}
+
       {/* I percorsi quotidiani restano a portata di pollice; il drawer
           conserva le sezioni meno frequenti. */}
       {!open && (
@@ -135,12 +151,18 @@ export function AppShell({
       <style>{`
         .lavorai-app-shell {
           display: grid;
-          grid-template-columns: 232px 1fr;
+          grid-template-columns: 232px minmax(0, 1fr);
+          grid-template-rows: minmax(0, 1fr);
           height: 100vh;
+          height: 100dvh;
+        }
+        .lavorai-app-shell:has(> .admin-ai-panel) {
+          grid-template-columns: 232px minmax(0, 1fr) clamp(280px, 26vw, 400px);
         }
         .lavorai-sidebar-desktop {
           display: block;
-          height: 100vh;
+          height: 100%;
+          min-width: 0;
           overflow-y: auto;
         }
         .lavorai-main {
@@ -159,7 +181,7 @@ export function AppShell({
 
         @media (max-width: 1023px) {
           .lavorai-app-shell {
-            grid-template-columns: 1fr;
+            grid-template-columns: minmax(0, 1fr);
           }
           .lavorai-sidebar-desktop {
             display: none;
@@ -196,13 +218,37 @@ export function AppShell({
             overflow-y: auto;
           }
           .lavorai-main {
-            padding-bottom: calc(88px + env(safe-area-inset-bottom));
+            padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+            scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
           }
           /* Il main è lo scroller del documento su mobile: i figli non devono
              restringersi sotto il contenuto, altrimenti l'ultima sezione
              finisce sotto la bottom nav senza poter scorrere. */
           .lavorai-main > * { flex-shrink: 0; }
           /* Bottom nav visuals: src/components/ui-premium/shell.css */
+        }
+        @media (min-width: 1024px) {
+          .lavorai-app-shell:has(> .admin-ai-rail) .lavorai-sidebar-desktop .admin-ai-nav { display: none; }
+          /* One continuous background; only the tab receives clicks. Keep
+             content clear of the tab without painting a separate column. */
+          .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) {
+            --assistant-tab-clearance: calc(46px + env(safe-area-inset-right, 0px));
+          }
+          .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) > .lavorai-main {
+            grid-area: 1 / 2;
+            padding-inline-end: var(--assistant-tab-clearance);
+          }
+          .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) > .lavorai-main > .workspace-topbar,
+          .lavorai-app-shell:has(> .admin-ai-rail:not([hidden])) > .lavorai-main > .adm-root > .workspace-topbar {
+            margin-inline-end: calc(-1 * var(--assistant-tab-clearance));
+          }
+        }
+        @media (max-width: 1120px) {
+          .lavorai-app-shell:has(> .admin-ai-panel) { grid-template-columns: minmax(0, 1fr); }
+          .lavorai-app-shell:has(> .admin-ai-panel) > :is(.lavorai-sidebar-desktop,.lavorai-main,.lavorai-mobile-bottom-nav) {
+            display: none;
+          }
+          .lavorai-app-shell > .admin-ai-panel { grid-column: 1; border: 0; }
         }
         @keyframes lavorai-fade-in { from { opacity: 0; } to { opacity: 1; } }
         @keyframes lavorai-slide-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }

@@ -1,7 +1,7 @@
 "use client";
 
 import useSWR from "swr";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CompanyLogo } from "@/components/design/company-logo";
 import { Icon } from "@/components/design/icon";
 import { toast } from "sonner";
@@ -25,11 +25,13 @@ export interface DrawerApp {
   userStatus?: string | null;
   status: "inviata" | "vista" | "colloquio" | "offerta" | "rifiutata";
   jobUrl?: string;
+  backendStatus?: string;
   coverLetterText?: string | null;
   hasCvDocx?: boolean;
   hasCoverLetterDocx?: boolean;
   hasCvPdf?: boolean;
   cvLanguage?: string | null;
+  submittedAt?: string | null;
   ghostingDays?: number;
   lastReplyAt?: string | null;
   delivery?: DeliveryView;
@@ -52,12 +54,18 @@ export function DetailDrawer({
     { shouldRetryOnError: false, revalidateOnFocus: false },
   );
   const drawerRef = useRef<HTMLElement>(null);
+  const titleId = useId();
   const tr = (it: string, en: string) => locale === "en" ? en : it;
 
   useEffect(() => {
     if (!open) return;
     const previousFocus = document.activeElement as HTMLElement | null;
-    drawerRef.current?.querySelector<HTMLButtonElement>("button[data-close]")?.focus();
+    const drawer = drawerRef.current;
+    const previousSiblings = [...(drawer?.parentElement?.children ?? [])].filter(
+      (el): el is HTMLElement => el instanceof HTMLElement && el !== drawer && !el.classList.contains("ds-drawer-backdrop") && !el.inert,
+    );
+    drawer?.querySelector<HTMLButtonElement>("button[data-close]")?.focus({ preventScroll: true });
+    previousSiblings.forEach(el => { el.inert = true; });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
       if (e.key !== "Tab") return;
@@ -67,7 +75,11 @@ export function DetailDrawer({
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
     };
     window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("keydown", onKey); previousFocus?.focus(); };
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      previousSiblings.forEach(el => { el.inert = false; });
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    };
   }, [open, onClose]);
 
   return (
@@ -76,26 +88,26 @@ export function DetailDrawer({
         className={`ds-drawer-backdrop${open ? " open" : ""}`}
         onClick={onClose}
       />
-      <aside ref={drawerRef} role="dialog" aria-modal={open || undefined} aria-hidden={!open} inert={!open} aria-label={tr("Dettaglio candidatura", "Application details")} className={`ds-drawer${open ? " open" : ""}`}>
+      <aside ref={drawerRef} role="dialog" aria-modal={open || undefined} aria-hidden={!open} inert={!open} aria-labelledby={open ? titleId : undefined} aria-label={tr("Dettaglio candidatura", "Application details")} className={`ds-drawer apps-drawer${open ? " open" : ""}`}>
         {app && (
           <>
             <div
-              className="flex items-center justify-between border-b"
+              className="apps-drawer-header"
               style={{
                 padding: "14px 20px",
                 borderColor: "var(--border-ds)",
               }}
             >
-              <div className="flex items-center gap-3">
+              <div className="apps-drawer-identity">
                 <CompanyLogo company={app.company} color={app.color} size={36} />
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: 15 }}>{app.role}</div>
+                  <h2 id={titleId} className="apps-drawer-title">{app.role}</h2>
                   <div style={{ fontSize: 12.5, color: "var(--fg-muted)" }}>
                     {app.company} · {app.location} · {app.mode}
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="apps-drawer-actions">
                 {app.jobUrl && (
                   <a
                     className="ds-btn ds-btn-sm ds-btn-ghost"
@@ -126,8 +138,10 @@ export function DetailDrawer({
               {app.delivery && <section style={{ padding: 14, border: "1px solid var(--border-ds)", borderRadius: 8, marginBottom: 18 }}>
                 <strong>{app.delivery.label}</strong>
                 <p style={{ fontSize: 13, marginTop: 6 }}>{app.delivery.detail}</p>
+                {app.delivery.action === "privacy_consent" && <a className="ds-btn ds-btn-sm" href="/settings#privacy-consent">{tr("Rivedi il consenso privacy", "Review privacy consent")}</a>}
                 {app.deliveryRecipient && <p style={{ fontSize: 12, marginTop: 6 }}>{tr("Destinatario", "Recipient")}: {app.deliveryRecipient}</p>}
               </section>}
+              {app.backendStatus === "needs_answers" && <a className="ds-btn ds-btn-sm mb-4" href={`/questions?${new URLSearchParams({ applicationId: app.id })}`}>{tr("Completa le risposte", "Complete answers")}</a>}
               {/* Mini stats */}
               <div
                 style={{
@@ -189,6 +203,16 @@ export function DetailDrawer({
                     last
                   />
                 </div>
+                {!app.hasCvDocx && !app.hasCoverLetterDocx && app.jobUrl?.includes("ashbyhq.com") && (
+                  <div style={{ padding: "0 16px 14px" }}>
+                    <PrepareMaterialsButton appId={app.id} locale={locale} />
+                  </div>
+                )}
+                {app.hasCvDocx && app.hasCoverLetterDocx && !app.submittedAt && app.jobUrl?.includes("ashbyhq.com") && (
+                  <div style={{ padding: "0 16px 14px" }}>
+                    <SubmitAshbyButton appId={app.id} locale={locale} />
+                  </div>
+                )}
               </div>
 
               {/* Cover letter anteprima */}
@@ -291,6 +315,65 @@ export function DetailDrawer({
       </aside>
     </>
   );
+}
+
+function PrepareMaterialsButton({ appId, locale }: { appId: string; locale: string }) {
+  const tr = (it: string, en: string) => locale === "en" ? en : it;
+  const [busy, setBusy] = useState(false);
+
+  async function prepare() {
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/applications/${encodeURIComponent(appId)}/prepare-materials`, { method: "POST" });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast.error(body.message ?? tr("Preparazione non disponibile per questa candidatura.", "Materials cannot be prepared for this application."));
+        return;
+      }
+      toast.success(body.alreadyPrepared ? tr("Materiali già pronti.", "Materials are already ready.") : tr("Preparazione avviata. Non invieremo la candidatura.", "Preparation started. This will not submit the application."));
+      window.setTimeout(() => window.location.reload(), 500);
+    } catch {
+      toast.error(tr("Errore di rete. Riprova.", "Network error. Please try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <button type="button" className="ds-btn ds-btn-sm" disabled={busy} onClick={prepare}>
+    <Icon name="sparkles" size={12} /> {busy ? tr("Preparazione…", "Preparing…") : tr("Prepara materiali", "Prepare materials")}
+  </button>;
+}
+
+function SubmitAshbyButton({ appId, locale }: { appId: string; locale: string }) {
+  const tr = (it: string, en: string) => locale === "en" ? en : it;
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    const confirmed = window.confirm(tr(
+      "Invieremo questa candidatura ad Ashby con il CV e la lettera già preparati. Se Ashby richiede un CAPTCHA o una risposta obbligatoria che non hai salvato, l'invio si fermerà senza inventare dati. Continuare?",
+      "We will submit this application to Ashby with the prepared CV and cover letter. If Ashby requires a CAPTCHA or a required answer you have not saved, the submission will pause without inventing data. Continue?",
+    ));
+    if (!confirmed) return;
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/applications/${encodeURIComponent(appId)}/submit-portal`, { method: "POST" });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast.error(body.message ?? tr("Invio automatico non disponibile per questa candidatura.", "Automatic submission is not available for this application."));
+        return;
+      }
+      toast.success(tr("Candidatura affidata all'invio automatico. Verificheremo la ricevuta prima di segnalarla come inviata.", "Application queued for automatic delivery. We will verify a receipt before marking it sent."));
+      window.setTimeout(() => window.location.reload(), 500);
+    } catch {
+      toast.error(tr("Errore di rete. Riprova.", "Network error. Please try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <button type="button" className="ds-btn ds-btn-sm ds-btn-accent" disabled={busy} onClick={submit}>
+    <Icon name="send" size={12} /> {busy ? tr("Accodo l'invio…", "Queuing send…") : tr("Invia automaticamente", "Send automatically")}
+  </button>;
 }
 
 function MiniStat({

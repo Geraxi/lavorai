@@ -1,3 +1,4 @@
+import "@/components/ui-premium/peak-kpi.css";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/design/app-shell";
 import { CommandPalette } from "@/components/design/command-palette";
@@ -6,7 +7,8 @@ import { UserPopup } from "@/components/user-popup";
 import { OnboardingBanner } from "@/components/onboarding-banner";
 import { UpgradePrompt } from "@/components/upgrade-prompt";
 import { TrialBanner } from "@/components/trial-banner";
-import { isApplicationAccessPaused, requiresPaymentMethodBeforeApp, trialState } from "@/lib/billing";
+import { trialState } from "@/lib/billing";
+import { appActivationRedirect } from "@/lib/onboarding-access";
 import { CoverageWarning } from "@/components/coverage-warning";
 import { getCurrentUser } from "@/lib/session";
 import { effectiveTier } from "@/lib/billing";
@@ -14,6 +16,8 @@ import { isAdmin } from "@/lib/admin";
 import { AdminAssistant } from "@/components/admin-assistant";
 import { Notice } from "@/components/ui-premium/notice";
 import { ShieldCheck } from "lucide-react";
+import { prisma } from "@/lib/db";
+import { heldForConsentWhere } from "@/lib/consent-questions-nudge";
 
 /**
  * App layout. Strippato delle 2 prisma.count() che giravano su OGNI
@@ -37,11 +41,19 @@ export default async function AppLayout({
     return null;
   }
 
-  if (!isAdmin(user.email) && isApplicationAccessPaused(user)) redirect("/trial-expired");
-  if (!isAdmin(user.email) && requiresPaymentMethodBeforeApp(user)) redirect("/start-membership");
+  // Value-first activation gate: unverified / trial-expired / unpaid /
+  // un-onboarded users are guided to the correct next step before they can use
+  // the app. Single source of truth in onboarding-access.ts; admins bypass.
+  const activationRedirect = appActivationRedirect(user);
+  if (activationRedirect) redirect(activationRedirect);
 
   const tier = effectiveTier(user);
   const trial = trialState(user);
+  // One indexed count, only for users still without privacy consent.
+  const heldForConsent = user.privacyConsentAt
+    ? 0
+    : await prisma.application.count({ where: { userId: user.id, ...heldForConsentWhere() } }).catch(() => 0);
+  const en = user.locale === "en";
 
   return (
     <>
@@ -53,6 +65,7 @@ export default async function AppLayout({
         Vai al contenuto principale
       </a>
       <AppShell
+        sidePanel={isAdmin(user.email) ? <AdminAssistant /> : undefined}
         sidebarProps={{
           // Conteggi NON forniti dal server: la sidebar fetcha
           // /api/sidebar-stats via SWR dopo il primo paint.
@@ -74,8 +87,14 @@ export default async function AppLayout({
             id="privacy-consent"
             icon={ShieldCheck}
             tone="amber"
-            title={user.locale === "en" ? "Applications are waiting for your privacy consent." : "Le candidature sono in attesa del tuo consenso privacy."}
-            body={user.locale === "en" ? "Nothing is sent until you review it." : "Non inviamo nulla finché non lo confermi."}
+            title={heldForConsent > 0
+              ? (en
+                ? `${heldForConsent} ${heldForConsent === 1 ? "application is" : "applications are"} waiting for your privacy consent.`
+                : `${heldForConsent} ${heldForConsent === 1 ? "candidatura è in attesa" : "candidature sono in attesa"} del tuo consenso privacy.`)
+              : (en ? "Applications are waiting for your privacy consent." : "Le candidature sono in attesa del tuo consenso privacy.")}
+            body={user.locale === "en"
+              ? "Queued applications cannot be sent until you review the notice and consent. Nothing is emailed to you from this prompt."
+              : "Le candidature in coda restano bloccate finché non leggi l’informativa e acconsenti. Questo avviso non invia email."}
             action={{ href: "/settings#privacy-consent", label: user.locale === "en" ? "Review consent" : "Rivedi il consenso" }}
           />
         )}
@@ -90,8 +109,6 @@ export default async function AppLayout({
         <UpgradePrompt />
         {children}
       </AppShell>
-      {/* Assistente AI admin: pannello globale, si apre dalla voce in sidebar */}
-      {isAdmin(user.email) && <AdminAssistant />}
       <CommandPalette />
       <UserPopup />
     </>

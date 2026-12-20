@@ -79,6 +79,7 @@ export const SMARTRECRUITERS_COMPANIES: AtsCompany[] = [
   { slug: "Santen", name: "Santen", country: "IT" },
 ];
 
+/** Restricted ATS-test Recruitee trials are NOT listed here. */
 export const RECRUITEE_COMPANIES: AtsCompany[] = [
   { slug: "bunq", name: "bunq", country: "NL" },
   { slug: "jobandtalent", name: "Job&Talent", country: "ES" },
@@ -86,12 +87,19 @@ export const RECRUITEE_COMPANIES: AtsCompany[] = [
   { slug: "mollie", name: "Mollie", country: "NL" },
   { slug: "sendcloud", name: "Sendcloud", country: "NL" },
   // Verified dead (404) as of 2026-10-18: growens, subito
-  { slug: "italiaonline", name: "Italiaonline", country: "IT" },
-  { slug: "musement", name: "Musement", country: "IT" },
-  { slug: "casavo", name: "Casavo", country: "IT" },
-  { slug: "tiledesk", name: "Tiledesk", country: "IT" },
+  // Verified dead (404) as of 2026-11-17: italiaonline, musement, casavo, tiledesk
   { slug: "boggimilano1", name: "Boggi Milano", country: "IT" },
   { slug: "jobsdeerns", name: "Deerns Italia", country: "IT" },
+  // Italian Recruitee tenants verified 2026-11-17 (public offers API, Italy
+  // locations, standard/question apply forms — no closed/unsupported forms):
+  { slug: "affideaitaly", name: "Affidea Italy", country: "IT" }, // ~68 IT offers
+  { slug: "kodland", name: "Kodland", country: "IT" }, // ~15 IT remote offers
+  { slug: "italconsult", name: "ITALCONSULT", country: "IT" },
+  { slug: "exelab", name: "Exelab", country: "IT" },
+  { slug: "miaplatform", name: "Mia-Platform", country: "IT" },
+  { slug: "mobilae1", name: "Mobilae", country: "IT" },
+  { slug: "oneworks", name: "One Works", country: "IT" },
+  { slug: "switchojob", name: "Switcho", country: "IT" },
   { slug: "wacomeurope", name: "Wacom Europe", country: "DE" },
   { slug: "navinfoeurope", name: "NavInfo Europe", country: "NL" },
   { slug: "benqeuropebv", name: "BenQ Europe", country: "NL" },
@@ -185,3 +193,20 @@ export const JOIN_COMPANIES: AtsCompany[] = [
   { slug: "cygridio", name: "Cygrid", country: "DE" },
   { slug: "atmoearth", name: "atmo", country: "DE" },
 ];
+
+const SEEDS_BY_SOURCE: Record<string, AtsCompany[]> = {
+  greenhouse: GREENHOUSE_COMPANIES, lever: LEVER_COMPANIES, ashby: ASHBY_COMPANIES,
+  workable: WORKABLE_COMPANIES, smartrecruiters: SMARTRECRUITERS_COMPANIES, recruitee: RECRUITEE_COMPANIES,
+  personio: PERSONIO_COMPANIES, teamtailor: TEAMTAILOR_COMPANIES, bamboohr: BAMBOOHR_COMPANIES,
+  breezy: BREEZY_COMPANIES, pinpoint: PINPOINT_COMPANIES, join: JOIN_COMPANIES,
+};
+
+/** Curated, hand-verified country of a seeded board (the market the board
+ * was seeded for: "octoenergy" on Lever is Octopus Energy Italia → IT).
+ * Null for discovered tenants: no reliable country is known for them. */
+export function seedCompanyCountry(source: string | null | undefined, slug: string | null | undefined): string | null {
+  if (!source || !slug) return null;
+  const key = slug.trim().toLowerCase();
+  const hit = SEEDS_BY_SOURCE[source]?.find((c) => c.slug.toLowerCase() === key);
+  return hit?.country?.toUpperCase() ?? null;
+}

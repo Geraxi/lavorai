@@ -32,6 +32,7 @@ model Account {
   scope             String?
   id_token          String?
   session_state     String?
+  gmailSyncProgress GmailSyncProgress?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -118,6 +119,9 @@ model User {
   trialEndsAt      DateTime?
   /// Legacy cohort marker only; billing.ts fixes the final early-user deadline. No rolling grace.
   trialGraceEndsAt DateTime?
+  /// Settimana gratuita extra concessa una sola volta dopo la fine della prova
+  /// (senza carta). Solo questo campo estende la prova; vedi billing.trialEnd.
+  trialExtensionEndsAt DateTime?
   /// Durata della prova dalla creazione dell’account (7 giorni).
   trialDurationDays Int      @default(7)
   /// Mesi gratis maturati dal referral, da applicare al prossimo checkout.
@@ -131,6 +135,9 @@ model User {
 
   // Onboarding / lifecycle
   welcomeSeenAt    DateTime?
+  /// First-run product tour (spotlight walkthrough) dismissed/completed.
+  /// Cross-device "seen" flag for <ProductTour>; null = not yet shown.
+  productTourSeenAt DateTime?
   /// Anteprima gratuita CV + lettera generata nel percorso di attivazione.
   /// Serve a far vedere valore prima di chiedere il metodo di pagamento.
   demoGeneratedAt  DateTime?
@@ -172,6 +179,10 @@ model User {
   conversionEvents ConversionEvent[]
   gmailMessages  GmailMessage[]
   jobDismissals  JobDismissal[]
+  mailboxConnections MailboxConnection[]
+  userInbox      UserInbox?
+  inboundEmails  InboundEmail[]
+  nudges         UserNudge[]
 
   // Referral: ogni utente ha un codice univoco da condividere; referredById
   // punta a chi l'ha invitato (se applicabile). Reward gestito a parte
@@ -475,6 +486,9 @@ model UserPreferences {
   rolesJson   String @default("[]")
   locationsJson String @default("[]")
   sourcesJson String @default("[]")
+  /// Mailbox notifications: "priority" (interview/questions now, rest in digest),
+  /// "digest" (daily only), "off". Never auto-replies to employers.
+  mailboxNotifyMode String @default("priority")
   updatedAt   DateTime @updatedAt
   createdAt   DateTime @default(now())
 
@@ -547,9 +561,19 @@ model Job {
   category      String?
   postedAt      DateTime?
   cachedAt      DateTime  @default(now())
+  /// Last explicit published status from a validated Recruitee board. No legacy backfill.
+  publicationVerifiedAt DateTime?
+  applicationFormCapability String?
+  catalogueCheckedAt DateTime?
   // Email del recruiter estratta scrapando il job.url. Null se non trovata.
   recruiterEmail String?
   recruiterScrapedAt DateTime?
+  /// URL of the employer-published page/text where recruiterEmail was observed.
+  /// Additive only — never guess jobs@domain; never mine unrelated pages.
+  recruiterEmailSourceUrl String?
+  /// Employer website published by the ATS/board (https host). Never guessed
+  /// from a tenant slug. Used only to fetch careers/contact on that domain.
+  companyWebsite String?
   // Slug dell'ATS (es. "stripe" per boards.greenhouse.io/stripe/...)
   // Usato per costruire l'URL canonico del form quando il job è linkato
   // da una career page custom (es. stripe.com/jobs?gh_jid=...)
@@ -561,6 +585,13 @@ model Job {
   /// Annuncio riservato/prioritario per le categorie protette (L. 68/99):
   /// riconosciuto da titolo/descrizione (src/lib/protected-category.ts).
   protectedCategory Boolean @default(false)
+  /// Last successful full-description fetch from a public board API.
+  /// Null rows at exactly 2,000 chars are eligible for the bounded backfill.
+  descriptionFetchedAt DateTime?
+  /// Failed public-board fetches increment this and set descriptionFetchRetryAt
+  /// so the same 429/timeout rows do not occupy the candidate window forever.
+  descriptionFetchAttempts Int?
+  descriptionFetchRetryAt DateTime?
 
   applications Application[]
   dismissals JobDismissal[]
@@ -568,6 +599,33 @@ model Job {
   @@unique([externalId, source])
   @@index([closedAt])
   @@index([protectedCategory, postedAt])
+}
+
+/// Cache of a published hiring inbox found on the employer's own domain.
+/// Additive only. email is null when the last check found none (negative cache).
+model EmployerHiringInbox {
+  companyDomain String   @id
+  email         String?
+  sourceUrl     String?
+  evidence      String?  @db.Text
+  status        String
+  checkedAt     DateTime
+  updatedAt     DateTime @updatedAt
+}
+
+/// Cached Greenhouse boards-api questions snapshot (not candidate answers).
+/// Additive only. Used by the proven-channel pre-check; never stores guessed answers.
+model GreenhouseJobForm {
+  cacheKey     String   @id
+  boardToken   String
+  jobId        String
+  absoluteUrl  String?
+  /// "native" | "redirected" | "unavailable"
+  status       String
+  questionsJson String  @db.Text
+  checkedAt    DateTime
+
+  @@index([boardToken, jobId])
 }
 
 /// Application Session: raggruppa candidature simili (stesso ruolo + settore)
@@ -688,12 +746,39 @@ model Application {
   /// Popolato SOLO quando status=success E submitConfirmation=DETECTED*.
   /// Usato per UX onesta "Nessuna risposta dopo N giorni" (ghosting).
   submittedAt     DateTime?
+  /// Proof-of-send (src/lib/proof-of-send.ts). Orthogonal to `status`:
+  /// sendStatus=submitted is ONLY written together with a recorded proof
+  /// (DB CHECK "Application_submitted_requires_proof"). Without proof the
+  /// row is needs_user (verify by hand) or failed, with sendFailureReason.
+  sendStatus        SendStatus     @default(not_sent)
+  sendFailureReason String?
+  sentProofType     SentProofType?
+  /// Gmail message id / ATS receipt id / screenshot URL / provider message id / InboundEmail id.
+  sentProofRef      String?
+  sentAt            DateTime?
+  /// Set when an ATS confirmation email ("abbiamo ricevuto la tua candidatura") is matched.
+  confirmedAt       DateTime?
   /// Ultimo check status recruiter (per rate-limit check giornalieri).
   /// On unsent queued rows held for an unverifiable posting it records the
   /// FIRST liveness re-check (held-application-release.ts backoff bound).
   lastStatusCheckAt DateTime?
+  /// One-time recruiter-email recheck for skip-list handoffs created before
+  /// employer-domain discovery. Null = not yet attempted. Additive only.
+  recruiterEmailRecheckedAt DateTime?
   createdAt       DateTime  @default(now())
   startedAt       DateTime?
+  /// Random worker ownership token. Additive; null on historical rows.
+  leaseToken      String?
+  /// Exclusive claim ends at this instant. Recovery may reclaim only after it.
+  leaseExpiresAt  DateTime?
+  /// Written immediately before an irreversible submit. Never auto-retried.
+  submitStartedAt DateTime?
+  /// Playwright submit control invoked (evidence level 1). Null on historical rows.
+  submitClickPerformedAt DateTime?
+  /// Matched application-write POST observed in the click window (level 2).
+  outboundSubmissionJson String? @db.Text
+  /// Destination status/body/rejection/ambiguity when level 3 is not a verified receipt.
+  destinationResponseJson String? @db.Text
   completedAt     DateTime?
 
   user    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -705,9 +790,36 @@ model Application {
   gmailMessages     GmailMessage[]
   emailAttempts     ApplicationEmailAttempt[]
   inboxReplies      InboxReply[]
+  mailboxSends      MailboxSend[]
+  inboundEmails     InboundEmail[]
+  emailTestAttempts EmailTestAttempt[]
 
   @@index([userId, createdAt])
   @@index([sessionId])
+  @@index([userId, sendStatus])
+  @@index([status, leaseExpiresAt])
+}
+
+/// Stato di invio verificabile. "submitted" richiede sempre una prova.
+enum SendStatus {
+  not_sent
+  submitted
+  needs_user
+  failed
+}
+
+/// Tipo di prova che giustifica sendStatus=submitted.
+enum SentProofType {
+  /// Message id restituito da Gmail users.messages.send (casella utente).
+  gmail_message_id
+  /// Email di conferma dell'ATS ricevuta (InboundEmail / GmailMessage id).
+  ats_confirmation_email
+  /// Screenshot della pagina di successo (URL Blob).
+  success_page_screenshot
+  /// Ricevuta HTTP/DOM verificata dall'adapter ATS (submissionReceiptJson).
+  ats_submission_receipt
+  /// Id messaggio accettato da Resend / Microsoft Graph.
+  email_provider_message_id
 }
 
 model ApplicationSubmissionReservation {
@@ -773,6 +885,8 @@ model ApplicationReply {
   forwardedAt           DateTime?
   forwardProviderId     String?
   forwardError          String?
+  /// Mailbox notify outbox: pending | immediate_sent | digest_queued | digest_sent | skipped | held
+  notifyStatus          String  @default("pending")
 
   application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 
@@ -1021,4 +1135,212 @@ model AiUsageEvent {
 
   @@index([createdAt])
   @@index([applicationId])
+}
+
+/// Casella email DELL'UTENTE collegata per inviare candidature a suo nome
+/// (Gmail API gmail.send / Microsoft Graph Mail.Send). Token cifrati AES-GCM
+/// (src/lib/crypto.ts). Separata da Account (login Google, sola lettura).
+model MailboxConnection {
+  id               String    @id @default(cuid())
+  userId           String
+  /// "gmail" | "outlook"
+  provider         String
+  email            String
+  accessTokenEnc   String    @db.Text
+  refreshTokenEnc  String?   @db.Text
+  expiresAt        DateTime?
+  scopes           String
+  /// "active" | "revoked" | "error"
+  status           String    @default("active")
+  lastError        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+}
+
+/// Un invio di candidatura dalla casella dell'utente. Stati (vedi
+/// src/lib/mailbox/delivery-state.ts): prepared → approved → submitted →
+/// delivery_confirmed | failed; "unverified" se l'esito non è determinabile.
+/// Mai "delivery_confirmed" senza evidenza (id provider + nessun rimbalzo
+/// rilevato nel thread dopo la finestra di osservazione).
+model MailboxSend {
+  id                String    @id @default(cuid())
+  applicationId     String
+  userId            String
+  provider          String
+  fromAddress       String
+  recipient         String
+  /// Provenienza del destinatario (JSON compatto, mai il corpo della pagina).
+  recipientProvenanceJson String? @db.Text
+  subject           String
+  bodyText          String    @db.Text
+  attachmentsJson   String    @db.Text
+  state             String    @default("prepared")
+  approvedAt        DateTime?
+  /// Claim anti-doppio-invio: valorizzato atomicamente prima della chiamata al provider.
+  sendClaimedAt     DateTime?
+  submittedAt       DateTime?
+  providerMessageId String?
+  providerThreadId  String?
+  internetMessageId String?
+  /// true = invio simulato (non-production o guardia attiva): nessuna email reale.
+  dryRun            Boolean   @default(false)
+  lastCheckedAt     DateTime?
+  checkCount        Int       @default(0)
+  confirmedAt       DateTime?
+  failedAt          DateTime?
+  failureReason     String?
+  /// Evidenza compatta del rimbalzo (mittente/oggetto del DSN), mai il corpo.
+  bounceEvidenceJson String?  @db.Text
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, createdAt])
+  @@index([userId, state])
+  @@index([state, submittedAt])
+}
+
+/// Indirizzo LavorAI per-utente (es. mario.rossi.k3f9@apply.lavorai.it), creato
+/// on demand. Usato come email candidato nei form ATS: conferme, OTP e
+/// risposte arrivano a /api/inbound/email.
+model UserInbox {
+  id         String    @id @default(cuid())
+  userId     String    @unique
+  /// Local part (lowercase, [a-z0-9.]).
+  slug       String    @unique
+  /// slug@domain, lowercase.
+  address    String    @unique
+  domain     String
+  disabledAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emails InboundEmail[]
+}
+
+enum InboundEmailCategory {
+  confirmation
+  incomplete
+  interview
+  rejection
+  other
+}
+
+/// Email ricevuta su un UserInbox. Contenuto troncato; mai inoltrato da qui.
+model InboundEmail {
+  id                String               @id @default(cuid())
+  inboxId           String
+  userId            String
+  provider          String
+  providerMessageId String
+  rfcMessageId      String?
+  fromAddress       String
+  toAddress         String
+  subject           String?
+  bodyText          String?              @db.Text
+  receivedAt        DateTime
+  category          InboundEmailCategory @default(other)
+  /// "rules" | "ai"
+  classifiedBy      String               @default("rules")
+  /// Codici OTP / verifica estratti (JSON array di stringhe).
+  codesJson         String               @default("[]")
+  /// Link estratti (JSON array di { url, kind: "verification" | "other" }).
+  linksJson         String               @default("[]") @db.Text
+  applicationId     String?
+  matchedAt         DateTime?
+  /// Richer mailbox kind (confirmation|otp|interview|rejection|auto_reply|redirected_to_portal|recruiter_question|other).
+  mailboxKind       String?
+  /// pending | immediate_sent | digest_queued | digest_sent | skipped | held
+  notifyStatus      String               @default("pending")
+  createdAt         DateTime             @default(now())
+
+  inbox       UserInbox    @relation(fields: [inboxId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, providerMessageId])
+  @@index([userId, receivedAt])
+  @@index([applicationId])
+}
+
+/// Shared first-activation budget. Concurrent Vercel and GitHub Actions
+/// drains increment usedCount with WHERE usedCount < maxCount. Not process memory.
+model ApplicationReleaseBatch {
+  id        String   @id
+  maxCount  Int
+  usedCount Int      @default(0)
+  createdAt DateTime @default(now())
+  grants    ApplicationReleaseGrant[]
+}
+
+/// One grant per application id. Unique so an id is never released twice.
+model ApplicationReleaseGrant {
+  applicationId String   @id
+  batchId       String
+  releasedAt    DateTime @default(now())
+  batch         ApplicationReleaseBatch @relation(fields: [batchId], references: [id])
+
+  @@index([batchId])
+}
+
+/// One-time controlled email test. Unique per (runKey, destination).
+/// Never reuses the 14/10 canary attempt key.
+model EmailTestAttempt {
+  id            String   @id @default(cuid())
+  runKey        String
+  destination   String
+  attemptKey      String   @unique
+  applicationId   String
+  providerResult  String?
+  createdAt       DateTime @default(now())
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([runKey, destination])
+  @@index([applicationId])
+}
+
+// Runtime accesses the checkpoint through parameterized SQL to atomically fence
+// lease ownership and page progress; message bodies/tokens never enter this row.
+model GmailSyncProgress {
+  accountId       String @id
+  account         Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  leaseToken      String?
+  leaseUntil      DateTime?
+  lastAttemptAt   DateTime?
+  nextAttemptAt   DateTime @default(now())
+  completedBefore BigInt?
+  scanBefore      BigInt?
+  pageToken       String?
+  messageIds      String[] @default([])
+  nextPageToken   String?
+  lastError       String?
+  @@index([nextAttemptAt, lastAttemptAt], map: "GmailSyncProgress_due")
+}
+
+/// Per-user ledger for service nudges ("privacy_consent" | "pending_questions").
+/// Throttle: at most 1 email per kind every 3 days and 3 in total per kind.
+/// optedOutAt = the user turned this reminder off from the email link;
+/// bouncedAt = Resend reported a bounce/complaint for one of these emails.
+model UserNudge {
+  id                  String    @id @default(cuid())
+  userId              String
+  kind                String
+  sentCount           Int       @default(0)
+  lastSentAt          DateTime?
+  lastProviderEmailId String?
+  optedOutAt          DateTime?
+  bouncedAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind])
+  @@index([lastProviderEmailId])
 }

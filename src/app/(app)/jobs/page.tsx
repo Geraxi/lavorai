@@ -14,6 +14,7 @@ import { rowToProfile } from "@/lib/cv-profile-types";
 import { quickMatchScore } from "@/lib/match-score";
 import { titleMatchesAnyRole } from "@/lib/role-match";
 import { PROTECTED_SEARCH_PHRASES } from "@/lib/protected-category";
+import { scoreGhostJobs } from "@/lib/ghost-job-server";
 
 export const metadata: Metadata = { title: "Offerte di lavoro" };
 export const dynamic = "force-dynamic";
@@ -89,9 +90,9 @@ export default async function JobsPage({
   if (user && !isSearch) {
     const matching = await getMatchingOpportunities(user.id);
     return (
-      <JobsFrame title={t("title")} breadcrumb={t("breadcrumb")} subtitle={`${t("forYouCount", { count: matching.total })}`} what="" where="" remoteOnly={false} protectedOnly={false} t={t} isSearch={false} forYou={matching.total}>
+      <JobsFrame title={t("title")} breadcrumb={t("breadcrumb")} what="" where="" remoteOnly={false} protectedOnly={false} t={t} isSearch={false} forYou={matching.total}>
         {matching.total > 0
-          ? <JobsList jobs={matching.jobs.map(toRow)} label={t("forYouLabel")} />
+          ? <JobsList jobs={await withGhost(matching.jobs.map(toRow))} label={t("forYouLabel")} />
           : <JobsEmpty title={t("noForYou")} text={t("noForYouHint")} />}
       </JobsFrame>
     );
@@ -220,17 +221,24 @@ export default async function JobsPage({
     roleMismatchCount > 0 ? t("outOfRole", { count: roleMismatchCount }) : null,
   ].filter(Boolean).join(" · ");
   return (
-    <JobsFrame title={t("title")} breadcrumb={t("breadcrumb")} subtitle={summary} what={what} where={where} remoteOnly={remoteOnly} protectedOnly={protectedOnly} t={t} isSearch forYou={forYou}>
+    <JobsFrame title={t("title")} breadcrumb={t("breadcrumb")} resultSummary={summary} what={what} where={where} remoteOnly={remoteOnly} protectedOnly={protectedOnly} t={t} isSearch forYou={forYou}>
       {jobs.length > 0
-        ? <JobsList jobs={jobs} label={t("searchLabel")} alreadyApplied={[...applied]} />
+        ? <JobsList jobs={await withGhost(jobs)} label={t("searchLabel")} alreadyApplied={[...applied]} />
         : <JobsEmpty title={t("noResults")} text={t("noResultsHint")} />}
     </JobsFrame>
   );
 }
 
-type Row = { id: string; title: string; company: string | null; location: string | null; description: string; url: string; contractType: string | null; remote: boolean; salaryMin: number | null; salaryMax: number | null; protectedCategory?: boolean };
-function toRow(j: Row): JobRow {
-  return { id: j.id, title: j.title, company: j.company, location: j.location, description: j.description, url: j.url, contractType: j.contractType, remote: j.remote, salaryMin: j.salaryMin, salaryMax: j.salaryMax, protectedCategory: j.protectedCategory };
+type Row = { id: string; title: string; company: string | null; location: string | null; description: string; url: string; contractType: string | null; remote: boolean; salaryMin: number | null; salaryMax: number | null; protectedCategory?: boolean; postedAt?: Date | null; closedAt?: Date | null; source?: string | null };
+type GhostRow = JobRow & { closedAt?: Date | null; source?: string | null };
+function toRow(j: Row): GhostRow {
+  return { id: j.id, title: j.title, company: j.company, location: j.location, description: j.description, url: j.url, contractType: j.contractType, remote: j.remote, salaryMin: j.salaryMin, salaryMax: j.salaryMax, protectedCategory: j.protectedCategory, postedAt: j.postedAt ?? null, closedAt: j.closedAt ?? null, source: j.source ?? null };
+}
+
+/** Aggiunge il rischio "annuncio fantasma" (vedi src/lib/ghost-job.ts). */
+async function withGhost(rows: GhostRow[]): Promise<JobRow[]> {
+  const scores = await scoreGhostJobs(rows.map((r) => ({ ...r, postedAt: r.postedAt ?? null })));
+  return rows.map(({ closedAt: _c, source: _s, ...r }) => ({ ...r, ghost: scores.get(r.id) }));
 }
 
 function JobsEmpty({ title, text }: { title: string; text: string }) {
@@ -241,18 +249,18 @@ function JobsEmpty({ title, text }: { title: string; text: string }) {
   );
 }
 
-function JobsFrame({ title, breadcrumb, subtitle, what, where, remoteOnly, protectedOnly, isSearch, forYou, t, children }: {
-  title: string; breadcrumb: string; subtitle: string; what: string; where: string; remoteOnly: boolean; protectedOnly: boolean;
+function JobsFrame({ title, breadcrumb, resultSummary, what, where, remoteOnly, protectedOnly, isSearch, forYou, t, children }: {
+  title: string; breadcrumb: string; resultSummary?: string; what: string; where: string; remoteOnly: boolean; protectedOnly: boolean;
   isSearch: boolean; forYou: number; t: Awaited<ReturnType<typeof getTranslations<"jobsPage">>>; children: React.ReactNode;
 }) {
   return (
     <>
       <AppTopbar title={title} breadcrumb={breadcrumb} />
+      {process.env.ASSISTED_OPPORTUNITIES_REVIEW === "true" && <Link href="/jobs/review">Opportunità con completamento manuale</Link>}
       <div className="pm-page jobs-page">
         <header className="pm-page-head">
           <div>
             <h1>{title}</h1>
-            <p className="pm-muted">{subtitle}</p>
           </div>
           <nav className="pm-seg" aria-label={t("modeLabel")}>
             <Link href="/jobs" aria-current={!isSearch ? "page" : undefined}>{t("forYouTab")} <span className="jobs-seg-count">{forYou}</span></Link>
@@ -273,6 +281,7 @@ function JobsFrame({ title, breadcrumb, subtitle, what, where, remoteOnly, prote
           <label className="jobs-check" title="Solo annunci riservati o prioritari per le categorie protette (L. 68/99)"><input type="checkbox" name="protected" value="1" defaultChecked={protectedOnly} /> {t("protectedLabel")}</label>
           <button type="submit" className="pm-btn-ghost">{t("search")}</button>
         </form>
+        {resultSummary && <div className="pm-muted jobs-result-summary">{resultSummary}</div>}
         {children}
         <p className="pm-muted jobs-foot">{t("forYouDefinition")}</p>
       </div>

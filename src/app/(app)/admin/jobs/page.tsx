@@ -10,7 +10,7 @@ import { AdminRetryCreditButton } from "@/components/admin-retry-credit-button";
 import { AdminAutoApplyButton } from "@/components/admin-autoapply-button";
 import { AdminUpgradeNudgesButton } from "@/components/admin-upgrade-nudges-button";
 import { AdminReparseCvButton } from "@/components/admin-reparse-cv-button";
-import { Layers, Zap, Users as UsersIcon, Database, Settings2, RefreshCw, AlertTriangle, Play, FileText, Crown, Sparkles, Globe, MoreVertical } from "lucide-react";
+import { Layers, Zap, Users as UsersIcon, Database, Settings2, RefreshCw, AlertTriangle, Play, FileText, Crown, Sparkles, Globe } from "lucide-react";
 
 export const metadata: Metadata = { title: "Admin · Job pool", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -110,34 +110,32 @@ export default async function AdminJobsPage({ searchParams }: { searchParams?: P
   const fmtDT = (d: Date | null) => (d ? `${d.toLocaleDateString("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", year: "2-digit" })}, ${d.toLocaleTimeString("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit" })}` : "—");
 
   return (
-    <div className="adm-page">
+    <div className="adm-page adm-jobs-page">
       <PageTitle
         title="Job pool & motore"
-        sub="Gestisci le fonti di annunci, monitora il motore di ricerca e controlla le automazioni."
-        actions={<span className="adm-quote">"Più opportunità, più persone nel posto giusto."</span>}
+        actions={<AdminRangeSelect value={DAYS} />}
       />
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0,1fr))", gap: 12 }}>
+      <div className="adm-overview-kpis">
         <KpiTrendCard label="Annunci totali nel pool" value={compactNumber(jobsTotal)} sub={`+${compactNumber(jobs14d.length)} nuovi (${rangeLabel(DAYS)})`} delta={dPct(jobs14d.length, jobsPrev14)} series={totale} color="hsl(var(--primary))" icon={<Layers size={15} />} />
         <KpiTrendCard label="Annunci freschi (≤ 7gg)" value={compactNumber(freshJobs)} sub="pubblicati negli ultimi 7 giorni" deltaLabel={jobsTotal > 0 ? `${Math.round((freshJobs / jobsTotal) * 100)}%` : undefined} delta={dPct(freshJobs, freshPrev)} series={nuovi} color="#fbbf24" icon={<Zap size={15} />} />
-        <KpiTrendCard label="Utenti coperti" value={compactNumber(usersCovered)} sub="con annunci rilevanti" deltaLabel={`${autoApplyOn} auto-apply`} series={nuovi.map((v) => v * 0.5 + 1)} color="#a78bfa" icon={<UsersIcon size={15} />} />
-        <KpiTrendCard label="Fonti ATS attive" value={`${atsActive}/${KNOWN_SOURCES.length}`} sub={atsActive < KNOWN_SOURCES.length ? `${KNOWN_SOURCES.length - atsActive} non disponibile` : "tutte operative"} deltaLabel={`${Math.round((atsActive / KNOWN_SOURCES.length) * 100)}%`} series={KNOWN_SOURCES.map((s) => countBy.get(s) ?? 0)} color={atsActive === KNOWN_SOURCES.length ? "hsl(var(--primary))" : "#fbbf24"} icon={<Database size={15} />} sparkKind="bars" />
-        <KpiTrendCard label="Coda di processing" value={compactNumber(queued)} sub="in elaborazione" series={new Array(DAYS).fill(queued)} color="#60a5fa" icon={<Settings2 size={15} />} />
+        <KpiTrendCard label="Utenti coperti" value={compactNumber(usersCovered)} sub="con annunci rilevanti" deltaLabel={`${autoApplyOn} auto-apply`} color="#a78bfa" icon={<UsersIcon size={15} />} />
+        <KpiTrendCard label="Fonti ATS attive" value={`${atsActive}/${KNOWN_SOURCES.length}`} sub={atsActive < KNOWN_SOURCES.length ? `${KNOWN_SOURCES.length - atsActive} non disponibile` : "tutte operative"} deltaLabel={`${Math.round((atsActive / KNOWN_SOURCES.length) * 100)}%`} series={KNOWN_SOURCES.map((s) => countBy.get(s) ?? 0)} seriesLabels={[...KNOWN_SOURCES]} color={atsActive === KNOWN_SOURCES.length ? "hsl(var(--primary))" : "#fbbf24"} icon={<Database size={15} />} sparkKind="bars" />
+        <KpiTrendCard label="Coda di processing" value={compactNumber(queued)} sub="in elaborazione" color="#60a5fa" icon={<Settings2 size={15} />} />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,2fr) minmax(0,1fr)", gap: 12, minHeight: 0 }}>
+      <div className="adm-jobs-workspace">
         {/* Colonna sinistra */}
-        <div style={{ display: "grid", gap: 12, minHeight: 0 }}>
+        <div className="adm-jobs-stack">
           <div className="adm-card">
             <div className="adm-card-head" style={{ alignItems: "center" }}>
               <div className="adm-card-title">Andamento annunci nel pool</div>
-              <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+              <div className="adm-overview-chart-tools">
                 <ChartLegend items={[{ label: "Totale", color: "hsl(var(--primary))" }, { label: "Nuovi", color: "#60a5fa" }, { label: "Scaduti", color: "#f87171" }]} />
-                <AdminRangeSelect value={DAYS} />
               </div>
             </div>
             <div className="adm-card-body">
-              <LineChart fill legend={false} height={180} labels={labels} series={[
+              <LineChart legend={false} height={128} labels={labels} series={[
                 { label: "Totale", color: "hsl(var(--primary))", data: totale },
                 { label: "Nuovi", color: "#60a5fa", data: nuovi },
                 { label: "Scaduti", color: "#f87171", data: scaduti },
@@ -149,12 +147,12 @@ export default async function AdminJobsPage({ searchParams }: { searchParams?: P
             <div className="adm-card-head" style={{ alignItems: "center", marginBottom: 6 }}>
               <div className="adm-card-title">Stato fonti ATS</div>
             </div>
-            <div className="adm-th" style={{ gridTemplateColumns: "1.2fr 100px 130px 80px 90px 24px" }}>
-              <div>Fonte</div><div>Stato</div><div>Ultimo sync</div><div style={{ textAlign: "right" }}>Annunci</div><div>Azione</div><div />
+            <div className="adm-th adm-jobs-sources">
+              <div>Fonte</div><div>Stato</div><div>Ultimo sync</div><div style={{ textAlign: "right" }}>Annunci</div><div>Azione</div>
             </div>
             <div className="adm-card-body scroll">
               {ats.map((r) => (
-                <div key={r.src} className="adm-tr" style={{ gridTemplateColumns: "1.2fr 100px 130px 80px 90px 24px", padding: "6px 0" }}>
+                <div key={r.src} className="adm-tr adm-jobs-sources">
                   <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
                     <PortalBadge portal={r.src} />
                     <span className="adm-ellipsis" style={{ color: "var(--fg)", textTransform: "capitalize" }}>{r.src}</span>
@@ -163,7 +161,6 @@ export default async function AdminJobsPage({ searchParams }: { searchParams?: P
                   <div className="adm-num" style={{ color: "var(--fg-muted)", fontSize: 12 }}>{fmtDT(r.last)}</div>
                   <div className="adm-num" style={{ textAlign: "right", color: "var(--fg)", fontWeight: 600 }}>{r.count.toLocaleString("it-IT")}</div>
                   <div><SyncJobsButton label={r.ok ? "Sync" : "Riprova"} /></div>
-                  <MoreVertical size={14} style={{ color: "var(--fg-subtle)" }} />
                 </div>
               ))}
             </div>
@@ -173,13 +170,13 @@ export default async function AdminJobsPage({ searchParams }: { searchParams?: P
             <div className="adm-card-head" style={{ alignItems: "center", marginBottom: 6 }}>
               <div className="adm-card-title">Annunci più recenti</div>
             </div>
-            <div className="adm-th" style={{ gridTemplateColumns: "1.4fr 1fr 100px 110px 90px" }}>
+            <div className="adm-th adm-jobs-recent">
               <div>Titolo</div><div>Azienda</div><div>Fonte</div><div>Sede</div><div style={{ textAlign: "right" }}>Pubblicato</div>
             </div>
             <div className="adm-card-body scroll">
               {recentJobs.length === 0 && <div style={{ padding: "12px 0", fontSize: 12, color: "var(--fg-subtle)" }}>Nessun annuncio</div>}
               {recentJobs.map((j, i) => (
-                <div key={i} className="adm-tr" style={{ gridTemplateColumns: "1.4fr 1fr 100px 110px 90px", padding: "6px 0" }}>
+                <div key={i} className="adm-tr adm-jobs-recent">
                   <div className="adm-ellipsis" style={{ color: "var(--fg)" }}>{j.title}</div>
                   <div className="adm-ellipsis" style={{ color: "var(--fg-muted)" }}>{j.company ?? "—"}</div>
                   <div className="adm-ellipsis" style={{ color: "var(--fg-muted)", textTransform: "capitalize" }}>{j.source}</div>
@@ -192,11 +189,11 @@ export default async function AdminJobsPage({ searchParams }: { searchParams?: P
         </div>
 
         {/* Colonna destra */}
-        <div style={{ display: "grid", gap: 12, minHeight: 0 }}>
+        <div className="adm-jobs-stack">
           <div className="adm-card">
             <div className="adm-card-head"><div className="adm-card-title">Distribuzione per fonte</div></div>
-            <div className="adm-card-body" style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-              <Donut segments={donut} center={{ top: compactNumber(jobsTotal), bottom: "annunci" }} size={130} thickness={18} />
+            <div className="adm-card-body adm-jobs-donut">
+              <Donut segments={donut} center={{ top: compactNumber(jobsTotal), bottom: "annunci" }} size={84} thickness={12} />
               <div style={{ flex: 1, minWidth: 0, display: "grid", gap: 6, fontSize: 11.5 }}>
                 {donut.map((s) => (
                   <div key={s.label} style={{ display: "grid", gridTemplateColumns: "10px 1fr auto 34px", gap: 8, alignItems: "center" }}>

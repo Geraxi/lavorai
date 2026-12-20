@@ -1,3 +1,5 @@
+import * as catalogueForm from '../src/lib/recruitee-form-capability';
+import * as providerPolicyModule from '../src/lib/application-provider-policy';
 import * as candidateFacts from "../src/lib/candidate-facts";
 import * as questionAnswers from "../src/lib/application-question-answers";
 import assert from "node:assert/strict";
@@ -12,6 +14,7 @@ import {
 } from "../src/lib/portal-adapters/submission-proof";
 import * as securityCode from "../src/lib/application-security-code";
 import * as captcha from "../src/lib/portal-adapters/captcha";
+import { greenhouseCanonicalFormUrl } from "../src/lib/portal-adapters/greenhouse-form-url";
 import * as proofModule from "../src/lib/portal-adapters/submission-proof";
 
 // Synthetic fixtures only. Every browser, HTTP response and OTP mailbox is
@@ -84,7 +87,8 @@ function testResponses() {
     assert.equal(result.receipt, undefined);
   }
   assert.equal(verifySubmissionResponse("ashby", job, { ...accepted, status: 422 }).rejected, true);
-  assert.equal(verifySubmissionResponse("ashby", job, { ...accepted, status: 500 }).rejected, true);
+  assert.equal(verifySubmissionResponse("ashby", job, { ...accepted, status: 500 }).rejected, false);
+  assert.equal(verifySubmissionResponse("ashby", job, { ...accepted, status: 500 }).receipt, undefined);
   const explicitMutation = JSON.stringify({ operationName: "ApplyToJobPosting", variables: { jobPostingId: "job-123" }, query: "mutation ApplyToJobPosting($jobPostingId: ID!) { applyToJobPosting(jobPostingId: $jobPostingId) { success } }" });
   assert.ok(verifySubmissionResponse("ashby", job, { ...accepted, postData: explicitMutation }).receipt);
   const apiMutation = JSON.stringify({ operationName: "ApiJobBoardApplicationFormSubmit", variables: { input: { jobPostingId: "job-123" } } });
@@ -148,14 +152,15 @@ class MockPage extends EventEmitter {
   codeVisible = false;
   captchaVisible = false;
   snapshots = { before: { ...before }, after: { ...before } };
-  events: Array<{ response: SubmissionResponse; started?: boolean; bodyFails?: boolean }> = [];
+  events: Array<{ response: SubmissionResponse; started?: boolean; bodyFails?: boolean; noResponse?: boolean }> = [];
   url() { return this.snapshots[this.phase].url; }
   async evaluate(argument: unknown) { return typeof argument === "string" ? this.snapshots[this.phase] : true; }
   async goto() {}
   async waitForLoadState() {}
   async waitForTimeout() {}
+  async screenshot() { return Buffer.from("png"); }
   locator(selector: string): any {
-    const isCaptcha = /recaptcha|hcaptcha|turnstile|grecaptcha/.test(selector);
+    const isCaptcha = /recaptcha|hcaptcha|turnstile|grecaptcha|robot/i.test(selector);
     const isCode = selector === securityCode.SECURITY_CODE_FIELD;
     const locator = {
       first: () => locator, nth: () => locator,
@@ -173,6 +178,7 @@ class MockPage extends EventEmitter {
       const r = item.response;
       const request = { url: () => r.url, method: () => r.method, postData: () => r.postData } as Request;
       if (item.started !== false) this.emit("request", request);
+      if (item.noResponse) continue;
       const response = { request: () => request, url: () => r.url, status: () => r.status, text: async () => {
         if (item.bodyFails) throw Error("Body unavailable");
         return r.body ?? "";
@@ -195,7 +201,6 @@ async function testClickObservation() {
     [{ response: accepted, started: false }], // request began before this click
     [{ response: accepted, bodyFails: true }],
     [{ response: { ...accepted, body: null } }],
-    [{ response: { ...accepted, body: '{"errors":["invalid email"]}' } }],
     [{ response: { ...accepted, postData: '{"operationName":"Analytics"}' } }],
   ]) {
     page = new MockPage(); page.events = events;
@@ -204,6 +209,22 @@ async function testClickObservation() {
     assert.equal(result.outcome.status, "submission_unconfirmed");
     assert.equal(page.clicks, 1);
   }
+  page = new MockPage(); page.events = [{ response: { ...accepted, body: '{"errors":["invalid email"]}' } }];
+  result = await observeSubmission(page.asPage(), "ashby", job, () => page.click());
+  assert.equal(result.outcome.status, "validation_failed", "Body validation with no acceptance is rejected-not-sent");
+  assert.equal(result.outcome.attemptEvidence?.destinationResponse?.rejected, true);
+  assert.equal(page.clicks, 1);
+  page = new MockPage(); page.events = [{ response: { ...accepted, status: 422 } }];
+  result = await observeSubmission(page.asPage(), "ashby", job, () => page.click());
+  assert.equal(result.outcome.status, "validation_failed", "422 validation with no acceptance is rejected-not-sent");
+  assert.equal(result.outcome.attemptEvidence?.clickPerformed, true);
+  assert.ok(result.outcome.attemptEvidence?.outboundRequest);
+  page = new MockPage(); page.events = [{ response: accepted, noResponse: true }];
+  result = await observeSubmission(page.asPage(), "ashby", job, () => page.click());
+  assert.equal(result.outcome.status, "submission_unconfirmed", "click + POST + timeout is uncertain");
+  assert.equal(result.outcome.attemptEvidence?.clickPerformed, true);
+  assert.ok(result.outcome.attemptEvidence?.outboundRequest);
+  assert.equal(result.outcome.attemptEvidence?.destinationResponse?.ambiguous, true);
   page = new MockPage(); page.snapshots.after = { ...after };
   result = await observeSubmission(page.asPage(), "ashby", job, () => page.click());
   assert.equal(result.outcome.ok && result.outcome.receipt?.kind, "dom");
@@ -213,8 +234,18 @@ async function testClickObservation() {
   assert.equal((await observeSubmission(page.asPage(), "ashby", job, () => page.click())).outcome.status, "captcha");
   assert.equal(page.clicks, 0, "Interactive captcha must stay user-owned");
   page = new MockPage(); page.events = [{ response: accepted }];
-  assert.equal((await observeSubmission(page.asPage(), "ashby", job, async () => { await page.click(); page.captchaVisible = true; })).outcome.status, "captcha");
+  const afterClick = await observeSubmission(page.asPage(), "ashby", job, async () => { await page.click(); page.captchaVisible = true; });
+  assert.equal(afterClick.outcome.ok, true, "A POST/receipt after click is never labelled CAPTCHA");
+  assert.equal(afterClick.outcome.ok && afterClick.outcome.status, "submitted");
   assert.equal(page.clicks, 1, "A challenge appearing after submit must not trigger a second click");
+  page = new MockPage(); page.events = [{ response: { ...accepted, body: null } }];
+  const afterPostChallenge = await observeSubmission(page.asPage(), "ashby", job, async () => { await page.click(); page.captchaVisible = true; });
+  assert.equal(afterPostChallenge.outcome.status, "submission_unconfirmed", "click + visible challenge after POST is uncertain, not captcha");
+  assert.equal(page.clicks, 1);
+  page = new MockPage();
+  const challengeOnly = await observeSubmission(page.asPage(), "ashby", job, async () => { await page.click(); page.captchaVisible = true; });
+  assert.equal(challengeOnly.outcome.status, "captcha", "A visible challenge with no POST is CAPTCHA");
+  assert.equal(page.clicks, 1);
   page = new MockPage(); page.events = [{ response: accepted }]; page.codeVisible = true;
   assert.equal((await observeSubmission(page.asPage(), "ashby", job, () => page.click())).outcome.ok, false, "OTP prompt is not acceptance");
   page = new MockPage();
@@ -228,6 +259,61 @@ async function testClickObservation() {
     assert.equal(page.listenerCount("request"), 0); assert.equal(page.listenerCount("response"), 0);
   }
   console.log("Mock browser: pre-click responses ignored; single dispatch, captcha/OTP and fresh-gate safeguards passed.");
+}
+
+/** 17 Nov 2026 Workable row: the POST was still "Submitting…" when the
+ * listeners were removed (networkidle had resolved before the click), so the
+ * accepted response was never seen. A slow response must still be observed. */
+class SlowMockPage extends MockPage {
+  waits = 0;
+  late: Array<{ afterWaits: number; response?: SubmissionResponse; fail?: boolean; request?: Request }> = [];
+  override async click() {
+    this.clicks++;
+    this.phase = "after";
+    for (const item of this.late) {
+      const r = item.response ?? accepted;
+      item.request = { url: () => r.url, method: () => r.method, postData: () => r.postData } as Request;
+      this.emit("request", item.request);
+    }
+  }
+  override async waitForTimeout() {
+    this.waits++;
+    for (const item of this.late) {
+      if (item.afterWaits !== this.waits || !item.request) continue;
+      const request = item.request;
+      if (item.fail) { this.emit("requestfailed", request); continue; }
+      const r = item.response ?? accepted;
+      this.emit("response", { request: () => request, url: () => r.url, status: () => r.status, text: async () => r.body ?? "" } as Response);
+    }
+  }
+}
+async function testSlowSubmissionResponse() {
+  // Response arrives ~10 polls (2.5 s) after the fixed 1.2 s settle wait.
+  let page = new SlowMockPage(); page.late = [{ afterWaits: 12 }];
+  let result = await observeSubmission(page.asPage(), "ashby", job, () => page.click());
+  assert.equal(result.outcome.ok, true, "a slow but accepted POST is a verified receipt");
+  assert.equal(result.outcome.ok && result.outcome.receipt?.receiptId, "receipt-123");
+  assert.equal(page.clicks, 1);
+  assert.equal(page.listenerCount("response") + page.listenerCount("request") + page.listenerCount("requestfailed"), 0);
+  // A slow explicit rejection is still rejected-not-sent.
+  page = new SlowMockPage(); page.late = [{ afterWaits: 5, response: { ...accepted, status: 422 } }];
+  assert.equal((await observeSubmission(page.asPage(), "ashby", job, () => page.click())).outcome.status, "validation_failed");
+  // A failed request ends the wait early and stays uncertain (never a second click).
+  page = new SlowMockPage(); page.late = [{ afterWaits: 3, fail: true }];
+  result = await observeSubmission(page.asPage(), "ashby", job, () => page.click());
+  assert.equal(result.outcome.status, "submission_unconfirmed");
+  assert.ok(page.waits < 10, "requestfailed settles the in-flight wait");
+  assert.equal(page.clicks, 1);
+  // No response at all: bounded wait, then uncertain (unchanged semantics).
+  page = new SlowMockPage(); page.late = [{ afterWaits: Number.POSITIVE_INFINITY }];
+  result = await observeSubmission(page.asPage(), "ashby", job, () => page.click());
+  assert.equal(result.outcome.status, "submission_unconfirmed");
+  assert.ok(page.waits <= proofModule.IN_FLIGHT_SUBMISSION_WAIT_MS / 250 + 2, "wait is bounded");
+  // No matched request: no extra waiting beyond the fixed settle.
+  page = new SlowMockPage();
+  await observeSubmission(page.asPage(), "ashby", job, () => page.click());
+  assert.equal(page.waits, 1);
+  console.log("Slow submissions: late 2xx receipt captured, late 4xx rejected, failure/timeout uncertain and bounded, single click.");
 }
 
 function loadAdapter(name: string, dependencies: Record<string, unknown>, globals: Record<string, unknown> = {}) {
@@ -249,9 +335,17 @@ async function testRealAshbyAndOtp() {
     "./submission-proof": proofModule,
     "./captcha": captcha,
     "../application-security-code": securityCode,
+    "./submit-evidence": { uploadSubmitScreenshot: async () => null },
     "./submit-button": { findSubmitButton: async (page: MockPage) => ({ click: () => page.click() }) },
     "./generic-fill": { fillCustomQuestions: async () => ({ filled: 0, matched: [] }) },
     "./web-form": { prepareRequiredAnswers: async () => null },
+    "./page-guards": { inspectLivePage: async () => null, abortIfFieldsWrong: async () => null },
+    "./phone-country-fill": { fillPhoneCountryCode: async () => false },
+    "./ashby-contact": { ashbyContactFromProfile: (input: { profile: { firstName?: string; lastName?: string; phone?: string } }) => ({
+      fullName: [input.profile.firstName, input.profile.lastName].filter(Boolean).join(" "),
+      firstName: input.profile.firstName ?? "", lastName: input.profile.lastName ?? "",
+      phone: input.profile.phone ?? "", linkedinUrl: "",
+    }) },
   };
   const { ashbyAdapter } = loadAdapter("ashby", deps);
   for (const [response, success] of [[accepted, true], [{ ...accepted, body: '{"errors":["invalid"]}' }, false], [{ ...accepted, body: null }, false], [{ ...accepted, postData: '{"operationName":"Analytics"}' }, false]] as const) {
@@ -263,7 +357,13 @@ async function testRealAshbyAndOtp() {
     assert.equal(result.ok, success); assert.equal(page.clicks, 1);
     if (success) assert.ok(result.receipt);
   }
-  const { submitWithSecurityCode } = loadAdapter("greenhouse", deps);
+  const { submitWithSecurityCode, buildApplyUrlCandidates } = loadAdapter("greenhouse", {
+    ...deps,
+    "./greenhouse-form-url": { greenhouseCanonicalFormUrl },
+  });
+  const targets = buildApplyUrlCandidates("https://boards.greenhouse.io/acme/jobs/4321?gh_src=fixture");
+  assert.equal(targets[0], "https://job-boards.greenhouse.io/acme/jobs/4321?gh_src=fixture");
+  assert.ok(targets.includes("https://boards.greenhouse.io/acme/jobs/4321/apply"), "legacy fallback retained");
   let reads = 0;
   const page = new MockPage(); page.codeVisible = true;
   page.snapshots.before.url = restFixtures[0][1]; page.snapshots.after.url = restFixtures[0][1];
@@ -285,11 +385,17 @@ async function testRealAshbyAndOtp() {
 }
 
 async function testRecruiteeBoundary() {
-  for (const scenario of ["receipt", "boolean-no", "unanswered", "error", "empty", "rejected", "timeout", "paused", "gate-error", "lookup-error", "not-an-offer"]) {
+  for (const scenario of ["receipt", "boolean-no", "unanswered", "error", "empty", "rejected", "timeout", "paused", "gate-error", "lookup-error", "not-an-offer", "dry-run"]) {
     let posts = 0;
     const formValues = new Map<string, unknown>();
     const { recruiteeAdapter } = loadAdapter("recruitee", {
+      "@/lib/recruitee-form-capability": catalogueForm,
+      "@/lib/application-provider-policy": providerPolicyModule,
       "./submission-proof": proofModule,
+      "@/lib/ats-test-capability": {
+        allowUnpublishedRecruiteeOffer: () => false,
+        recheckAtsTestBeforeSubmitHttp: () => ({ ok: true }),
+      },
       "node:fs/promises": { readFile: async () => new Uint8Array([1, 2, 3]) },
       "./ai-answer": { answerOffline: async (_ctx: unknown, fields: Array<{ kind: string; options: string[] }>) => {
         if (scenario === "boolean-no") { assert.equal(fields[0].kind, "radio"); assert.equal(fields[0].options.join(","), "Yes,No"); }
@@ -297,7 +403,10 @@ async function testRecruiteeBoundary() {
       } },
       "./web-form": { buildAnswerContext: () => ({}) },
     }, {
-      FormData: class { set(name: string, value: unknown) { formValues.set(name, value); } }, Blob: class {},
+      FormData: class {
+        set(name: string, value: unknown) { formValues.set(name, value); }
+        get(name: string) { return formValues.get(name); }
+      }, Blob: class {},
       AbortSignal: { timeout: () => ({}) },
       fetch: async (url: string, options: { method?: string; redirect?: string }) => {
         assert.ok(url.startsWith("https://acme.recruitee.com/api/offers/job-123"));
@@ -307,27 +416,34 @@ async function testRecruiteeBoundary() {
           json: async () => scenario === "not-an-offer" ? {} : { offer: { status: "published", open_questions: ["boolean-no", "unanswered"].includes(scenario) ? [{ id: 17, kind: "boolean", body: "Do you need visa sponsorship?", required: true }] : [] } },
         };
         posts++;
+        if (scenario === "dry-run") throw new Error("dry-run must not POST /candidates");
         assert.equal(options.redirect, "error");
         if (scenario === "timeout") throw Error("Timed out after dispatch");
         return {
           status: scenario === "rejected" ? 422 : scenario === "empty" ? 204 : 201,
-          text: async () => scenario === "error" ? '{"errors":{"email":"Invalid"}}' : scenario === "empty" ? "" : '{"candidate":{"id":"recruitee-receipt"}}',
+          text: async () => ["error", "rejected"].includes(scenario) ? '{"errors":{"email":"Invalid"}}' : scenario === "empty" ? "" : '{"candidate":{"id":"recruitee-receipt"}}',
         };
       },
     });
     const outcome = await recruiteeAdapter.apply({}, {
       jobUrl: restFixtures[3][1], profile: { firstName: "Test", lastName: "Applicant" },
-      userEmail: "private@example.test", cvLocalPath: "/mock/cv.pdf", coverLetterText: "", dryRun: false,
+      userEmail: "private@example.test", cvLocalPath: "/mock/cv.pdf", coverLetterText: "", dryRun: scenario === "dry-run",
       beforeSubmit: async () => {
         if (scenario === "gate-error") throw Error("Cannot authorize");
         return scenario !== "paused";
       },
     });
-    assert.equal(outcome.ok, ["receipt", "boolean-no"].includes(scenario), scenario);
+    assert.equal(outcome.ok, ["receipt", "boolean-no", "dry-run"].includes(scenario), scenario);
+    if (scenario === "dry-run") {
+      assert.equal(outcome.confirmation, "DRY_RUN");
+      assert.equal(outcome.receipt, undefined);
+    }
     if (scenario === "unanswered") { assert.equal(outcome.status, "needs_user_input"); assert.equal(formValues.size, 0, "No candidate payload constructed before the missing-answer return"); }
     if (scenario === "boolean-no") assert.equal(formValues.get("candidate[open_question_answers_attributes][0][flag]"), "false", "An explicit No must stay false for required API booleans");
-    assert.equal(posts, ["unanswered", "paused", "gate-error", "lookup-error", "not-an-offer"].includes(scenario) ? 0 : 1, scenario);
-    if (outcome.ok) assert.equal(outcome.receipt.receiptId, "recruitee-receipt");
+    assert.equal(posts, ["unanswered", "paused", "gate-error", "lookup-error", "not-an-offer", "dry-run"].includes(scenario) ? 0 : 1, scenario);
+    if (scenario === "rejected") assert.equal(outcome.status, "validation_failed");
+    if (["error", "empty", "timeout"].includes(scenario)) assert.equal(outcome.status, "submission_unconfirmed");
+    if (outcome.ok && scenario !== "dry-run") assert.equal(outcome.receipt.receiptId, "recruitee-receipt");
   }
   console.log("Real Recruitee adapter: receipt/error/empty/timeout and final-gate paths passed with isolated HTTP/files.");
 }
@@ -349,7 +465,9 @@ function testNoLegacySuccessBypass() {
 
 async function main() {
   testResponses(); testOtherProviders(); testDomReceipts();
-  await testClickObservation(); await testRealAshbyAndOtp(); await testRecruiteeBoundary(); testNoLegacySuccessBypass();
+  await testClickObservation(); await testSlowSubmissionResponse(); await testRealAshbyAndOtp(); await testRecruiteeBoundary(); testNoLegacySuccessBypass();
   console.log("ATS submission-proof regression suite passed (no external sends or network).");
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });
+
+assert.equal(verifySubmissionResponse('recruitee','https://acme.recruitee.com/o/same-slug',{url:'https://other.recruitee.com/api/offers/same-slug/candidates',method:'POST',postData:null,status:201,body:'{"candidate":{"id":"wrong-tenant"}}'}).receipt,undefined,'same slug on another employer is not this application receipt');

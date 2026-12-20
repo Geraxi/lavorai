@@ -22,11 +22,12 @@
   --primary-weak: rgba(62, 207, 142, 0.12);
   --primary-fg-ds: #04130b;
   --primary-foreground: 150 70% 5%;
-  --sidebar-bg: var(--pm-sidebar);
 }
 
-.lavorai-app-shell.product-workspace .lavorai-main { background: var(--pm-page); }
-.lavorai-app-shell.product-workspace { background: var(--pm-page) !important; color: var(--pm-fg) !important; }
+/* The aurora canvas is fixed at z-index:-10 behind the shell; shell and main must be
+   transparent or they paint over it. The page colour stays on <body> as the base. */
+.lavorai-app-shell.product-workspace .lavorai-main { background: transparent !important; }
+.lavorai-app-shell.product-workspace { background: transparent !important; color: var(--pm-fg) !important; }
 
 /* ── Sidebar ──────────────────────────────────────────────────────────── */
 .lavorai-app-shell .pm-sidebar {
@@ -39,21 +40,42 @@
   overflow-x: hidden;
   padding: 14px 10px 12px;
   background: var(--pm-sidebar);
-  border-right: 1px solid var(--pm-line);
+  border-right: 1px solid var(--pm-sidebar-border);
+  color: var(--pm-sidebar-fg);
   scrollbar-width: thin;
 }
 .lavorai-sidebar-drawer .pm-sidebar { height: auto; min-height: calc(100dvh - 48px); position: static; border-right: 0; }
 
-.pm-sidebar-brand { padding: 2px 10px 14px; }
-.pm-sidebar-nav { display: flex; flex-direction: column; gap: 1px; }
+.pm-sidebar-brand { padding: 4px 10px 16px; }
+/* Brand link/mark: real CSS (not only Tailwind) so fixtures match production. */
+.pm-sidebar-brand a,
+.lavorai-logo {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  color: inherit;
+}
+.lavorai-logo-inner {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  color: inherit;
+  text-decoration: none;
+}
+.lavorai-logo-word {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+.pm-sidebar-nav { display: flex; flex-direction: column; gap: 2px; }
 
 .pm-nav-section {
-  padding: 16px 10px 6px;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
+  padding: 18px 10px 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--pm-faint);
+  color: var(--pm-sidebar-fg-faint);
 }
 
 .lavorai-app-shell .pm-sidebar .pm-nav-item {
@@ -62,12 +84,12 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
-  color: var(--pm-muted) !important;
+  color: var(--pm-sidebar-fg-muted) !important;
   font: inherit;
   font-size: 13.5px;
   font-weight: 450;
@@ -78,28 +100,31 @@
 }
 .lavorai-app-shell .pm-sidebar .pm-nav-item::after { display: none; }
 .lavorai-app-shell .pm-sidebar .pm-nav-item svg { flex: none; opacity: 0.8; }
-.lavorai-app-shell .pm-sidebar .pm-nav-item:hover { color: var(--pm-fg-2) !important; background: rgba(255, 255, 255, 0.03); }
+.lavorai-app-shell .pm-sidebar .pm-nav-item:hover { 
+  color: var(--pm-sidebar-fg) !important; 
+  background: rgba(255, 255, 255, 0.05); 
+}
 .lavorai-app-shell .pm-sidebar .pm-nav-item[aria-current="page"] {
-  color: var(--pm-fg) !important;
-  background: rgba(255, 255, 255, 0.05);
-  border-color: var(--pm-line);
-  box-shadow: var(--pm-highlight);
+  color: var(--pm-sidebar-fg) !important;
+  background: var(--pm-sidebar-active-bg);
+  border-color: var(--pm-sidebar-active-border);
+  box-shadow: inset 3px 0 0 var(--pm-sidebar-active-indicator);
 }
 .lavorai-app-shell .pm-sidebar .pm-nav-item[aria-current="page"] svg { opacity: 1; }
 .pm-nav-label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.pm-nav-count { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--pm-faint); }
-.pm-nav-item[aria-current="page"] .pm-nav-count { color: var(--pm-muted); }
+.pm-nav-count { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--pm-sidebar-fg-faint); }
+.pm-nav-item[aria-current="page"] .pm-nav-count { color: var(--pm-sidebar-fg-muted); }
 
 .pm-sidebar-foot { margin-top: auto; padding-top: 16px; display: flex; flex-direction: column; gap: 8px; }
 .pm-sidebar-card {
   padding: 4px;
-  border: 1px solid var(--pm-line);
+  border: 1px solid var(--pm-sidebar-border);
   border-radius: 10px;
-  background: var(--pm-card);
-  box-shadow: var(--pm-highlight);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
-.lavorai-app-shell .pm-sidebar-card .ds-btn { border: 0 !important; background: transparent !important; color: var(--pm-fg-2) !important; font-size: 12.5px; }
-.lavorai-app-shell .pm-sidebar-card .ds-btn:hover { background: rgba(255, 255, 255, 0.03) !important; }
+.lavorai-app-shell .pm-sidebar-card .ds-btn { border: 0 !important; background: transparent !important; color: var(--pm-sidebar-fg) !important; font-size: 12.5px; }
+.lavorai-app-shell .pm-sidebar-card .ds-btn:hover { background: rgba(255, 255, 255, 0.06) !important; }
 
 .pm-sidebar-user {
   display: flex;
@@ -111,11 +136,11 @@
   text-decoration: none;
   transition: background-color 0.15s var(--pm-ease);
 }
-.pm-sidebar-user:hover { background: rgba(255, 255, 255, 0.03); }
+.pm-sidebar-user:hover { background: rgba(255, 255, 255, 0.05); }
 .pm-sidebar-user-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.pm-sidebar-user-text strong { font-size: 13px; font-weight: 500; color: var(--pm-fg); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.pm-sidebar-user-text small { font-size: 12px; color: var(--pm-muted); }
-.pm-sidebar-user-go { color: var(--pm-faint); flex: none; }
+.pm-sidebar-user-text strong { font-size: 13px; font-weight: 500; color: var(--pm-sidebar-fg); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pm-sidebar-user-text small { font-size: 12px; color: var(--pm-sidebar-fg-muted); }
+.pm-sidebar-user-go { color: var(--pm-sidebar-fg-faint); flex: none; }
 
 /* ── Top bar ──────────────────────────────────────────────────────────── */
 .lavorai-app-shell.product-workspace .pm-topbar {
@@ -126,15 +151,24 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 52px;
-  padding: 8px 24px !important;
-  background: color-mix(in srgb, var(--pm-page) 92%, transparent) !important;
+  min-height: 56px;
+  padding: 10px 24px !important;
+  background: color-mix(in srgb, var(--pm-page) 96%, transparent) !important;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border-bottom: 1px solid var(--pm-line);
 }
-.pm-topbar-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; font-weight: 500; color: var(--pm-fg); }
-.pm-topbar-crumb { color: var(--pm-muted); font-weight: 400; }
+.pm-topbar-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--pm-fg);
+}
+.pm-topbar-crumb { color: var(--pm-muted); font-weight: 450; }
 .pm-topbar-sep { color: var(--pm-faint); }
 .pm-topbar-actions { display: flex; align-items: center; gap: 8px; }
 
@@ -142,21 +176,37 @@
   display: none;
   align-items: center;
   gap: 8px;
-  min-width: 240px;
-  height: 32px;
-  padding: 0 8px 0 10px;
+  min-width: 260px;
+  height: 34px;
+  padding: 0 8px 0 11px;
   border: 1px solid var(--pm-line);
-  border-radius: 8px;
-  background: transparent;
+  border-radius: 10px;
+  background: var(--pm-inset);
   color: var(--pm-muted);
   font: inherit;
   font-size: 13px;
   cursor: text;
-  transition: border-color 0.15s var(--pm-ease), color 0.15s var(--pm-ease);
+  transition: border-color 0.15s var(--pm-ease), color 0.15s var(--pm-ease), background-color 0.15s var(--pm-ease);
 }
 .pm-topbar-search span { flex: 1; text-align: left; }
-.pm-topbar-search kbd { font: inherit; font-size: 11px; color: var(--pm-faint); border: 1px solid var(--pm-line); border-radius: 5px; padding: 0 5px; }
-.pm-topbar-search:hover { border-color: var(--pm-line-strong); color: var(--pm-fg-2); }
+.pm-topbar-search kbd {
+  font: inherit;
+  font-size: 11px;
+  color: var(--pm-faint);
+  border: 1px solid var(--pm-line);
+  border-radius: 6px;
+  padding: 1px 6px;
+  background: color-mix(in srgb, var(--pm-card) 80%, transparent);
+}
+.pm-topbar-search:hover {
+  border-color: var(--pm-line-strong);
+  color: var(--pm-fg-2);
+  background: color-mix(in srgb, var(--pm-inset) 70%, var(--pm-card));
+}
+.pm-topbar-search:focus-visible {
+  outline: 2px solid var(--pm-green);
+  outline-offset: 1px;
+}
 @media (min-width: 768px) { .pm-topbar-search { display: inline-flex; } }
 
 /* Every button in the top bar is ghost/outline; only page CTAs may be green. */
@@ -202,10 +252,10 @@
 @media (max-width: 1023px) {
   .lavorai-app-shell .lavorai-mobile-topbar { background: var(--pm-page); border-bottom: 1px solid var(--pm-line); padding: 8px 14px; }
   .lavorai-app-shell.product-workspace .pm-topbar { position: static; padding: 10px 16px !important; min-height: 48px; }
-  .lavorai-app-shell .lavorai-main { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .lavorai-app-shell .lavorai-main { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
   .lavorai-app-shell .lavorai-sidebar-backdrop { background: rgba(0, 0, 0, 0.6); }
-  .lavorai-app-shell .lavorai-sidebar-drawer { background: var(--pm-sidebar); border-right: 1px solid var(--pm-line); }
-  .lavorai-app-shell .lavorai-drawer-close { background: var(--pm-sidebar) !important; border-bottom: 1px solid var(--pm-line) !important; color: var(--pm-fg-2) !important; font-size: 13px; }
+  .lavorai-app-shell .lavorai-sidebar-drawer { background: var(--pm-sidebar); border-right: 1px solid var(--pm-sidebar-border); }
+  .lavorai-app-shell .lavorai-drawer-close { background: var(--pm-sidebar) !important; border-bottom: 1px solid var(--pm-sidebar-border) !important; color: var(--pm-sidebar-fg) !important; font-size: 13px; }
 
   .lavorai-app-shell .lavorai-mobile-bottom-nav {
     position: fixed;
@@ -218,7 +268,7 @@
     height: calc(60px + env(safe-area-inset-bottom));
     padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
     background: var(--pm-sidebar);
-    border-top: 1px solid var(--pm-line);
+    border-top: 1px solid var(--pm-sidebar-border);
   }
   .lavorai-app-shell .lavorai-mobile-nav-item {
     position: relative;
@@ -230,7 +280,7 @@
     gap: 4px;
     border: 0;
     background: transparent;
-    color: var(--pm-faint);
+    color: var(--pm-sidebar-fg-faint);
     font: inherit;
     font-size: 10.5px;
     font-weight: 500;
@@ -240,8 +290,8 @@
     transition: color 0.15s var(--pm-ease);
   }
   .lavorai-app-shell .lavorai-mobile-nav-item span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .lavorai-app-shell .lavorai-mobile-nav-item:hover { color: var(--pm-fg-2); }
-  .lavorai-app-shell .lavorai-mobile-nav-item[aria-current="page"] { color: var(--pm-fg); }
+  .lavorai-app-shell .lavorai-mobile-nav-item:hover { color: var(--pm-sidebar-fg-muted); }
+  .lavorai-app-shell .lavorai-mobile-nav-item[aria-current="page"] { color: var(--pm-sidebar-fg); }
   .lavorai-app-shell .lavorai-mobile-nav-item[aria-current="page"]::before {
     content: "";
     position: absolute;
@@ -251,9 +301,9 @@
     height: 2px;
     margin-left: -10px;
     border-radius: 0 0 2px 2px;
-    background: var(--pm-fg);
+    background: var(--pm-sidebar-active-indicator);
   }
-  .lavorai-app-shell .lavorai-mobile-nav-item:focus-visible { outline: 2px solid var(--pm-green); outline-offset: -4px; border-radius: 8px; }
+  .lavorai-app-shell .lavorai-mobile-nav-item:focus-visible { outline: 2px solid var(--pm-sidebar-active-indicator); outline-offset: -4px; border-radius: 8px; }
 }
 
 /* ── App-wide notices (onboarding, consent) ───────────────────────────── */
@@ -306,3 +356,109 @@
    page's top bar (both are direct children of the flex-column main). */
 .lavorai-app-shell .lavorai-main > .lavorai-mobile-topbar { order: -2; }
 .lavorai-app-shell .lavorai-main > .pm-topbar { order: -1; }
+
+/* ── Page container (shared by every app page) ────────────────────────────
+ * Page content sits next to the sidebar with one consistent gutter and grows
+ * to a sensible max width, instead of each page centering its own narrow
+ * column in the leftover space. Applied to whatever a page renders as its
+ * root inside the main column; the top bar, mobile chrome, drawers and the
+ * full-bleed Inbox are excluded. !important is needed because some legacy
+ * page roots set max-width/margin/padding inline or with !important. */
+.lavorai-app-shell {
+  --pm-gutter: 32px;
+  /* No cap: pages fill the width next to the sidebar; gutters stay. */
+  --pm-content-max: none;
+}
+@media (max-width: 1023px) { .lavorai-app-shell { --pm-gutter: 24px; } }
+@media (max-width: 640px) { .lavorai-app-shell { --pm-gutter: 16px; } }
+
+.lavorai-app-shell .lavorai-main > :not(.lavorai-mobile-topbar, .pm-topbar, .pm-notice, .ds-drawer, .ds-drawer-backdrop, .inbox-page, script, style, template) {
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: var(--pm-gutter) !important;
+  padding-right: var(--pm-gutter) !important;
+}
+/* Top bar and app notices line up with the same gutter. */
+.lavorai-app-shell .lavorai-main > .pm-topbar { padding-left: var(--pm-gutter); padding-right: var(--pm-gutter); }
+.lavorai-app-shell .lavorai-main:not(:has(.inbox-page)) > .pm-notice {
+  width: auto;
+  max-width: none;
+  margin-left: var(--pm-gutter);
+  margin-right: var(--pm-gutter);
+}
+/* Notices rendered inside a page (e.g. Candidature approval banner) span the page. */
+.lavorai-app-shell .lavorai-main > * .pm-notice { width: 100%; max-width: none; margin-left: 0; margin-right: 0; box-sizing: border-box; }
+/* Wide screens: stage tiles fill the row; long descriptive copy keeps a readable measure. */
+.lavorai-app-shell .dash-stages { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.lavorai-app-shell :is(.discover-card, .pm-card) :is(p, .pm-prose) { max-width: 90ch; }
+
+/* ── Theme pill (Chiaro / Scuro) in the top bar ───────────────────────── */
+.pm-theme-pill {
+  --pill-h: 34px;
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  height: var(--pill-h);
+  padding: 3px;
+  flex: none;
+  border: 1px solid var(--pm-line-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pm-card) 72%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1);
+  backdrop-filter: blur(10px) saturate(1.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  isolation: isolate;
+}
+.pm-theme-pill-thumb {
+  position: absolute;
+  z-index: -1;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 999px;
+  border: 1px solid rgba(62, 207, 142, 0.32);
+  background: rgba(62, 207, 142, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transform: translateX(100%);
+  transition: transform 0.22s var(--pm-ease, ease);
+}
+.pm-theme-pill[data-active="light"] .pm-theme-pill-thumb { transform: translateX(0); }
+.pm-theme-pill:not([data-ready]) .pm-theme-pill-thumb { transition: none; }
+.pm-theme-pill-opt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: calc(var(--pill-h) - 8px);
+  min-width: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--pm-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s var(--pm-ease, ease);
+}
+.pm-theme-pill-opt:hover { color: var(--pm-fg-2, var(--pm-fg)); }
+.pm-theme-pill-opt[aria-checked="true"] { color: var(--pm-fg); }
+.pm-theme-pill-opt[aria-checked="true"] svg { color: var(--pm-green, #3ecf8e); }
+.pm-theme-pill-opt:focus-visible { outline: 2px solid var(--pm-green, #3ecf8e); outline-offset: 1px; }
+[data-theme="light"] .pm-theme-pill { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(15, 16, 18, 0.04); }
+[data-theme="light"] .pm-theme-pill-thumb { border-color: rgba(15, 159, 99, 0.3); background: rgba(15, 159, 99, 0.1); }
+[data-theme="light"] .pm-theme-pill-opt[aria-checked="true"] svg { color: #0f9f63; }
+@media (prefers-reduced-motion: reduce) { .pm-theme-pill-thumb { transition: none; } }
+@media (max-width: 640px) {
+  .pm-theme-pill { --pill-h: 32px; }
+  .pm-theme-pill-opt { width: 34px; padding: 0; }
+  .pm-theme-pill-label { display: none; }
+}

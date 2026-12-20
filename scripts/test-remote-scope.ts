@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { autoApplyPreferenceMismatch, homeCountries, locationPreferenceMismatch, remoteScopeFromDescription } from "../src/lib/auto-apply-preferences";
 import { ashbyLocation, fetchAshbyJobs } from "../src/lib/scrapers/ashby";
+import { seedCompanyCountry } from "../src/lib/scrapers/ats-companies";
 import { quickMatchScore } from "../src/lib/match-score";
 import { fetchWorkableAccountRaw } from "../src/lib/scrapers/workable";
 import { fetchWorkableSearchJobs, sameWorkablePosting, workableSearchWheres, workableSlugCandidates } from "../src/lib/scrapers/workable-search";
@@ -25,6 +26,38 @@ function testBareRemoteIsRemoteFromHome() {
   assert.equal(locationPreferenceMismatch(loc("Remote · EMEA"), jose), "location", "EMEA-only stays ineligible for a US user");
   assert.equal(locationPreferenceMismatch(loc("Remote · Canada"), jose), "location");
   assert.equal(locationPreferenceMismatch(loc("Remote · Remote"), jose), "location_unverified", "No scope evidence stays unverified");
+  // Bare "Remote" + curated EU board country (seedCompanyCountry) → remote from the EU.
+  {
+    const it = ["Milano", "Roma", "Remoto"];
+    assert.equal(seedCompanyCountry("ashby", "lexroom"), "IT");
+    assert.equal(seedCompanyCountry("ashby", "LEXROOM"), "IT", "Slug lookup is case-insensitive");
+    assert.equal(seedCompanyCountry("ashby", "some-discovered-tenant"), null);
+    assert.equal(locationPreferenceMismatch(loc("Remote"), it, { companyCountry: "IT" }), null, "Italian board, Italian remote user");
+    assert.equal(locationPreferenceMismatch(loc("Remote"), it, { companyCountry: "DE" }), null, "EU board, EU remote user");
+    assert.equal(locationPreferenceMismatch(loc("Remote"), it, { companyCountry: "EU" }), null);
+    assert.equal(locationPreferenceMismatch(loc("Remote"), it, { companyCountry: "US" }), "location_unverified", "US board stays unverified");
+    assert.equal(locationPreferenceMismatch(loc("Remote"), it, { companyCountry: "UK" }), "location_unverified", "Non-EU Europe stays unverified");
+    assert.equal(locationPreferenceMismatch(loc("Remote"), it), "location_unverified", "No country signal → unverified");
+    assert.equal(locationPreferenceMismatch(loc("Remote"), ["Milano"], { companyCountry: "IT" }), "location_unverified", "Only users who want remote");
+    assert.equal(locationPreferenceMismatch(loc("Remote"), ["Milano"], { companyCountry: "IT", acceptsRemote: true }), null, "Remote work mode counts");
+    assert.equal(locationPreferenceMismatch(loc("Remote"), jose, { companyCountry: "DE" }), "location_unverified", "US user: EU board is no signal");
+    assert.equal(locationPreferenceMismatch(loc("Remote", true, "Candidates must be based in the US."), it, { companyCountry: "DE" }), "location", "An explicit restriction still wins");
+    assert.equal(locationPreferenceMismatch(loc("Remote · United States"), it, { companyCountry: "DE" }), "location", "A stated region still wins");
+    const base = { title: "Full-Stack Engineer", contractType: null, description: "", salaryMin: null, salaryMax: null, location: "Remote", remote: true };
+    assert.equal(autoApplyPreferenceMismatch({ ...base, source: "ashby", sourceSlug: "lexroom" }, { employmentType: "both", salaryMin: 0, sourcesJson: '["remoto"]' }, it), null);
+    assert.equal(autoApplyPreferenceMismatch({ ...base, source: "ashby", sourceSlug: "elevenlabs" }, { employmentType: "both", salaryMin: 0, sourcesJson: '["remoto"]' }, it), null, "Location unverified is not a hard preference reject");
+  }
+  // Alan on Workable: "Anywhere in France · France" is France-only, not worldwide.
+  const owner = ["Milano", "Roma", "Remoto"];
+  assert.equal(locationPreferenceMismatch(loc("Anywhere in France · France"), owner), "location", "Country-scoped anywhere is not worldwide");
+  assert.equal(locationPreferenceMismatch(loc("Anywhere in Belgium · Belgium", false), owner), "location");
+  assert.equal(locationPreferenceMismatch(loc("Anywhere in Italy · Italy"), owner), null, "Anywhere in the home country stays eligible");
+  assert.equal(locationPreferenceMismatch(loc("Remote, Global"), owner), null, "Global remote stays eligible");
+  assert.equal(locationPreferenceMismatch(loc("Anywhere"), owner), null, "Bare anywhere stays worldwide");
+  assert.equal(locationPreferenceMismatch(loc("Remote · Anywhere in the World"), owner), null, "Anywhere in the world stays worldwide");
+  assert.equal(locationPreferenceMismatch(loc("Anywhere in France, Belgium, Spain · European Union", false), owner), "location", "Listed countries scope the job; the EU rollup does not widen it");
+  assert.equal(locationPreferenceMismatch(loc("Anywhere in Italy, Spain · European Union", false), owner), null);
+  assert.equal(locationPreferenceMismatch(loc("Anywhere in Europe · Europe", false), owner), null);
   assert.equal(locationPreferenceMismatch(loc("Remote · US"), ["Remote"]), "location", "Bare Remote without a home country never satisfies a region");
   // Region stated in the posting text for a bare "Remote" field.
   assert.equal(locationPreferenceMismatch(loc("Remote", true, "This is a remote (US only) position."), jose), null);
@@ -73,8 +106,33 @@ function testRemoteWorkModeForTownPrefs() {
   assert.equal(locationPreferenceMismatch(loc("Remote · Italy"), ["Losine"], remoteOk), "location", "No known home country → no remote scope");
   const job = { ...loc("Remote · Italy"), title: "Graphic Designer", contractType: null, salaryMin: null, salaryMax: null };
   assert.equal(autoApplyPreferenceMismatch(job, { employmentType: "employee", salaryMin: 25, sourcesJson: '["remoto","ibrido","sede"]' }, matteo), null);
-  assert.equal(autoApplyPreferenceMismatch(job, { employmentType: "employee", salaryMin: 25, sourcesJson: '["sede"]' }, matteo), "location");
-  assert.equal(autoApplyPreferenceMismatch(job, { employmentType: "employee", salaryMin: 25 }, matteo), "location");
+  assert.equal(autoApplyPreferenceMismatch(job, { employmentType: "employee", salaryMin: 25, sourcesJson: '["sede"]' }, matteo), null, "Location mismatch is a soft signal");
+  assert.equal(autoApplyPreferenceMismatch(job, { employmentType: "employee", salaryMin: 25 }, matteo), null, "Location mismatch is a soft signal");
+}
+
+function testBareRemoteJobVariations() {
+  // "Remote · Remote job" or "Remote, Remote" should be treated as bare "Remote" (scope unverified).
+  assert.equal(locationPreferenceMismatch(loc("Remote · Remote job"), jose), "location_unverified", "Remote job suffix: scope unverified");
+  assert.equal(locationPreferenceMismatch(loc("Remote, Remote"), jose), "location_unverified", "Duplicate Remote: scope unverified");
+  assert.equal(locationPreferenceMismatch(loc("Remote, Remote job"), jose), "location_unverified");
+  // With a curated board country, these should resolve the same as bare "Remote".
+  assert.equal(locationPreferenceMismatch(loc("Remote · Remote job"), ["Milano", "Remoto"], { companyCountry: "IT" }), null, "Italian board + remote user");
+  assert.equal(locationPreferenceMismatch(loc("Remote, Remote"), ["Milano", "Remoto"], { companyCountry: "IT" }), null);
+}
+
+function testCountryWideListingMatchesCityPreference() {
+  // A country-wide listing ("Italia", "Italy") should match users who chose Italian cities.
+  assert.equal(locationPreferenceMismatch(loc("Italia", false), matteo), null, "Italia matches Italian city preferences");
+  assert.equal(locationPreferenceMismatch(loc("Italy", false), matteo), null, "Italy (English) matches Italian city preferences");
+  assert.equal(locationPreferenceMismatch(loc("United States", false), jose), null, "United States matches US city Philadelphia");
+  assert.equal(locationPreferenceMismatch(loc("USA", false), jose), null, "USA matches US city");
+  // Should not match cities from other countries.
+  assert.equal(locationPreferenceMismatch(loc("France", false), matteo), "location", "French listing does not match Italian cities");
+  assert.equal(locationPreferenceMismatch(loc("Germany", false), matteo), "location", "German listing does not match Italian cities");
+  // Remote preferences should still require remote flag or work mode.
+  assert.equal(locationPreferenceMismatch(loc("Italia", false), ["Remoto"]), "location", "Country listing without remote flag does not match bare Remote preference");
+  // Remote + country listing will match if user has the city preference and acceptsRemote.
+  assert.equal(locationPreferenceMismatch(loc("Italia", true), matteo, { acceptsRemote: true }), null, "Remote Italy matches Italian cities with remote work mode");
 }
 
 function testAshbyLocation() {
@@ -126,6 +184,7 @@ async function testWorkableSearch() {
   const probed: string[] = [];
   const { items, stats } = await fetchWorkableSearchJobs([{ what: "Motion Designer", where: "United States" }], {
     fetchImpl, accountFeed: async (slug) => { probed.push(slug); return (feeds[slug] ?? null) as never; }, concurrency: 1,
+    requireItalianJobs: false,
   });
   assert.equal(requested.length, 1);
   assert.equal(stats.companies, 2, "Non-matching titles are dropped before resolution");
@@ -207,11 +266,13 @@ async function main() {
   testTitleBasedPlace();
   testCitySegmentPreference();
   testRemoteWorkModeForTownPrefs();
+  testBareRemoteJobVariations();
+  testCountryWideListingMatchesCityPreference();
   testAshbyLocation();
   testWorkableHelpers();
   await testWorkableSearch();
   await testWorkablePagination();
   await testAshbyRemoteFlag();
-  console.log("PASS remote scope from home country, posting scope, work-mode remote, Ashby structured location, Workable search resolution and paging");
+  console.log("PASS remote scope from home country, posting scope, work-mode remote, bare remote variations, country-wide listings, Ashby structured location, Workable search resolution and paging");
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

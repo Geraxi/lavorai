@@ -1,3 +1,5 @@
+import { maxDrainAttempts } from "@/lib/drain-limits";
+
 /** Application sending policy shared by the Vercel web runtime and the Railway
  * worker (same module, same env, same decisions).
  *
@@ -59,10 +61,12 @@ export function automaticApplicationsBlocked(): boolean {
   return !config.enabled || config.mode !== "automatic";
 }
 
-/** Replays of historical/failed/stale work (admin repair/reset/retry routes,
- * transient/credit/CAPTCHA retries, stale-claim recovery, multi-attempt queue
- * jobs) stay suspended: they are the paths that can double-send or revive
- * rows whose outcome was never verified. Not changed by the sending mode. */
+/** Replays of historical/failed/in-flight work (admin repair/reset/retry routes,
+ * transient/credit/CAPTCHA retries, optimizing/applying recovery, multi-attempt
+ * queue jobs) stay suspended: they can double-send or revive unverified rows.
+ * Expired `queued` leases (claim taken, never reserved/sent) are released by
+ * recoverExpiredQueuedClaims and are not a historical replay.
+ * Not changed by the sending mode. */
 export function historicalRetriesBlocked(): boolean { return true; }
 
 export function rolloutCreationBlocked(): boolean { return !applicationRolloutConfig().enabled; }
@@ -82,6 +86,6 @@ export function rolloutApplicationIneligibility(row: {
     // fall through to retry check
   } else if (!(row.consentGrantedAt instanceof Date) || !Number.isFinite(+row.consentGrantedAt)
     || +row.consentGrantedAt <= +config.startedAt! || +row.consentGrantedAt > +now) return "rollout_explicit_consent_required";
-  if (row.retryCount !== undefined && row.retryCount !== 0) return "rollout_retry_blocked";
+  if (row.retryCount !== undefined && row.retryCount >= maxDrainAttempts()) return "rollout_retry_blocked";
   return null;
 }
