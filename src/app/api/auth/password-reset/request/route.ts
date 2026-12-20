@@ -4,7 +4,7 @@ import { z } from "zod";
 import { Resend } from "resend";
 import { prisma } from "@/lib/db";
 import { authLimiter } from "@/lib/rate-limit";
-import { checkOrigin } from "@/lib/csrf";
+import { checkOrigin } from "@/lib/csrf"; import { recordEmailSent } from "@/lib/email-quota";
 
 export const runtime = "nodejs";
 
@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
           html: renderResetEmail(resetUrl),
           text: `Reimposta la password:\n\n${resetUrl}\n\nIl link scade tra 30 minuti.`,
         })
-        .catch((err) => console.error("[pw-reset] resend error", err));
+        .then(async r => { if (!r.error) await recordEmailSent("password_reset", email); }).catch((err) => console.error("[pw-reset] resend error", err));
     }
 
     return NextResponse.json({ ok: true });
