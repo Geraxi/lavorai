@@ -147,6 +147,12 @@ export default async function DashboardPage() {
           <h1 id="dash-hero-title">{greeting}</h1>
         </header>
 
+        <section className="dash-kpis" aria-label={tr("Indicatori principali", "Key metrics")}>
+          {kpis.map(({ key, icon: Icon, daily, ...metric }) => (
+            <DashboardStatTile key={key} id={key} {...metric} icon={<Icon size={14} strokeWidth={1.8} />} daily={daily} locale={locale} />
+          ))}
+        </section>
+
         <section className="dash-command" aria-labelledby="dash-next-title">
           <div className="dash-command-next">
             <div className="dash-command-copy">
@@ -163,12 +169,6 @@ export default async function DashboardPage() {
             <span>{tr("Offerte compatibili", "Matching roles")}</span>
             <span className="dash-command-icon" aria-hidden><ArrowUpRight size={14} strokeWidth={2} /></span>
           </Link>
-        </section>
-
-        <section className="dash-kpis" aria-label={tr("Indicatori principali", "Key metrics")}>
-          {kpis.map(({ key, icon: Icon, daily, ...metric }) => (
-            <DashboardStatTile key={key} id={key} {...metric} icon={<Icon size={14} strokeWidth={1.8} />} daily={daily} locale={locale} />
-          ))}
         </section>
 
         {!setupComplete && onboarding ? (

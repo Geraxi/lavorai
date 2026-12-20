@@ -252,3 +252,59 @@
   /* Keep the mailbox's own controls above the app's fixed bottom navigation. */
   .lavorai-app-shell .mail-layout { margin-block-end:18px; }
 }
+
+/* The mail rail, reading canvas and reply dock have distinct roles, not competing accents. */
+.lavorai-app-shell.cohesive-workspace .mail-workspace {
+  --mail-list: color-mix(in srgb, var(--bg-elev) 88%, var(--bg-sunken));
+  --mail-reader-bg: var(--bg-elev);
+  --mail-paper: var(--bg-elev);
+  --mail-input: var(--bg-sunken);
+}
+.lavorai-app-shell .mail-list-heading { padding-block: 8px; }
+.lavorai-app-shell .mail-list-heading h1 { font-size: 15px; letter-spacing: -.015em; }
+.lavorai-app-shell .mail-list-heading h1:focus-visible { outline: 2px solid var(--mail-accent); outline-offset: 3px; border-radius: 2px; }
+.lavorai-app-shell .mail-search { height: 36px; border-radius: 7px; }
+.lavorai-app-shell .mail-row { align-items: center; padding-block: 10px; }
+.lavorai-app-shell .mail-row-top strong { font-size: 13px; font-weight: 650; }
+.lavorai-app-shell .mail-subject { color: var(--mail-muted); line-height: 1.4; }
+.lavorai-app-shell .mail-row[aria-pressed="true"] .mail-subject,
+.lavorai-app-shell .mail-row[data-unread="true"] .mail-subject { color: var(--mail-ink); }
+.lavorai-app-shell .mail-row[aria-pressed="true"] .mail-avatar {
+  color: var(--mail-accent);
+  background: color-mix(in srgb, var(--mail-accent) 15%, var(--mail-list));
+}
+.lavorai-app-shell .mail-row[data-unread="true"]::before { inset-block-start: calc(50% - 2.5px); }
+.lavorai-app-shell .mail-row-top time { font-variant-numeric: tabular-nums; }
+.lavorai-app-shell .mail-reader-heading { border-block-end-color: var(--mail-line); }
+.lavorai-app-shell .mail-reader-fallback { font-weight: 650; }
+.lavorai-app-shell .mail-fallback-status { margin-block: 4px 12px; color: var(--mail-muted); }
+.lavorai-app-shell .mail-contact > strong { margin-block-end: 1px; }
+.lavorai-app-shell .mail-thread-subject { font-size: clamp(20px, 1.7vw, 25px); }
+.lavorai-app-shell .mail-reader-tools { margin-block-end: 4px; }
+.lavorai-app-shell .mail-letter { padding-block: 14px; }
+.lavorai-app-shell .mail-letter header { margin-block-end: 10px; }
+.lavorai-app-shell .mail-letter header strong { font-size: 13px; }
+.lavorai-app-shell .mail-letter-outgoing {
+  border-inline-start: 2px solid color-mix(in srgb, var(--mail-accent) 35%, var(--mail-line));
+  border-block-end: 0;
+  margin-block: 12px;
+  padding-inline: 12px;
+  background: color-mix(in srgb, var(--mail-accent) 4%, var(--mail-paper));
+}
+.lavorai-app-shell .mail-delivery[data-delivery-status="delivered"] { color: var(--mail-accent); }
+.lavorai-app-shell .mail-delivery[data-delivery-status="accepted"] { color: var(--mail-info); }
+.lavorai-app-shell .mail-delivery:is([data-delivery-status="failed"], [data-delivery-status="bounced"], [data-delivery-status="delayed"], [data-delivery-status="unknown"]) { color: var(--mail-warn); }
+.lavorai-app-shell .mail-compose-dock { padding: 8px clamp(12px, 2.4vw, 36px); }
+.lavorai-app-shell .mail-compose { border: 1px solid var(--mail-line); border-radius: 9px; }
+.lavorai-app-shell .mail-compose:focus-within { border-color: color-mix(in srgb, var(--mail-accent) 62%, var(--mail-line)); }
+.lavorai-app-shell .mail-recipient { align-items: center; gap: 7px; padding: 6px 11px 4px; }
+.lavorai-app-shell .mail-recipient > svg { flex: none; color: var(--mail-accent); }
+.lavorai-app-shell .mail-compose .pm-composer { padding-inline: 10px; border-top: 0; }
+.lavorai-app-shell .mail-compose .pm-composer-bar { border-top: 1px solid var(--mail-line); padding-top: 5px; }
+.lavorai-app-shell .mail-compose .pm-composer-send { flex-shrink: 0; }
+@media (max-width: 700px) {
+  .lavorai-app-shell .mail-compose-dock { padding: 6px 8px; }
+  .lavorai-app-shell .mail-compose .mail-text-button { min-height: 40px; }
+  .lavorai-app-shell .mail-message-list { overflow-anchor: none; }
+}
+.lavorai-app-shell .mail-row-stamp { margin-inline-start: auto; }
