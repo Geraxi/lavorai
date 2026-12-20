@@ -78,11 +78,11 @@ async function testResolveDestination() {
   assert.deepEqual(await resolveBoardApplyDestination({ source: "weworkremotely", url: "https://weworkremotely.com/remote-jobs/zapier-sr-motion-designer" }, fetchImpl),
     { kind: "unsupported", reason: "source_not_resolvable" }, "weworkremotely is disabled due to ToS");
   const before = calls.length;
-  // Sources we must not (WAF, login gate, robots) or cannot resolve: no request at all.
+  // Sources we must not (WAF, login gate, robots, ToS) or cannot resolve: no request at all.
   for (const [source, url] of [["adzuna", "https://www.adzuna.it/details/5919310613"], ["jobicy", "https://jobicy.com/jobs/155561-sr-motion-designer"],
     ["himalayas", "https://himalayas.app/companies/clario/jobs/x"], ["remoteok", "https://remoteok.com/remote-jobs/x-1"],
     ["arbeitnow", "https://evil.example/jobs/companies/x"], ["weworkremotely", "http://weworkremotely.com/remote-jobs/x"]]) {
-    assert.equal((await resolveBoardApplyDestination({ source, url }, fetchImpl)).kind, "unsupported", `${source} ${url}`);
+    assert.equal((await resolveBoardApplyDestination({ source: source as any, url }, fetchImpl)).kind, "unsupported", `${source} ${url}`);
   }
   assert.equal(calls.length, before, "Unsupported sources and off-host URLs are never fetched");
   const failing = async () => { throw new Error("timeout"); };
@@ -120,6 +120,7 @@ async function testResolvePass() {
     { id: "an-1", source: "arbeitnow", url: "https://www.arbeitnow.com/jobs/companies/gismart/a", company: "Gismart" },
     { id: "an-2", source: "arbeitnow", url: "https://www.arbeitnow.com/jobs/companies/custom/b", company: "Custom" },
     { id: "an-3", source: "arbeitnow", url: "https://www.arbeitnow.com/jobs/companies/racy/c", company: "Racy" },
+    { id: "an-4", source: "arbeitnow", url: "https://www.arbeitnow.com/jobs/companies/zapier/d", company: "Zapier" },
   ];
   const queries: any[] = [], created: any[] = [], marked: any[] = [];
   const db = {
@@ -144,13 +145,17 @@ async function testResolvePass() {
     url: `https://jobs.ashbyhq.com/${posting.tenant}/${posting.postingId}`,
   });
   const stats = await resolveBoardListingsForRoles(["Motion Designer", "3D"], { now, db, resolve, canonical, limit: 50 });
-  assert.deepEqual(stats, { attempted: 3, promoted: 0, existing: 2, unsupported: 1 });
-  assert.equal(created.length, 0, "All resolutions were either existing or unsupported");
-  assert.deepEqual(marked.map((m) => m.where.id).sort(), ["an-1", "an-2", "an-3"], "Every attempted board row records its lookup time");
+  assert.deepEqual(stats, { attempted: 4, promoted: 1, existing: 2, unsupported: 1 });
+  assert.equal(created.length, 1);
+  assert.equal(created[0].source, "ashby");
+  assert.equal(created[0].url, "https://jobs.ashbyhq.com/zapier/c0582311-18cb-4415-9c86-79014f1b74f6");
+  assert.equal(created[0].company, "Zapier");
+  assert.equal(created[0].closedAt, undefined, "Created rows are open; existing sync-owned rows are never updated or reopened");
+  assert.deepEqual(marked.map((m) => m.where.id).sort(), ["an-1", "an-2", "an-3", "an-4"], "Every attempted board row records its lookup time");
   assert.ok(marked.every((m) => +m.data.recruiterScrapedAt === +now && Object.keys(m.data).length === 1));
   const q = queries[0];
   assert.equal(q.take, 20, "Hard cap on lookups per call");
-  assert.deepEqual(q.where.source, { in: ["arbeitnow"] }, "Only arbeitnow is resolvable; weworkremotely disabled");
+  assert.deepEqual(q.where.source, { in: ["arbeitnow"] }, "weworkremotely removed from resolvable sources due to ToS");
   assert.equal(q.where.closedAt, null);
   assert.equal(+q.where.OR[1].recruiterScrapedAt.lt, +now - BOARD_RESOLUTION_TTL_MS, "Re-check at most once per TTL");
   assert.deepEqual(q.where.AND[0].OR.length, 1, "Role tokens shorter than 3 chars are ignored like the pool query");
