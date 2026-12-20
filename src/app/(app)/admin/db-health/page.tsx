@@ -9,9 +9,9 @@ export const dynamic = "force-dynamic";
 export default async function DbHealthPage() {
   const report = await getDbDiagnostics();
   return (
-    <section className="adm-page" style={{ maxWidth: 1100 }}>
-      <PageTitle title="Database diagnostic" />
-      <div className="adm-db-checks">
+    <section className="adm-page adm-db-health">
+      <PageTitle title="Stato del database" />
+      <div className="adm-db-checks" role="group" aria-label="Controlli delle connessioni">
         {[report.database, report.direct].map(check => (
           <Kpi key={check.target.label} label={check.target.label}
             value={check.ok ? "Operativo" : check.target.sourcePresent ? "Errore" : "Non configurato"}
@@ -20,10 +20,6 @@ export default async function DbHealthPage() {
         ))}
         <Kpi label="Confronto endpoint" value={report.sameDatabase ? "Coincidenti" : "Non confermati"}
           sub="Identità del database di destinazione" tone={report.sameDatabase ? "good" : "warn"} />
-      </div>
-      <div className="adm-card">
-        <h2 className="adm-card-title">Dettaglio tecnico</h2><p className="adm-card-sub">Read-only. Connection strings and credentials are never shown.</p>
-        <pre className="adm-db-json">{JSON.stringify(report, null, 2)}</pre>
       </div>
     </section>
   );

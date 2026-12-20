@@ -1,4 +1,4 @@
-/* Three depth levels: message rail, higher-contrast reader, quieter job rail. */
+/* The Inbox is a reading surface: tint only selection, primary action and status. */
 .lavorai-app-shell .mail-workspace {
   --mail-ink: #edf7fc;
   --mail-muted: #a9bfcc;
@@ -6,17 +6,16 @@
   --mail-accent-ink: #072e20;
   --mail-info: #b7dcf8;
   --mail-warn: #f1c47e;
-  --mail-list: #102331;
-  --mail-reader-bg: #122a3a;
-  --mail-context-bg: #0e202e;
-  --mail-paper: #18384b;
-  --mail-raised: #1a3444;
-  --mail-input: #0b202e;
-  --mail-line: #2b4657;
-  --mail-hover: #183341;
-  --mail-selected: #17473f;
-  --mail-sent: #133b36;
-  --mail-radius: 14px;
+  --mail-list: #13232e;
+  --mail-reader-bg: #192b37;
+  --mail-context-bg: #14242f;
+  --mail-paper: #192b37;
+  --mail-raised: #203440;
+  --mail-input: #11212c;
+  --mail-line: #2a3d4a;
+  --mail-hover: #203641;
+  --mail-selected: #193a37;
+  --mail-radius: 9px;
   color: var(--mail-ink);
   background: transparent;
 }
@@ -28,33 +27,35 @@
   --mail-info: #235e8a;
   --mail-warn: #8c520a;
   --mail-list: #ffffff;
-  --mail-reader-bg: #eff7fb;
-  --mail-context-bg: #f7fbfd;
+  --mail-reader-bg: #fff;
+  --mail-context-bg: #f5f8fa;
   --mail-paper: #fff;
-  --mail-raised: #eef6fa;
-  --mail-input: #f9fcfe;
-  --mail-line: #d3e2ea;
-  --mail-hover: #f1f8fb;
+  --mail-raised: #edf3f6;
+  --mail-input: #f9fbfc;
+  --mail-line: #d3dee6;
+  --mail-hover: #eff4f7;
   --mail-selected: #ddf5eb;
-  --mail-sent: #def2eb;
 }
 .lavorai-app-shell .mail-layout {
   grid-template-columns: minmax(238px, .75fr) minmax(0, 1.72fr) minmax(190px, .59fr);
-  gap: 10px;
-  padding: 10px 20px 0;
-}
-.lavorai-app-shell :is(.mail-list-pane, .mail-reader, .mail-context) {
+  gap: 0;
+  padding: 0;
+  margin: 8px 20px 0;
   border: 1px solid var(--mail-line);
   border-radius: var(--mail-radius);
-  box-shadow: 0 8px 18px #01132114;
+  overflow: hidden;
+}
+.lavorai-app-shell :is(.mail-list-pane, .mail-reader, .mail-context) {
+  border: 0;
+  border-radius: 0;
 }
 .lavorai-app-shell .mail-list-pane { background: var(--mail-list); }
-.lavorai-app-shell .mail-reader { background: var(--mail-reader-bg); }
+.lavorai-app-shell .mail-reader { background: var(--mail-reader-bg); border-inline-start: 1px solid var(--mail-line); }
 .lavorai-app-shell .mail-context { background: var(--mail-context-bg); }
 .lavorai-app-shell .mail-list-heading { padding: 9px 10px 8px 13px; gap: 7px; }
 .lavorai-app-shell .mail-list-heading h1 { font-size: 15px; font-weight: 680; color: var(--mail-ink); }
-.lavorai-app-shell .mail-list-heading .mail-count { color: var(--mail-muted); background: transparent; padding: 2px 6px; border: 1px solid var(--mail-line); border-radius: 999px; white-space: nowrap; }
-.lavorai-app-shell .mail-list-heading .mail-count.has-unread { color: var(--mail-info); border-color: color-mix(in srgb,var(--mail-info) 28%,var(--mail-line)); background: color-mix(in srgb,var(--mail-info) 8%,transparent); }
+.lavorai-app-shell .mail-list-heading .mail-count { color: var(--mail-muted); background: transparent; padding: 2px 0; white-space: nowrap; }
+.lavorai-app-shell .mail-list-heading .mail-count.has-unread { color: var(--mail-info); }
 .lavorai-app-shell .mail-search { background: var(--mail-input); border: 1px solid var(--mail-line); border-radius: 9px; color: var(--mail-muted); }
 .lavorai-app-shell .mail-search:focus-within { border-color: var(--mail-accent); }
 .lavorai-app-shell .mail-search input { font-size: 12.5px; color: var(--mail-ink); }
@@ -64,13 +65,12 @@
 .lavorai-app-shell .mail-folders {
   padding: 1px 5px;
   margin: 0 10px 4px;
-  background: var(--mail-input);
-  border: 1px solid var(--mail-line);
-  border-radius: 8px;
-  gap: 1px;
+  background: transparent;
+  border-bottom: 1px solid var(--mail-line);
+  gap: 3px;
 }
 .lavorai-app-shell .mail-folders > button { color: var(--mail-muted); border-radius: 6px; font-size: 11px; padding: 5px 6px; white-space: nowrap; }
-.lavorai-app-shell .mail-folders > button[aria-current] { color: var(--mail-ink); background: var(--mail-raised); box-shadow: inset 0 0 0 1px var(--mail-line); font-weight: 650; }
+.lavorai-app-shell .mail-folders > button[aria-current] { color: var(--mail-ink); background: var(--mail-raised); font-weight: 650; }
 .lavorai-app-shell .mail-folders > button:hover { color: var(--mail-ink); }
 .lavorai-app-shell .mail-filters { padding: 2px 10px 7px; gap: 1px; }
 .lavorai-app-shell .mail-filters button { color: var(--mail-muted); border: 1px solid transparent; background: transparent; border-radius: 6px; font-size: 11px; padding: 3px 6px; }
@@ -85,7 +85,7 @@
 .lavorai-app-shell .mail-row-top strong, .lavorai-app-shell .mail-subject { color: var(--mail-ink); font-size: 12px; }
 .lavorai-app-shell :is(.mail-row-top time,.mail-row-bottom,.mail-preview) { color: var(--mail-muted); }
 .lavorai-app-shell .mail-preview { font-size: 11.5px; }
-.lavorai-app-shell .mail-avatar { border: 1px solid var(--mail-line); border-radius: 9px; color: var(--mail-info); background: var(--mail-raised); font-weight: 650; }
+.lavorai-app-shell .mail-avatar { border: 0; border-radius: 50%; color: var(--mail-ink); background: var(--mail-raised); font-weight: 650; }
 .lavorai-app-shell .mail-label { border-radius: 999px; color: var(--mail-info); background: color-mix(in srgb,var(--mail-info) 8%,transparent); padding: 1px 6px; font-size: 10px; }
 .lavorai-app-shell .mail-row-bottom { flex-wrap: wrap; column-gap: 5px; row-gap: 2px; white-space: normal; overflow-wrap: anywhere; }
 .lavorai-app-shell .mail-pagination { border-top: 1px solid var(--mail-line); padding: 3px 8px; }
@@ -101,31 +101,31 @@
 .lavorai-app-shell .mail-read-state { font-size: 10.5px; color: var(--mail-muted); margin-inline-end: 4px; }
 .lavorai-app-shell .mail-read-state[data-state="unread"] { color: var(--mail-info); font-weight: 680; }
 .lavorai-app-shell .mail-attention-controls small { color: var(--mail-muted); }
-.lavorai-app-shell .mail-conversation { padding: 0 14px 12px; scrollbar-color: var(--mail-line) transparent; }
-.lavorai-app-shell .mail-thread-subject { margin: 11px 0 9px; max-width: none; text-align: start; font-size: clamp(15px,1.35vw,19px); line-height: 1.3; font-weight: 675; color: var(--mail-ink); }
-.lavorai-app-shell .mail-letter { margin: 8px 0; padding: 12px 13px; border: 1px solid var(--mail-line); border-radius: 11px; background: var(--mail-paper); }
-.lavorai-app-shell .mail-letter-outgoing { margin-inline-start: min(4vw,36px); background: var(--mail-sent); }
+.lavorai-app-shell .mail-conversation:focus-visible { outline: 2px solid var(--mail-accent); outline-offset: -2px; }
+.lavorai-app-shell .mail-conversation { padding: 0 clamp(16px,2.1vw,30px) 12px; scrollbar-color: var(--mail-line) transparent; }
+.lavorai-app-shell .mail-thread-subject { margin: 14px 0 2px; max-width: none; text-align: start; font-size: clamp(15px,1.35vw,19px); line-height: 1.3; font-weight: 675; color: var(--mail-ink); }
+.lavorai-app-shell .mail-letter { margin: 0; padding: 11px 0 13px; border: 0; border-bottom: 1px solid var(--mail-line); border-radius: 0; background: transparent; }
+.lavorai-app-shell .mail-letter-outgoing { margin-inline-start: 0; background: transparent; }
 .lavorai-app-shell :is(.mail-letter header strong,.mail-body) { color: var(--mail-ink); }
 .lavorai-app-shell .mail-letter header { gap: 10px; margin-bottom: 8px; }
 .lavorai-app-shell .mail-letter header strong { font-size: 12px; }
 .lavorai-app-shell :is(.mail-letter header small,.mail-letter header time,.mail-delivery) { color: var(--mail-muted); }
-.lavorai-app-shell .mail-body { font-size: 13px; line-height: 1.62; }
-.lavorai-app-shell .mail-compose-dock { padding: 7px 9px; background: var(--mail-reader-bg); border-top-color: var(--mail-line); }
-.lavorai-app-shell .mail-compose { background: var(--mail-input); border-color: var(--mail-line); border-radius: 9px; }
+.lavorai-app-shell .mail-body { font-size: 13px; line-height: 1.6; max-inline-size: 72ch; }
+.lavorai-app-shell .mail-compose-dock { padding: 0; background: var(--mail-reader-bg); border-top-color: var(--mail-line); }
+.lavorai-app-shell .mail-compose { background: var(--mail-input); border: 0; border-radius: 0; box-shadow: none; }
 .lavorai-app-shell :is(.mail-compose > header,.mail-compose textarea) { color: var(--mail-ink); }
 .lavorai-app-shell :is(.mail-text-button,.mail-recipient,.mail-compose-note,.pm-composer-count) { color: var(--mail-muted); }
 .lavorai-app-shell .mail-send { color: var(--mail-accent-ink); background: var(--mail-accent); font-weight: 700; border-color: var(--mail-accent); border-radius: 7px; }
 .lavorai-app-shell .mail-notice { color: var(--mail-warn); border-left-color: var(--mail-warn) !important; }
-.lavorai-app-shell .mail-context { padding: 10px; gap: 8px; }
+.lavorai-app-shell .mail-context { padding: 12px; gap: 10px; border-inline-start: 1px solid var(--mail-line); }
 .lavorai-app-shell .mail-context-title { color: var(--mail-muted); font-weight: 650; font-size: 11px; letter-spacing: .025em; }
-.lavorai-app-shell .mail-context-card { border: 1px solid var(--mail-line); background: var(--mail-raised); padding: 9px; border-radius: 9px; overflow-wrap: anywhere; }
-.lavorai-app-shell .mail-context-job { border-color: color-mix(in srgb,var(--mail-accent) 25%,var(--mail-line)); }
+.lavorai-app-shell .mail-context-card { border: 0; border-top: 1px solid var(--mail-line); background: transparent; padding: 9px 0 0; border-radius: 0; overflow-wrap: anywhere; }
 .lavorai-app-shell .mail-context-card h3 { font-size: 12px; color: var(--mail-ink); margin-block: 0 6px; }
 .lavorai-app-shell .mail-context-card :is(p,small,dt) { color: var(--mail-muted); line-height: 1.45; }
 .lavorai-app-shell .mail-context-card p { margin-block-start: 5px; }
 .lavorai-app-shell .mail-company { margin-block-end: 7px; }
 .lavorai-app-shell .mail-company strong { color: var(--mail-ink); }
-.lavorai-app-shell .mail-facts > div { background: var(--mail-input); border: 1px solid var(--mail-line); }
+.lavorai-app-shell .mail-facts > div { background: transparent; border: 0; padding: 2px 0; }
 .lavorai-app-shell .mail-facts > div strong { color: var(--mail-ink); }
 .lavorai-app-shell .mail-context-link { color: var(--mail-info); margin-top: 8px; }
 .lavorai-app-shell .mail-context-link:hover { color: var(--mail-ink); }
@@ -133,7 +133,7 @@
 .lavorai-app-shell .mail-context dd { text-align: end; }
 .lavorai-app-shell .mail-footnote { padding: 6px 20px 9px; }
 .lavorai-app-shell .mail-inline-context { display: none; margin-top: 10px; }
-.lavorai-app-shell .mail-workspace :is(button,a,input,textarea):focus-visible { outline-color: var(--mail-accent); outline-offset: -2px; }
+.lavorai-app-shell .mail-workspace :is(button,a,input,textarea,.mail-conversation):focus-visible { outline-color: var(--mail-accent); outline-offset: -2px; }
 @media (max-width: 1259px) {
   .lavorai-app-shell .mail-layout { grid-template-columns: minmax(230px,.68fr) minmax(0,1.42fr); }
   .lavorai-app-shell .mail-context { display: none; }
@@ -141,7 +141,7 @@
   .lavorai-app-shell .mail-mobile-sync { display: flex; margin: 0; padding: 5px 12px; justify-content: space-between; font-size: 11px; border-top: 1px solid var(--mail-line); background: transparent; }
 }
 @media (max-width: 1023px) {
-  .lavorai-app-shell .mail-layout { grid-template-rows: minmax(0,1fr); gap: 8px; padding: 8px 10px 0; }
+  .lavorai-app-shell .mail-layout { grid-template-rows: minmax(0,1fr); gap: 0; padding: 0; margin: 8px 10px 0; }
   .lavorai-app-shell .mail-workspace { height: calc(100dvh - 211px); }
   .lavorai-app-shell .mail-footnote { font-size: 10px; padding: 4px 10px 5px; }
 }
@@ -151,7 +151,9 @@
   .lavorai-app-shell .mail-workspace.mail-reading { height: calc(100dvh - 134px); }
   .lavorai-app-shell .mail-search input { font-size: 16px; }
   .lavorai-app-shell .mail-reader-heading { padding: 8px 10px; }
-  .lavorai-app-shell .mail-conversation { padding-inline: 9px; }
+  .lavorai-app-shell .mail-conversation { padding-inline: 13px; }
+  .lavorai-app-shell .mail-letter { margin-inline: 0; }
+  .lavorai-app-shell .mail-reader { border-inline-start: 0; }
 }
 .lavorai-app-shell .mail-compose .pm-composer { padding: 6px 8px; gap: 3px; border: 0; border-top: 1px solid var(--mail-line); border-radius: 0; background: transparent; box-shadow: none; }
 .lavorai-app-shell .mail-compose .pm-composer-mode { display: none; } /* Reply heading already labels the action. */
@@ -165,4 +167,144 @@
   .lavorai-app-shell .mail-compose .pm-composer-send { min-height: 40px; min-width: 40px; }
 }
 
-.lavorai-app-shell .mail-context-help { background: transparent; border-color: transparent; padding: 3px 4px; }
+/* Reading-first workspace. Reference: Origin UI's lightweight tab treatment
+   on 21st.dev, implemented with the Inbox's own controls and visual tokens. */
+.lavorai-app-shell .mail-layout {
+  grid-template-columns: minmax(240px, clamp(240px, 30%, 355px)) minmax(0, 1fr);
+}
+.lavorai-app-shell .mail-list-heading { padding-inline: 14px; }
+.lavorai-app-shell .mail-list-heading .mail-icon:last-child { margin-inline-start: auto; }
+.lavorai-app-shell .mail-folders {
+  gap: 7px;
+  padding: 0;
+  margin: 0 12px 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.lavorai-app-shell .mail-folders > button {
+  position: relative; flex: none; padding: 6px 3px 8px; border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+.lavorai-app-shell .mail-folders > button[aria-current] {
+  background: transparent; color: var(--mail-ink); border-bottom-color: var(--mail-accent);
+  box-shadow: none;
+}
+.lavorai-app-shell .mail-folders > button > svg { display: none; }
+.lavorai-app-shell .mail-filters { padding-inline: 12px; }
+.lavorai-app-shell .mail-reader-heading { padding-inline: clamp(14px, 2.4vw, 36px); }
+.lavorai-app-shell .mail-attention-controls { padding-inline: clamp(14px, 2.4vw, 36px); }
+.lavorai-app-shell .mail-conversation {
+  padding-inline: clamp(16px, 3.2vw, 48px);
+}
+.lavorai-app-shell .mail-thread-subject {
+  font-size: clamp(18px, 1.65vw, 24px); font-weight: 680; letter-spacing: -.025em;
+  line-height: 1.24; margin-block: 14px 5px; overflow-wrap: anywhere;
+}
+.lavorai-app-shell .mail-letter { max-inline-size: 80ch; }
+.lavorai-app-shell .mail-body { font-size:14px; line-height:1.65; }
+.lavorai-app-shell .mail-mobile-sync {
+  display:flex; align-items:center; justify-content:space-between; margin:0; padding:5px 13px;
+  font-size:11px; border-top:1px solid var(--mail-line); background:transparent;
+}
+@media (max-width: 700px) {
+  .lavorai-app-shell .mail-layout { grid-template-columns: minmax(0,1fr); }
+  .lavorai-app-shell .mail-reader-heading, .lavorai-app-shell .mail-attention-controls { padding-inline:10px; }
+  .lavorai-app-shell .mail-conversation { padding-inline:14px; }
+  .lavorai-app-shell .mail-thread-subject { margin-block-start:11px; }
+}
+
+/* Metadata and secondary actions are available without competing with the email. */
+.lavorai-app-shell .mail-reader-tools {
+  display:flex; flex-wrap:wrap; align-items:flex-start; gap:4px 12px;
+  max-inline-size:80ch; color:var(--mail-muted); font-size:12px;
+}
+.lavorai-app-shell .mail-reader-tools > small { align-self:center; font-size:inherit; }
+.lavorai-app-shell .mail-disclosure { min-inline-size:0; max-inline-size:100%; }
+.lavorai-app-shell .mail-disclosure[open] { flex-basis:100%; }
+.lavorai-app-shell .mail-disclosure summary {
+  display:inline-flex; align-items:center; gap:5px; min-height:32px; width:fit-content;
+  max-width:100%; border-radius:5px; cursor:pointer; padding-inline:5px;
+}
+.lavorai-app-shell .mail-disclosure summary::-webkit-details-marker { display:none; }
+.lavorai-app-shell .mail-disclosure summary:is(:hover,:focus-visible) { color:var(--mail-ink); background:var(--mail-hover); }
+.lavorai-app-shell .mail-disclosure[open] summary .lucide-chevron-down { transform:rotate(180deg); }
+.lavorai-app-shell .mail-disclosure .mail-inline-context {
+  display:flex; flex-wrap:wrap; gap:3px 14px; margin:0; padding:2px 5px 8px;
+  border:0; background:transparent;
+}
+.lavorai-app-shell .mail-disclosure .mail-inline-context > div { display:flex; flex-wrap:wrap; gap:0 4px; min-inline-size:0; }
+.lavorai-app-shell .mail-disclosure .mail-inline-context dt::after { content:":"; }
+.lavorai-app-shell .mail-disclosure .mail-inline-context dd { margin:0; color:var(--mail-ink); overflow-wrap:anywhere; }
+.lavorai-app-shell .mail-disclosure .mail-attention-controls { border:0; padding:0 5px 5px; }
+@media (max-width:700px) {
+  .lavorai-app-shell .mail-disclosure summary { min-height:40px; }
+}
+
+.lavorai-app-shell .mail-row-stamp { display:inline-flex; gap:7px; align-items:center; flex:none; }
+.lavorai-app-shell .mail-interview-symbol { color:var(--mail-info); display:inline-flex; }
+.lavorai-app-shell .mail-disclosure[open] {
+  border:1px solid var(--mail-line);
+  border-radius:8px;
+  background:var(--mail-input);
+  padding:3px 6px;
+}
+@media (max-width:700px) {
+  /* Keep the mailbox's own controls above the app's fixed bottom navigation. */
+  .lavorai-app-shell .mail-layout { margin-block-end:18px; }
+}
+
+/* The mail rail, reading canvas and reply dock have distinct roles, not competing accents. */
+.lavorai-app-shell.cohesive-workspace .mail-workspace {
+  --mail-list: color-mix(in srgb, var(--bg-elev) 88%, var(--bg-sunken));
+  --mail-reader-bg: var(--bg-elev);
+  --mail-paper: var(--bg-elev);
+  --mail-input: var(--bg-sunken);
+}
+.lavorai-app-shell .mail-list-heading { padding-block: 8px; }
+.lavorai-app-shell .mail-list-heading h1 { font-size: 15px; letter-spacing: -.015em; }
+.lavorai-app-shell .mail-list-heading h1:focus-visible { outline: 2px solid var(--mail-accent); outline-offset: 3px; border-radius: 2px; }
+.lavorai-app-shell .mail-search { height: 36px; border-radius: 7px; }
+.lavorai-app-shell .mail-row { align-items: center; padding-block: 10px; }
+.lavorai-app-shell .mail-row-top strong { font-size: 13px; font-weight: 650; }
+.lavorai-app-shell .mail-subject { color: var(--mail-muted); line-height: 1.4; }
+.lavorai-app-shell .mail-row[aria-pressed="true"] .mail-subject,
+.lavorai-app-shell .mail-row[data-unread="true"] .mail-subject { color: var(--mail-ink); }
+.lavorai-app-shell .mail-row[aria-pressed="true"] .mail-avatar {
+  color: var(--mail-accent);
+  background: color-mix(in srgb, var(--mail-accent) 15%, var(--mail-list));
+}
+.lavorai-app-shell .mail-row[data-unread="true"]::before { inset-block-start: calc(50% - 2.5px); }
+.lavorai-app-shell .mail-row-top time { font-variant-numeric: tabular-nums; }
+.lavorai-app-shell .mail-reader-heading { border-block-end-color: var(--mail-line); }
+.lavorai-app-shell .mail-reader-fallback { font-weight: 650; }
+.lavorai-app-shell .mail-fallback-status { margin-block: 4px 12px; color: var(--mail-muted); }
+.lavorai-app-shell .mail-contact > strong { margin-block-end: 1px; }
+.lavorai-app-shell .mail-thread-subject { font-size: clamp(20px, 1.7vw, 25px); }
+.lavorai-app-shell .mail-reader-tools { margin-block-end: 4px; }
+.lavorai-app-shell .mail-letter { padding-block: 14px; }
+.lavorai-app-shell .mail-letter header { margin-block-end: 10px; }
+.lavorai-app-shell .mail-letter header strong { font-size: 13px; }
+.lavorai-app-shell .mail-letter-outgoing {
+  border-inline-start: 2px solid color-mix(in srgb, var(--mail-accent) 35%, var(--mail-line));
+  border-block-end: 0;
+  margin-block: 12px;
+  padding-inline: 12px;
+  background: color-mix(in srgb, var(--mail-accent) 4%, var(--mail-paper));
+}
+.lavorai-app-shell .mail-delivery[data-delivery-status="delivered"] { color: var(--mail-accent); }
+.lavorai-app-shell .mail-delivery[data-delivery-status="accepted"] { color: var(--mail-info); }
+.lavorai-app-shell .mail-delivery:is([data-delivery-status="failed"], [data-delivery-status="bounced"], [data-delivery-status="delayed"], [data-delivery-status="unknown"]) { color: var(--mail-warn); }
+.lavorai-app-shell .mail-compose-dock { padding: 8px clamp(12px, 2.4vw, 36px); }
+.lavorai-app-shell .mail-compose { border: 1px solid var(--mail-line); border-radius: 9px; }
+.lavorai-app-shell .mail-compose:focus-within { border-color: color-mix(in srgb, var(--mail-accent) 62%, var(--mail-line)); }
+.lavorai-app-shell .mail-recipient { align-items: center; gap: 7px; padding: 6px 11px 4px; }
+.lavorai-app-shell .mail-recipient > svg { flex: none; color: var(--mail-accent); }
+.lavorai-app-shell .mail-compose .pm-composer { padding-inline: 10px; border-top: 0; }
+.lavorai-app-shell .mail-compose .pm-composer-bar { border-top: 1px solid var(--mail-line); padding-top: 5px; }
+.lavorai-app-shell .mail-compose .pm-composer-send { flex-shrink: 0; }
+@media (max-width: 700px) {
+  .lavorai-app-shell .mail-compose-dock { padding: 6px 8px; }
+  .lavorai-app-shell .mail-compose .mail-text-button { min-height: 40px; }
+  .lavorai-app-shell .mail-message-list { overflow-anchor: none; }
+}
+.lavorai-app-shell .mail-row-stamp { margin-inline-start: auto; }

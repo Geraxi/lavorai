@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Archive, ArrowDownWideNarrow, ArrowLeft, BriefcaseBusiness, ChevronLeft, ChevronRight, CircleAlert, FilePenLine, Inbox, Mail, RefreshCw, Reply, Search, Send, X } from "lucide-react";
+import { Archive, ArrowDownWideNarrow, ArrowLeft, BriefcaseBusiness, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, FilePenLine, Inbox, Mail, MoreHorizontal, RefreshCw, Reply, Search, Send, X } from "lucide-react";
 import { GmailConnectModal } from "@/components/gmail-connect-modal";
 import { filterInboxMessages, inboxThreadKey, type InboxFilter, type InboxMessage, type InboxOutgoing } from "@/lib/inbox-message";
 import "./design/inbox-mailbox.css";
 import "./design/inbox-premium.css";
-import { countUnreadJobMessages } from "@/lib/inbox-counts";
 import { AiPromptComposer } from "@/components/ui-premium/ai-prompt-composer";
 
 export type GmailInboxMessage = InboxMessage;
@@ -93,8 +92,7 @@ function ReplyComposer({ message, ownerId, en, initial, onSaved, onDiscarded }: 
   const retryable = locked && ["unknown", "sending"].includes(result?.status ?? "");
   const canSend = (!locked || retryable) && !busy && !!context && !contextError && !!body.trim();
   return <section className="mail-compose" aria-label={en ? "Reply composer" : "Scrivi risposta"}>
-    <header><Reply size={16} /><strong>{en ? "Reply" : "Rispondi"}</strong></header>
-    <div className="mail-recipient"><span>{en ? "To" : "A"}</span><span>{context?.recipient ?? (en ? "Checking reply address…" : "Verifica indirizzo…")}</span></div>
+    <div className="mail-recipient"><Reply size={14} aria-hidden="true" /><span>{en ? "To" : "A"}</span><span>{context?.recipient ?? (en ? "Checking reply address…" : "Verifica indirizzo…")}</span></div>
     {contextError && <p role="alert" className="mail-notice">{contextError}</p>}
     <AiPromptComposer
       value={body}
@@ -112,10 +110,9 @@ function ReplyComposer({ message, ownerId, en, initial, onSaved, onDiscarded }: 
         {!locked && <button type="button" className="mail-text-button" disabled={busy || !context || !!contextError || !body.trim()} onClick={() => void submit("draft")}>{en ? "Save draft" : "Salva bozza"}</button>}
         {!locked && <button type="button" className="mail-text-button" disabled={busy || !body} onClick={() => void discard()}>{en ? "Discard" : "Elimina"}</button>}
         {result?.status === "failed" && ["email_quota_reached", "provider_rejected"].includes(result.failureCode ?? "") && <button type="button" className="mail-text-button" onClick={restartRejected}>{en ? "Edit and retry" : "Modifica e riprova"}</button>}
-        <small className="pm-composer-count">{body.length.toLocaleString()} / 10,000</small>
+        {body.length >= 9000 && <small className="pm-composer-count">{body.length.toLocaleString()} / 10,000</small>}
       </>}
     />
-    <div className="mail-compose-note">{en ? "Sent via LavorAI. Replies return to this application conversation." : "Inviata tramite LavorAI. Le risposte tornano nella conversazione di questa candidatura."}</div>
     {(notice || (locked && result)) && <p role="status" className="mail-notice">{notice || (result ? statusText(result.status, en) : "")}</p>}
   </section>;
 }
@@ -148,7 +145,7 @@ export function GmailInboxView({ messages: initialMessages, gmailConnected, user
   const currentPage = Math.min(page, Math.max(0, Math.ceil(total / PAGE_SIZE) - 1));
   const visible = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
   const visibleReplies = replyRows.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-  const activeOutgoing = outgoingFolder ? replyRows.find(row => row.id === selected) ?? visibleReplies[0] : undefined;
+  const activeOutgoing = outgoingFolder ? visibleReplies.find(row => row.id === selected) ?? visibleReplies[0] : undefined;
   const current = outgoingFolder ? messages.find(message => message.id === activeOutgoing?.parentReplyId) ?? null : visible.find(message => message.id === selected) ?? visible[0] ?? null;
   const currentThread = current ? inboxThreadKey(current) : null;
   const thread = messages.filter(message => inboxThreadKey(message) === currentThread).sort((a,b) => a.date.localeCompare(b.date));
@@ -174,14 +171,65 @@ export function GmailInboxView({ messages: initialMessages, gmailConnected, user
     } catch { setNotice(tr("Couldn't save attention status. Try again.", "Impossibile salvare lo stato. Riprova.")); }
     finally { setAttentionBusy(false); }
   };
-  const selectMessage = (id: string) => { setSelected(id); setMobileOpen(true); setConversationLimit(20); if (messages.some(m => m.id === id)) void updateAttention(id, "read"); };
+  const messageList = useRef<HTMLDivElement>(null);
+  const listHeading = useRef<HTMLHeadingElement>(null);
+  const mobileBack = useRef<HTMLButtonElement>(null);
+  const readingOrigin = useRef<{ id: string; top: number } | null>(null);
+  const restoreList = useRef(false);
+
+  const closeMobileReader = () => {
+    restoreList.current = true;
+    setMobileOpen(false);
+  };
+  const selectMessage = (id: string) => {
+    readingOrigin.current = { id, top: messageList.current?.scrollTop ?? 0 };
+    setSelected(id);
+    setMobileOpen(true);
+    setConversationLimit(20);
+    if (messages.some(m => m.id === id)) void updateAttention(id, "read");
+  };
+
+  useLayoutEffect(() => {
+    if (mobileOpen) {
+      if (window.matchMedia("(max-width: 700px)").matches) mobileBack.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (!restoreList.current) return;
+    restoreList.current = false;
+    const origin = readingOrigin.current;
+    readingOrigin.current = null;
+    const list = messageList.current;
+    if (!list) return;
+    if (origin) list.scrollTop = origin.top;
+    const bounds = list.getBoundingClientRect();
+    const rows = [...list.querySelectorAll<HTMLButtonElement>(".mail-row")];
+    const visibleRow = (row: HTMLButtonElement) => {
+      const rect = row.getBoundingClientRect();
+      return rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+    };
+    const exact = origin && rows.find(row => row.dataset.messageId === origin.id);
+    const target = exact ?? (origin
+      ? rows.find(visibleRow) ?? rows[0]
+      : rows.find(row => row.getAttribute("aria-pressed") === "true") ?? rows[0]);
+    if (target) {
+      if (!visibleRow(target)) {
+        const rect = target.getBoundingClientRect();
+        list.scrollTop += rect.top < bounds.top ? rect.top - bounds.top : rect.bottom - bounds.bottom;
+      }
+      setSelected(target.dataset.messageId ?? null);
+      target.focus({ preventScroll: true });
+    } else {
+      setSelected(null);
+      listHeading.current?.focus({ preventScroll: true });
+    }
+  }, [mobileOpen]);
   const deepLink = searchParams.get("message");
   const openedDeepLink = useRef<string | null>(null);
   useEffect(() => {
     if (!deepLink) { openedDeepLink.current = null; return; }
     if (openedDeepLink.current === deepLink) return;
     const index = initialMessages.filter(m => m.jobRelated).findIndex(m => m.id === deepLink);
-    if (index >= 0) { openedDeepLink.current = deepLink; setFolder("inbox"); setPage(Math.floor(index / PAGE_SIZE)); setSelected(deepLink); setMobileOpen(true); }
+    if (index >= 0) { readingOrigin.current = null; openedDeepLink.current = deepLink; setFolder("inbox"); setPage(Math.floor(index / PAGE_SIZE)); setSelected(deepLink); setMobileOpen(true); }
   }, [deepLink, initialMessages]);
   useEffect(() => {
     const refreshVisible = () => { if (!document.hidden) startRefresh(() => router.refresh()); };
@@ -199,73 +247,83 @@ export function GmailInboxView({ messages: initialMessages, gmailConnected, user
     catch { setNotice(tr("Couldn't sync Gmail. Please try again.", "Sincronizzazione Gmail non riuscita. Riprova.")); }
     finally { syncInFlight.current = false; setSyncing(false); }
   };
-  const applicationCard = current?.applicationId ? <section className="mail-context-card mail-context-job" aria-label={tr("Linked application", "Candidatura collegata")}>
-    <div className="mail-company"><span className="mail-avatar" aria-hidden="true"><BriefcaseBusiness size={16} strokeWidth={1.75} /></span><div><strong>{current.company}</strong><small>{current.location || tr("Location not specified", "Località non indicata")}</small></div></div>
-    <h3>{current.jobTitle}</h3>
-    <div className="mail-facts">
-      <div><small>{tr("Salary", "Retribuzione")}</small><strong>{current.salaryMin ? `€${current.salaryMin.toLocaleString(locale)}${current.salaryMax ? ` – €${current.salaryMax.toLocaleString(locale)}` : "+"}` : tr("Not listed", "Non indicata")}</strong></div>
-      <div><small>{tr("Work setup", "Modalità")}</small><strong>{current.remote ? tr("Remote", "Da remoto") : tr("See job listing", "Vedi annuncio")}</strong></div>
-    </div>
-    <Link className="mail-context-link" href={`/applications?id=${encodeURIComponent(current.applicationId)}`}>{tr("View application", "Vedi candidatura")} <ChevronRight size={14} /></Link>
-  </section> : null;
+  const salary = current?.salaryMin
+    ? `€${current.salaryMin.toLocaleString(locale)}${current.salaryMax ? ` – €${current.salaryMax.toLocaleString(locale)}` : "+"}`
+    : tr("Not listed", "Non indicata");
+
+  const backButton = <button ref={mobileBack} type="button" className="mail-icon mail-back" aria-label={tr("Back to messages", "Torna ai messaggi")} onClick={closeMobileReader}><ArrowLeft size={18} aria-hidden="true" /></button>;
   return <div className={`mail-workspace${mobileOpen ? " mail-reading" : ""}`}>
     <GmailConnectModal open={gmailModal} onClose={() => setGmailModal(false)} />
     {notice && <div role="status" className="mail-global-notice">{notice}<button type="button" className="mail-icon" aria-label={tr("Dismiss notice", "Chiudi avviso")} onClick={() => setNotice("")}><X size={15} /></button></div>}
     <div className="mail-layout">
       <section className="mail-list-pane" aria-label={tr("Message list", "Elenco messaggi")}>
-        <div className="mail-list-heading"><h1>{tr("Messages", "Messaggi")}</h1>{(() => { const n = countUnreadJobMessages(messages); return <span className={`mail-count${n ? " has-unread" : ""}`} title={tr("Job-related messages not opened yet", "Messaggi di lavoro non ancora aperti")}>{n} {tr("unread", "da leggere")}</span>; })()}<button type="button" className="mail-icon" aria-label={tr("Refresh inbox", "Aggiorna inbox")} title={tr("Refresh inbox", "Aggiorna inbox")} disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}><RefreshCw size={15} className={refreshing ? "mail-spin" : ""} /></button></div>
-        <label className="mail-search"><Search size={16} /><input aria-label={tr("Search inbox", "Cerca nella inbox")} placeholder={tr("Search recruiter or company…", "Cerca recruiter o azienda…")} value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} />{search && <button type="button" className="mail-icon" aria-label={tr("Clear search", "Cancella ricerca")} onClick={() => setSearch("")}><X size={15} /></button>}</label>
+        <div className="mail-list-heading"><h1 ref={listHeading} tabIndex={-1}>{tr("Messages", "Messaggi")}</h1><button type="button" className="mail-icon" aria-label={tr("Refresh inbox", "Aggiorna inbox")} title={tr("Refresh inbox", "Aggiorna inbox")} disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}><RefreshCw size={15} className={refreshing ? "mail-spin" : ""} /></button></div>
+        <label className="mail-search"><Search size={16} /><input aria-label={tr("Search inbox", "Cerca nella inbox")} placeholder={tr("Search…", "Cerca…")} value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} />{search && <button type="button" className="mail-icon" aria-label={tr("Clear search", "Cancella ricerca")} onClick={() => setSearch("")}><X size={15} /></button>}</label>
         <nav className="mail-folders" aria-label={tr("Mail folders", "Cartelle email")}>
           {folders.map(item => <button key={item.id} type="button" title={item.label} aria-label={item.label} aria-current={folder === item.id ? "page" : undefined} onClick={() => chooseFolder(item.id)}><item.icon size={13} /><span>{item.label}</span>{item.id === "drafts" && item.count > 0 && <small>{item.count}</small>}</button>)}
         </nav>
-        {!outgoingFolder && <div className="mail-filters" aria-label={tr("Message categories", "Categorie messaggi")}>{([["all", tr("All", "Tutte")], ["colloquio", tr("Interviews", "Colloqui")], ["risposta", tr("Replies", "Risposte")], ["bounce", tr("Failed", "Errori")]] as Array<[InboxFilter,string]>).map(([value,label]) => <button type="button" key={value} aria-pressed={filter === value} onClick={() => { setFilter(value); setPage(0); }}>{label}</button>)}</div>}
-        <div className="mail-message-list" aria-label={tr("Messages", "Messaggi")}>
-          {!total && <div className="mail-empty"><Inbox size={30} /><strong>{search ? tr("No matching messages", "Nessun messaggio trovato") : folder === "drafts" ? tr("No saved drafts", "Nessuna bozza salvata") : folder === "sent" ? tr("No replies sent yet", "Nessuna risposta inviata") : tr("You're all caught up", "Nessun messaggio in arrivo")}</strong><p>{search ? tr("Try a company, sender or subject.", "Cerca un'azienda, un mittente o un oggetto.") : tr("Replies to your applications will appear here.", "Le risposte alle tue candidature compariranno qui.")}</p></div>}
-          {!outgoingFolder ? visible.map(message => <button type="button" className="mail-row" key={message.id} data-unread={message.jobRelated && message.read === false ? "true" : undefined} aria-pressed={current?.id === message.id} onClick={() => selectMessage(message.id)}>
+        {!outgoingFolder && <div className="mail-filters" aria-label={tr("Estimated message categories", "Categorie messaggi stimate")} title={tr("Message labels are estimates", "Categorie stimate")}>{([["all", tr("All", "Tutte")], ["colloquio", tr("Interviews", "Colloqui")], ["risposta", tr("Replies", "Risposte")], ["bounce", tr("Failed", "Errori")]] as Array<[InboxFilter,string]>).map(([value,label]) => <button type="button" key={value} aria-pressed={filter === value} onClick={() => { setFilter(value); setPage(0); }}>{label}</button>)}</div>}
+        <div ref={messageList} className="mail-message-list" aria-label={tr("Messages", "Messaggi")}>
+          {!total && <div className="mail-empty"><Inbox size={30} /><strong>{search ? tr("No matching messages", "Nessun messaggio trovato") : folder === "drafts" ? tr("No saved drafts", "Nessuna bozza salvata") : folder === "sent" ? tr("No replies sent yet", "Nessuna risposta inviata") : tr("You're all caught up", "Nessun messaggio in arrivo")}</strong></div>}
+          {!outgoingFolder ? visible.map(message => <button type="button" className="mail-row" key={message.id} data-message-id={message.id} data-unread={message.jobRelated && message.read === false ? "true" : undefined} aria-pressed={current?.id === message.id} onClick={() => selectMessage(message.id)}>
             <span className="mail-avatar" aria-hidden="true">{(message.company || senderName(message.from)).slice(0,2).toUpperCase()}</span>
-            <span className="mail-row-content"><span className="mail-row-top"><strong>{senderName(message.from)}</strong><time>{fmtDate(message.date,en)}</time></span><span className="mail-subject">{message.subject || tr("(no subject)", "(senza oggetto)")}</span><span className="mail-preview">{message.snippet}</span><span className="mail-row-bottom">{message.company || (message.source === "gmail" ? "Gmail" : "LavorAI")}{message.kind === "colloquio" && <span className="mail-label">{tr("Possible interview", "Possibile colloquio")}</span>}</span></span>
-          </button>) : visibleReplies.map(row => <button type="button" className="mail-row" key={row.id} aria-pressed={row.id === activeOutgoing?.id} onClick={() => selectMessage(row.id)}><span className="mail-avatar"><Send size={15} /></span><span className="mail-row-content"><span className="mail-row-top"><strong>{row.recipient}</strong><time>{fmtDate(row.date,en)}</time></span><span className="mail-subject">{row.subject}</span><span className="mail-preview">{row.bodyText}</span><span className="mail-row-bottom">{statusText(row.status,en)}</span></span></button>)}
+            <span className="mail-row-content"><span className="mail-row-top"><strong>{senderName(message.from)}</strong><span className="mail-row-stamp">{message.kind === "colloquio" && <span className="mail-interview-symbol" title={tr("Possible interview", "Possibile colloquio")}><CalendarDays size={13} aria-hidden="true" /><span className="sr-only">{tr("Possible interview", "Possibile colloquio")}</span></span>}<time>{fmtDate(message.date,en)}</time></span></span><span className="mail-subject">{message.subject || tr("(no subject)", "(senza oggetto)")}</span></span>
+          </button>) : visibleReplies.map(row => <button type="button" className="mail-row" key={row.id} data-message-id={row.id} aria-pressed={row.id === activeOutgoing?.id} onClick={() => selectMessage(row.id)}><span className="mail-avatar"><Send size={15} /></span><span className="mail-row-content"><span className="mail-row-top"><strong>{row.recipient}</strong><time>{fmtDate(row.date,en)}</time></span><span className="mail-subject">{row.subject}</span><span className="mail-row-bottom">{statusText(row.status,en)}</span></span></button>)}
         </div>
         <footer className="mail-pagination"><button type="button" className="mail-icon" aria-label={oldest ? tr("Show newest first", "Mostra prima le più recenti") : tr("Show oldest first", "Mostra prima le meno recenti")} onClick={() => { setOldest(!oldest); setPage(0); }}><ArrowDownWideNarrow size={14} /></button><span>{total ? `${currentPage * PAGE_SIZE + 1}–${Math.min((currentPage + 1) * PAGE_SIZE,total)} / ${total}` : "0"}</span><button type="button" className="mail-icon" aria-label={tr("Previous page", "Pagina precedente")} disabled={!currentPage} onClick={() => { setPage(currentPage-1); setSelected(null); }}><ChevronLeft size={17} /></button><button type="button" className="mail-icon" aria-label={tr("Next page", "Pagina successiva")} disabled={(currentPage+1)*PAGE_SIZE >= total} onClick={() => { setPage(currentPage+1); setSelected(null); }}><ChevronRight size={17} /></button></footer>
-        <button type="button" className="mail-mobile-sync" disabled={syncing} onClick={gmailConnected ? sync : () => setGmailModal(true)}>{gmailConnected ? tr("Sync Gmail", "Sincronizza Gmail") : tr("Connect Gmail", "Collega Gmail")}<RefreshCw size={13} /></button>
+        <button type="button" className="mail-mobile-sync" disabled={syncing} onClick={gmailConnected ? sync : () => setGmailModal(true)}>{syncing ? tr("Syncing…", "Sincronizzazione…") : gmailConnected ? tr("Sync Gmail", "Sincronizza Gmail") : tr("Connect Gmail", "Collega Gmail")}<RefreshCw size={13} /></button>
       </section>
       <section className="mail-reader" aria-label={tr("Message details", "Dettagli messaggio")}>
-        {!current ? <div className="mail-empty mail-reader-empty"><Mail size={36} /><strong>{tr("A little closer to your next role", "Un passo verso il prossimo lavoro")}</strong><p>{activeOutgoing ? tr("The original message is outside the recent inbox window. Your saved reply is shown below.", "Il messaggio originale non è tra quelli recenti. La risposta salvata è riportata sotto.") : tr("Select an email to read the conversation.", "Seleziona un'email per leggere la conversazione.")}</p>{activeOutgoing && <><h3>{activeOutgoing.subject}</h3><p className="mail-body">{activeOutgoing.bodyText}</p><small>{statusText(activeOutgoing.status,en)}</small></>}</div> : <>
-          <header className="mail-reader-heading"><div className="mail-reader-actions"><button type="button" className="mail-icon mail-back" aria-label={tr("Back to messages", "Torna ai messaggi")} onClick={() => setMobileOpen(false)}><ArrowLeft size={18} /></button><span className="mail-avatar">{senderName(current.from).slice(0,2).toUpperCase()}</span><div className="mail-contact"><strong>{senderName(current.from)}</strong><span>{current.company || (current.source === "gmail" ? "Gmail" : "LavorAI")}<span className="mail-contact-role"> · {current.jobTitle || tr("Application correspondence", "Corrispondenza candidature")}</span></span></div>
-            {current.applicationId && <Link className="mail-application" title={tr("View application", "Vedi candidatura")} href={`/applications?id=${encodeURIComponent(current.applicationId)}`}><BriefcaseBusiness size={14} /><span>{tr("Application", "Candidatura")}</span></Link>}
+        {!current ? <>
+          <header className="mail-reader-heading mail-reader-fallback"><div className="mail-reader-actions">{backButton}<span>{tr("Messages", "Messaggi")}</span></div></header>
+          {activeOutgoing ? <section className="mail-conversation" tabIndex={0} aria-labelledby="mail-thread-subject">
+            <h2 id="mail-thread-subject" className="mail-thread-subject">{activeOutgoing.subject}</h2>
+            <p className="mail-fallback-status">{tr("Original email unavailable", "Email originale non disponibile")}</p>
+            <article className="mail-letter mail-letter-outgoing"><p className="mail-delivery">{statusText(activeOutgoing.status,en)}</p><p className="mail-body">{activeOutgoing.bodyText}</p></article>
+          </section> : <div className="mail-empty mail-reader-empty"><Mail size={36} aria-hidden="true" /><strong>{tr("Select an email", "Seleziona un’email")}</strong></div>}
+        </> : <>
+          <header className="mail-reader-heading"><div className="mail-reader-actions">{backButton}<span className="mail-avatar" aria-hidden="true">{senderName(current.from).slice(0,2).toUpperCase()}</span><div className="mail-contact"><strong>{senderName(current.from)}</strong>{current.company && <span>{current.company}</span>}</div>
+            {current.applicationId && <Link className="mail-application" title={tr("View application", "Vedi candidatura")} aria-label={tr("Application", "Candidatura")} href={`/applications?id=${encodeURIComponent(current.applicationId)}`}><BriefcaseBusiness size={14} /><span>{tr("Application", "Candidatura")}</span></Link>}
             </div>
           </header>
-          <div className="mail-attention-controls">
-            <span className="mail-read-state" data-state={current.read === null ? "unknown" : current.read ? "read" : "unread"}>{current.read === null ? tr("Historical read state unknown", "Lettura storica sconosciuta") : current.read ? tr("Read in LavorAI", "Letto in LavorAI") : tr("Unread", "Non letto")}</span>
-            {current.read !== true && <button type="button" disabled={attentionBusy} onClick={() => updateAttention(current.id, "read")}>{tr("Mark read", "Segna come letto")}</button>}
-            <button type="button" disabled={attentionBusy} onClick={() => updateAttention(current.id, current.handledAt || current.remindAt ? "reopen" : "handled")}>{current.handledAt || current.remindAt ? tr("Reopen attention", "Riapri attività") : tr("Mark handled", "Segna gestito")}</button>
-            {!current.handledAt && <button type="button" disabled={attentionBusy} onClick={() => updateAttention(current.id, "tomorrow")}>{tr("Remind tomorrow", "Ricorda domani")}</button>}
-            {current.remindAt && <small>{tr("In-app reminder:", "Promemoria in app:")} {new Date(current.remindAt).toLocaleString(locale)}</small>}
-            {current.handledAt && <small>{tr("Marked handled by you; this is not a send receipt.", "Segnato gestito da te; non è una ricevuta di invio.")}</small>}
-          </div>
-          <div className="mail-conversation"><h2 className="mail-thread-subject">{current.subject || tr("(no subject)", "(senza oggetto)")}</h2>
+          <section className="mail-conversation" tabIndex={0} aria-labelledby="mail-thread-subject"><h2 id="mail-thread-subject" className="mail-thread-subject">{current.subject || tr("(no subject)", "(senza oggetto)")}</h2>
+            <div className="mail-reader-tools" key={current.id}>
+              {current.applicationId && <details className="mail-disclosure">
+                <summary>{tr("Job details", "Dettagli annuncio")}<ChevronDown size={13} aria-hidden="true" /></summary>
+                <dl className="mail-inline-context mail-context-job" aria-label={tr("Linked application details", "Dettagli della candidatura collegata")}>
+                  {current.jobTitle && <div><dt>{tr("Role", "Ruolo")}</dt><dd>{current.jobTitle}</dd></div>}
+                  {current.location && <div><dt>{tr("Location", "Località")}</dt><dd>{current.location}</dd></div>}
+                  {!!current.salaryMin && <div><dt>{tr("Salary", "Retribuzione")}</dt><dd>{salary}</dd></div>}
+                  {current.remote && <div><dt>{tr("Work setup", "Modalità")}</dt><dd>{tr("Remote", "Da remoto")}</dd></div>}
+                  {!current.jobTitle && !current.location && !current.salaryMin && !current.remote && <div><dt>{tr("Details", "Dettagli")}</dt><dd>{tr("See application", "Vedi candidatura")}</dd></div>}
+                </dl>
+              </details>}
+              <details className="mail-disclosure">
+                <summary aria-label={tr("Message actions", "Azioni messaggio")} title={tr("Message actions", "Azioni messaggio")}><MoreHorizontal size={17} aria-hidden="true" /></summary>
+                <div className="mail-attention-controls">
+                  <span>{current.source === "gmail" ? "Gmail" : "LavorAI"}</span>
+                  <span className="mail-read-state" data-state={current.read === null ? "unknown" : current.read ? "read" : "unread"}>{current.read === null ? tr("Read status unknown", "Lettura non verificata") : current.read ? tr("Read in LavorAI", "Letto in LavorAI") : tr("Unread", "Non letto")}</span>
+                  {current.read !== true && <button type="button" disabled={attentionBusy} onClick={() => updateAttention(current.id, "read")}>{tr("Mark read", "Segna come letto")}</button>}
+                  <button type="button" disabled={attentionBusy} onClick={() => updateAttention(current.id, current.handledAt || current.remindAt ? "reopen" : "handled")}>{current.handledAt || current.remindAt ? tr("Reopen attention", "Riapri attività") : tr("Mark handled", "Segna gestito")}</button>
+                  {!current.handledAt && <button type="button" disabled={attentionBusy} onClick={() => updateAttention(current.id, "tomorrow")}>{tr("Remind tomorrow", "Ricorda domani")}</button>}
+                </div>
+              </details>
+              {current.remindAt && <small>{tr("Reminder:", "Promemoria:")} {new Date(current.remindAt).toLocaleString(locale)}</small>}
+              {current.handledAt && <small>{tr("Handled", "Gestito")}</small>}
+            </div>
             {conversation.length > conversationLimit && <button type="button" className="mail-text-button" onClick={() => setConversationLimit(value => value + 20)}>{tr("Show earlier messages", "Mostra messaggi precedenti")} ({conversation.length - conversationLimit})</button>}
             {conversation.slice(-conversationLimit).map(item => <article className={`mail-letter${item.reply ? " mail-letter-outgoing" : ""}`} key={item.reply?.id ?? item.message!.id}>
               <header><span className="mail-avatar" aria-hidden="true">{item.reply ? <Send size={16} /> : senderName(item.message!.from).slice(0,2).toUpperCase()}</span><div><strong>{item.reply ? tr("You", "Tu") : senderName(item.message!.from)}</strong><small>{item.reply ? `${tr("To", "A")} ${item.reply.recipient}` : item.message!.from}</small></div><time>{fmtDate(item.date,en,true)}</time></header>
-              {item.reply && <div className="mail-delivery">{statusText(item.reply.status,en)}</div>}
+              {item.reply && <div className="mail-delivery" data-delivery-status={item.reply.status}>{statusText(item.reply.status,en)}</div>}
               <div className="mail-body" data-testid="message-body">{item.reply?.bodyText ?? item.message?.bodyText ?? item.message?.snippet ?? tr("No content", "Nessun contenuto")}</div>
               {item.reply?.failureCode && <p className="mail-notice">{errorText(item.reply.failureCode,en)}</p>}
             </article>)}
-            {applicationCard && <div className="mail-inline-context">{applicationCard}</div>}
-          </div>
+          </section>
           {current.source === "application_reply" && <div className="mail-compose-dock"><ReplyComposer key={`${current.id}:${activeOutgoing?.id ?? "reply"}`} message={current} ownerId={ownerId} en={en} initial={draft} onDiscarded={id => { setDiscarded(previous => [...previous,id]); startRefresh(() => router.refresh()); }} onSaved={row => { setLocalOutgoing(previous => ({ ...previous, [row.id]: row })); startRefresh(() => router.refresh()); }} /></div>}
-          {current.source === "gmail" && <footer className="mail-reader-footer">{current.gmailMessageId && <a className="mail-reply-button" href={`https://mail.google.com/mail/u/?authuser=${encodeURIComponent(userEmail ?? "")}#all/${encodeURIComponent(current.gmailMessageId)}`} target="_blank" rel="noopener noreferrer"><Reply size={17} />{tr("Reply in Gmail", "Rispondi in Gmail")}</a>}<span>{tr("Gmail is read-only here. Reading this copy does not mark the original as read.", "Gmail è in sola lettura qui. Aprire questa copia non segna l'originale come letto.")}</span></footer>}
+          {current.source === "gmail" && <footer className="mail-reader-footer">{current.gmailMessageId && <a className="mail-reply-button" href={`https://mail.google.com/mail/u/?authuser=${encodeURIComponent(userEmail ?? "")}#all/${encodeURIComponent(current.gmailMessageId)}`} target="_blank" rel="noopener noreferrer"><Reply size={17} />{tr("Reply in Gmail", "Rispondi in Gmail")}</a>}<span>{tr("Read-only copy", "Copia in sola lettura")}</span></footer>}
 
         </>}
       </section>
-      <aside className="mail-context" aria-label={tr("Application context", "Contesto candidatura")}>
-        <div className="mail-context-title">{tr("Application details", "Dettagli candidatura")}</div>
-        {applicationCard ?? <section className="mail-context-card"><p>{tr("Select a message linked to an application to see its details.", "Seleziona un messaggio collegato a una candidatura per vederne i dettagli.")}</p></section>}
-        {current && <section className="mail-context-card"><h3 className="mail-context-accent"><Mail size={15} />{tr("This conversation", "Questa conversazione")}</h3><dl><div><dt>{tr("Source", "Fonte")}</dt><dd>{current.source === "gmail" ? "Gmail" : "LavorAI"}</dd></div><div><dt>{tr("Messages", "Messaggi")}</dt><dd>{conversation.length}</dd></div><div><dt>{tr("Last received", "Ultima ricevuta")}</dt><dd>{fmtDate(current.date,en)}</dd></div></dl><p>{tr("Message labels are estimates, not confirmation of an interview or an offer.", "Le categorie sono stime: non confermano un colloquio o un'offerta.")}</p></section>}
-        <section className="mail-context-card mail-context-help"><h3>{tr("Keep the conversation going", "Continua la conversazione")}</h3><p>{tr("Reply with your availability or ask about the role. Only messages you choose to send leave your inbox.", "Rispondi con le tue disponibilità o chiedi informazioni sul ruolo. Partono solo i messaggi che scegli di inviare.")}</p><p>{tr("Sent means accepted by the email service. Delivery is confirmed separately.", "Inviata significa accettata dal servizio email. La consegna viene confermata separatamente.")}</p></section>
-        <div className="mail-gmail-connection"><span className="mail-connected-dot" />{gmailConnected ? tr("Gmail connected", "Gmail collegato") : tr("Gmail optional", "Gmail facoltativo")}<button type="button" className="mail-context-link" disabled={syncing} onClick={gmailConnected ? sync : () => setGmailModal(true)}>{gmailConnected ? syncing ? tr("Syncing…", "Sincronizzazione…") : tr("Sync Gmail", "Sincronizza Gmail") : tr("Connect Gmail", "Collega Gmail")}<RefreshCw size={13} /></button></div>
-      </aside>
     </div>
-    <div className="mail-footnote"><CircleAlert size={12} />{tr("200 recent messages per source, plus saved reply threads. Labels are estimates. Security codes are hidden.", "200 messaggi recenti per fonte e conversazioni con risposte salvate. Categorie stimate. Codici di sicurezza nascosti.")}</div>
   </div>;
 }

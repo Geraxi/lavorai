@@ -64,7 +64,45 @@ async function main() {
   );
   assert.equal(missing.status, "missing");
 
-  console.log("PASS form-probe: Personio /apply and Lever /apply detection without employer API keys");
+  const greenhouseOld = "https://boards.greenhouse.io/demo-inc/jobs/1234?gh_src=fixture#apply";
+  const greenhouseCanonical = "https://job-boards.greenhouse.io/demo-inc/jobs/1234?gh_src=fixture";
+  const fixture = '<form><input id="first_name"/><input id="email"/></form>';
+  const requests: string[] = [];
+  const canonicalForm = await probePortalForm("greenhouse", greenhouseOld, async (url) => {
+    requests.push(url);
+    return url === greenhouseCanonical
+      ? { ok: true, status: 200, finalUrl: url, body: fixture }
+      : { ok: false, status: 404, finalUrl: url, body: "" };
+  });
+  assert.equal(canonicalForm.status, "present");
+  assert.equal(preferredApplyUrl("greenhouse", greenhouseOld, canonicalForm.detail), greenhouseCanonical);
+  assert.deepEqual(requests, [greenhouseCanonical], "native board form does not need /apply");
+
+  const noForm = await probePortalForm("greenhouse", greenhouseOld, async (url) => ({
+    ok: !url.includes("/apply"),
+    status: url.includes("/apply") ? 404 : 200,
+    finalUrl: url,
+    body: `<script type="application/json">${fixture}</script>`,
+  }));
+  assert.equal(noForm.status, "unknown", "a JS shell and /apply 404 are not closures");
+
+  const wrongJob = await probePortalForm("greenhouse", greenhouseOld, async () => ({
+    ok: true, status: 200, finalUrl: greenhouseCanonical.replace("/1234", "/4321"), body: fixture,
+  }));
+  assert.equal(wrongJob.status, "unknown");
+
+  const nonBoard = await probePortalForm("greenhouse", "https://greenhouse.io.example.invalid/demo/jobs/1234", async () => {
+    throw new Error("untrusted URL must not be fetched");
+  });
+  assert.equal(nonBoard.status, "unknown");
+
+  const legacyForm = await probePortalForm("greenhouse", greenhouseOld, async (url) => ({
+    ok: true, status: 200, finalUrl: url, body: url.includes("/apply") ? fixture : "<html/>",
+  }));
+  assert.equal(legacyForm.status, "present");
+  assert.match(legacyForm.detail, /jobs\/1234\/apply\?gh_src=fixture/);
+
+  console.log("PASS form-probe: Greenhouse canonical form and unknown cases, Personio and Lever /apply (no network)");
 }
 
 main().catch((err) => {

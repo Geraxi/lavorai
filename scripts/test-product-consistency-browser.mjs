@@ -84,15 +84,26 @@ let browser;try{
  const go=async path=>{console.log('Checking',path);await page.goto(base+path,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.getElementById('root').children.length>0);await page.evaluate(()=>document.fonts.ready);};
  const shot=async name=>{await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));return page.screenshot({path:join(out,name+'.png'),animations:'disabled'})};
  const layoutAudit=process.argv.includes('--layout-audit');
+ const signedIn=['/preferences','/questions','/settings','/analytics','/cv','/loading','/error'];
  for(const [width,height] of [[1366,768],[1440,900],[390,844],[320,740]]){
   await page.setViewportSize({width,height});
-  for(const route of (layoutAudit?['/preferences','/questions','/settings','/cv']:['/preferences','/questions','/settings','/analytics','/cv','/loading','/error','/login','/signup','/forgot-password','/reset-password','/verify-email','/onboarding','/start-membership','/trial-expired','/'])){
+  for(const route of (layoutAudit?['/preferences','/questions','/settings','/analytics','/cv']:['/preferences','/questions','/settings','/analytics','/cv','/loading','/error','/login','/signup','/forgot-password','/reset-password','/verify-email','/onboarding','/start-membership','/trial-expired','/'])){
    await go(route);if(route==='/questions')await page.locator('.qa-row').first().waitFor();
+   if(signedIn.includes(route)) { assert.equal(await page.locator('.lavorai-app-shell.cohesive-workspace').count(),1); assert.match(await page.locator('.lavorai-main').evaluate(el=>getComputedStyle(el).backgroundImage),/radial-gradient/); }
+   else assert.equal(await page.locator('.cohesive-workspace').count(),0,route+' does not inherit workspace styles');
    const size=await page.evaluate(()=>{const main=document.querySelector('.lavorai-main');return {width:innerWidth,height:innerHeight,docWidth:document.documentElement.scrollWidth,docHeight:document.documentElement.scrollHeight,mainHeight:main?.clientHeight,mainScrollHeight:main?.scrollHeight}});
    assert.ok(size.docWidth<=width+1,route+' horizontal overflow '+JSON.stringify(size));
    if(width>=1024&&route!=='/'){assert.ok(size.docHeight<=height+1,route+' document overflow '+JSON.stringify(size));if(size.mainHeight && route!=='/questions' && !layoutAudit)assert.ok(size.mainScrollHeight<=size.mainHeight+1,route+' main overflow '+JSON.stringify(size));}
    if(['/settings','/preferences'].includes(route)){const clipped=await page.locator('.profile-scroll > .ds-section-card').evaluateAll(cards=>cards.filter(el=>el.scrollHeight>el.clientHeight+1).length);assert.equal(clipped,0,route+' must not clip card contents');if(await page.locator('.ds-input').count())assert.equal(await page.locator('.ds-input').first().evaluate(el=>getComputedStyle(el).backgroundImage),'none');}
    geometry.push({route,...size});await shot((route==='/'?'landing':route.slice(1))+'-'+width+'x'+height);
+   if(route==="/settings" && (width===1366||width===390)){
+    const index=page.getByRole('navigation',{name:'Sezioni impostazioni'});
+    assert.equal(await index.getByRole('link').count(),6);
+    await index.getByRole('link',{name:'I tuoi dati'}).focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>location.hash==='#account-data');
+    assert.ok(await page.locator('#account-data').evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.top<innerHeight;}));
+   }
   }
  }
  if(layoutAudit) {

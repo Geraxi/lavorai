@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Globe, { type GlobeMethods } from "react-globe.gl";
 import { COUNTRY_CENTROIDS, centroidOf, type CountryInfo } from "@/lib/country-centroids";
+import { TrafficCountryFlag } from "./traffic-country-flag";
 
 interface CountryRow {
   country: string | null;
@@ -43,7 +44,7 @@ const PRIMARY_GREEN = "rgba(52, 211, 153, 1)";
 
 export interface RegionPoint { key: string; name: string; lat: number; lng: number; count: number }
 
-export function AdminTrafficGlobe({ rows, regions = [] }: { rows: CountryRow[]; regions?: RegionPoint[] }) {
+export function AdminTrafficGlobe({ rows, regions = [], compact = false }: { rows: CountryRow[]; regions?: RegionPoint[]; compact?: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -123,14 +124,16 @@ export function AdminTrafficGlobe({ rows, regions = [] }: { rows: CountryRow[]; 
     };
     controls.addEventListener("start", stopAuto);
     // Punta verso l'Europa all'apertura
-    g.pointOfView({ lat: 32, lng: 12, altitude: 1.05 }, 0); // più vicino: il globo riempie la card
+    g.pointOfView({ lat: 32, lng: 12, altitude: compact ? Math.max(1.85, 1.95 * height / Math.max(width, 1)) : 1.05 }, 0);
     return () => controls.removeEventListener("start", stopAuto);
-  }, [width, height]);
+  }, [width, height, compact]);
 
   const topPoint = useMemo(
     () => [...points].sort((a, b) => b.count - a.count)[0] ?? null,
     [points],
   );
+
+  const activePoint = hover ?? (compact ? null : topPoint);
 
   return (
     <div
@@ -191,12 +194,12 @@ export function AdminTrafficGlobe({ rows, regions = [] }: { rows: CountryRow[]; 
 
       {/* Card flottante del paese in hover (come nel mockup) — il paese top
           è mostrato di default finché non si passa su un altro punto. */}
-      {(hover ?? topPoint) && (
+      {activePoint && (
         <div
           style={{
             position: "absolute",
-            top: 64,
-            right: 18,
+            top: compact ? 10 : 64,
+            right: compact ? 10 : 18,
             padding: "10px 14px",
             borderRadius: 10,
             background: "rgba(10,15,20,0.82)",
@@ -208,12 +211,11 @@ export function AdminTrafficGlobe({ rows, regions = [] }: { rows: CountryRow[]; 
             alignItems: "center",
           }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`https://flagcdn.com/${(hover ?? topPoint)!.code.slice(0, 2).toLowerCase()}.svg`} alt="" width={26} height={19} style={{ borderRadius: 3, objectFit: "cover" }} />
+          <TrafficCountryFlag code={activePoint.code.slice(0, 2)} />
           <div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: "#fff" }}>{(hover ?? topPoint)!.name}</div>
-            <div style={{ fontSize: 11.5, color: "var(--fg-muted)" }}>{(hover ?? topPoint)!.count} visite</div>
-            <div style={{ fontSize: 11, color: "var(--fg-subtle)" }}>{(hover ?? topPoint)!.pct.toFixed(pct((hover ?? topPoint)!))}% del totale</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "#fff" }}>{activePoint.name}</div>
+            <div style={{ fontSize: 11.5, color: "var(--fg-muted)" }}>{activePoint.count} visite</div>
+            <div style={{ fontSize: 11, color: "var(--fg-subtle)" }}>{activePoint.pct.toFixed(pct(activePoint))}% del totale</div>
           </div>
         </div>
       )}

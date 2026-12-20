@@ -213,17 +213,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           /* Titolo pagina: azioni sotto al titolo, a capo se serve. */
           .adm-pagetitle { flex-wrap: wrap; gap: 10px !important; }
           .adm-pagetitle > :first-child { flex: 1 1 100%; }
-          /* Traffico: mappa impilata (titolo, tab, lista paesi, globo). */
-          .adm-globe-card { height: auto !important; }
-          .adm-tmap { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: auto auto minmax(320px, auto); height: auto !important; }
-          .adm-tmap-head { position: static !important; flex-direction: column; gap: 10px; padding: 14px 14px 4px; }
-          .adm-tmap-tabs button { min-height: 40px; }
-          .adm-tmap-list { padding: 4px 14px 10px !important; max-height: 240px; }
-          .adm-tmap-main { min-height: 320px; }
-          .adm-tmap-main > div[style*="64px 18px"] { padding-top: 8px !important; }
           .adm-pagetitle-actions { flex-wrap: wrap; flex-shrink: 1 !important; padding-top: 0 !important; max-width: 100%; }
-          .adm-topbar button[aria-label^="Notifiche"] { width: 44px !important; height: 44px !important; }
-          .adm-topbar div[role="dialog"][aria-label="Notifiche"] { position: fixed !important; top: 64px !important; left: 12px !important; right: 12px !important; width: auto !important; }
+          :is(.adm-topbar,.workspace-topbar) button[aria-label^="Notifiche"] { width: 44px !important; height: 44px !important; }
+          :is(.adm-topbar,.workspace-topbar) div[role="dialog"][aria-label="Notifiche"] { position: fixed !important; top: 64px !important; left: 12px !important; right: 12px !important; width: auto !important; }
         }
       `}</style>
     </div>

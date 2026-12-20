@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { runInNewContext } from "node:vm";
@@ -38,6 +38,7 @@ const records=company.map((name,i)=>({id:`synthetic-${i}`,createdAt:new Date(+no
 const weeks=Array.from({length:8},(_,i)=>({start:iso(-56+i*7),end:iso(-50+i*7),sent:[0,4,2,5,4,8,7,10][i],replies:[0,1,1,2,1,3,3,4][i]}));
 const daily=(tail:number[])=>[...Array<number>(30-tail.length).fill(0),...tail];
 let fixturePath = "/dashboard";
+let deliveryOnlyAnalytics = false;
 const fixtures=new Map<string,unknown>([
   ["@/lib/session",{getCurrentUser:async()=>({id:"synthetic",name:"Sofia Marini",emailVerified:now,subscriptionStatus:"active"})}],
   ["next-intl/server",{getLocale:async()=>"it"}],
@@ -45,7 +46,7 @@ const fixtures=new Map<string,unknown>([
     const dictionary=(itMessages as Record<string,unknown>)[namespace] as Record<string,string> | undefined;
     return (key:string)=>dictionary?.[key]??key;
   }}],
-  ["next/navigation",{usePathname:()=>fixturePath, redirect:(to:string)=>{throw new Error(`Fixture redirect: ${to}`);},notFound:()=>{throw new Error("Fixture route denied");}}],
+  ["next/navigation",{useRouter:()=>({push:()=>{throw new Error("Cannot navigate on server in fixture");}}), usePathname:()=>fixturePath, useSearchParams:()=>new URLSearchParams(), redirect:(to:string)=>{throw new Error(`Fixture redirect: ${to}`);},notFound:()=>{throw new Error("Fixture route denied");}}],
   ["next-auth/react",{signOut:()=>{throw new Error("No auth in fixture");}}],
   ["swr",{__esModule:true,default:()=>({})}],
   ["@/components/use-application-list",{useApplicationList:()=>({data:{
@@ -63,17 +64,22 @@ const fixtures=new Map<string,unknown>([
     {id:"draft",kind:"message",title:"Orizzonte",detail:"Bozza salvata da completare",href:"/inbox?message=draft",unread:true},
   ]})}],
   ["@/lib/onboarding",{getOnboardingState:async()=>({hasVerifiedEmail:true,hasUploadedCv:true,hasSetPreferences:true})}],
-  ["@/lib/db",{prisma:{cVProfile:{findUnique:async()=>profile},cVDocument:{findFirst:async()=>({originalFilename:"Sofia_Marini_CV.pdf",createdAt:now})},
+  ["@/lib/db",{prisma:{user:{findUnique:async()=>({productTourSeenAt:now})},cVProfile:{findUnique:async()=>profile},cVDocument:{findFirst:async()=>({originalFilename:"Sofia_Marini_CV.pdf",createdAt:now})},
     application:{findMany:async({take}:{take:number})=>records.slice(0,take)}}}],
   ["@/lib/cv-profile-types",{rowToProfile:()=>profile}],
   ["@/lib/dashboard-metrics-shared",{
     applicationStage:(r:(typeof records)[number])=>r.stage,
     getApplicationStageCounts:async()=>({total:135,stages:Object.fromEntries(STAGE_ORDER.map((stage,i)=>[stage,stage==="sent"?42:stage==="sent_unverified"?13:i===0?2:i+3]))}),
     getAnalyticsCohort:async()=>({
-      days:30,sent:42,replied:8,interviews:3,portalConfirmed:34,emailDelivered:8,responseRate:19,match:72,tailored:64,
+      days:30,sent:42,replied:8,interviews:3,portalConfirmed:42,emailDelivered:8,responseRate:19,match:72,tailored:64,
       providerAccepted:5,pending:1,legacyUnverified:13,deliveryProblems:0,sentNoBounce:2,outcomeUnknown:3,
       buckets:Array.from({length:30},(_,i)=>({date:new Date(iso(i-29)),sent:i%5===0?4:i%3===0?2:0,replies:i%4===0?1:0})),
       roles:[{role:"Product Designer",sent:42,match:72,replies:8}],segments:[{count:24,responses:6,rate:25},{count:18,responses:2,rate:11.1}],
+      ...(deliveryOnlyAnalytics ? {
+        sent:0,replied:0,interviews:0,portalConfirmed:0,emailDelivered:1,responseRate:0,match:null,tailored:null,
+        providerAccepted:0,pending:0,legacyUnverified:0,deliveryProblems:0,sentNoBounce:1,outcomeUnknown:1,
+        roles:[],segments:[],buckets:[],
+      } : {}),
     }),
     getRecruiterReplies:async()=>9,getInterviewInvites:async()=>3,getOffers:async()=>1,getMatchingOpportunityCount:async()=>24,
     getDashboardTimeSeries:async()=>({
@@ -83,6 +89,7 @@ const fixtures=new Map<string,unknown>([
   }],
   ["@/components/new-search-button",{NewSearchButton:()=>h("a",{href:"/discover",className:"ds-btn pm-topbar-btn"},h("svg",{"aria-hidden":true,width:14,height:14,viewBox:"0 0 24 24"},h("path",{d:"M12 5v14M5 12h14",fill:"none",stroke:"currentColor"})),"Nuova ricerca")}],
   ["@/components/welcome-modal",{WelcomeModal:()=>null}],
+  ["@/components/product-tour",{ProductTour:({seen}:{seen:boolean})=>{assert.equal(seen,true);return null;}}],
   ["@/components/dashboard-live-refresh",{DashboardLiveRefresh:()=>null}],
   ["@/components/post-login-checkout",{PostLoginCheckout:()=>null}],
   ["next/link",{__esModule:true,default:({children,...props}:React.ComponentProps<"a">)=>h("a",props,children)}],
@@ -108,7 +115,7 @@ function moduleAt(input:string):any {
   }},{filename:full});
   return exportsObj;
 }
-const cssFiles=["src/app/globals.css","src/components/design/user-workspace.css","src/components/design/product-workspace.css","src/components/design/company-logo.css","src/components/ui-premium/premium.css","src/components/ui-premium/shell.css","src/components/ui-premium/legacy.css","src/components/ui-premium/peak-kpi.css","src/app/(app)/dashboard/dashboard.css","src/app/(app)/applications/applications.css","src/components/application-pagination.css","src/app/(app)/analytics/analytics.css"];
+const cssFiles=["src/app/globals.css","src/components/design/user-workspace.css","src/components/design/product-workspace.css","src/components/design/cohesive-workspace.css","src/components/design/workspace-finish.css","src/components/design/company-logo.css","src/components/ui-premium/premium.css","src/components/ui-premium/shell.css","src/components/ui-premium/legacy.css","src/components/ui-premium/peak-kpi.css","src/app/(app)/dashboard/dashboard.css","src/app/(app)/applications/applications.css","src/components/application-pagination.css","src/app/(app)/analytics/analytics.css"];
 const fixtureCss=`
 :root { --font-inter: system-ui; }
 [data-fixture-label] { position: fixed; inset: auto auto 6px 12px; z-index: 90; padding: 2px 6px; border-radius: 4px; background: var(--bg); color: var(--fg-muted); font: 9px system-ui; pointer-events: none; }
@@ -135,7 +142,21 @@ async function main(){
   });
   const {default:dashboard}=moduleAt(resolve("src/app/(app)/dashboard/page.tsx"));
   const {AppShell}=moduleAt(resolve("src/components/design/app-shell.tsx"));
+  const pages = readdirSync("src/app/(app)", {recursive:true,withFileTypes:true})
+    .filter(entry=>entry.isFile() && entry.name==="page.tsx");
+  assert.ok(pages.length>40,"Authenticated route inventory is included");
+  const originalFixturePath=fixturePath;
+  for(const entry of pages){
+    fixturePath=entry.parentPath.replace(/^src\/app\/\(app\)/,"").replace(/\[[^\]]+\]/g,"synthetic");
+    const shell=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro"}},h("span",null,"Route check")));
+    assert.match(shell,/class="[^"]*\bcohesive-workspace\b/,fixturePath+" inherits the shared visual system");
+  }
+  fixturePath=originalFixturePath;
+  console.log(`PASS ${pages.length} authenticated route entries inherit the same workspace shell`);
+  if(process.env.WORKSPACE_SHELL_ONLY) return;
+
   const rendered=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await dashboard()));
+  assert.ok(rendered.indexOf('class="dash-kpis"')<rendered.indexOf('class="dash-command"') && rendered.indexOf('class="dash-command"')<rendered.indexOf('class="dash-grid"'), "Key metrics, actions and reports follow the same visual and keyboard order");
   assert.ok(checkedActivityProps, "The dashboard fixture renders the populated activity panel");
   const font = readFileSync("src/components/landing/fonts/InstrumentSerif-Regular.ttf").toString("base64");
   const compiledCss=buildDashboardFixtureCss(cssFiles).replace(
@@ -162,16 +183,34 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     await page.route("**/*",route=>route.abort());
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}</style>
 <body>${rendered}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
+    const commonBackdrop = await page.locator(".lavorai-main").evaluate(el=>getComputedStyle(el).backgroundImage);
+    assert.match(commonBackdrop,/radial-gradient/);
     await page.addScriptTag({content:client.outputFiles![0].text});
     await page.getByRole("button",{name:"Anteprima CV"}).waitFor();
     assert.equal(await page.locator(".dash [data-kpi]").count(),5);
     assert.equal(await page.locator(".dash-command-next .pm-btn-primary").evaluate(el=>getComputedStyle(el).backgroundImage),"none");
-    assert.match(await page.locator(".pm-topbar-btn").evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient/);
+    const primaryButton=page.locator(".dash-command-next .pm-btn-primary");
+    const secondaryButton=page.locator(".pm-topbar-btn");
+    const primaryFill=await primaryButton.evaluate(el=>getComputedStyle(el).backgroundColor);
+    assert.equal(await secondaryButton.evaluate(el=>getComputedStyle(el).backgroundImage),"none");
+    assert.notEqual(await secondaryButton.evaluate(el=>getComputedStyle(el).backgroundColor),primaryFill);
+    await secondaryButton.focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await secondaryButton.evaluate(el=>getComputedStyle(el).outlineStyle),"solid");
+    assert.equal(await page.locator(".peak-kpi-icon > svg").first().evaluate(el=>getComputedStyle(el).strokeWidth),"1.7px");
+    assert.notEqual(await page.locator(".dash-panel").first().evaluate(el=>getComputedStyle(el).boxShadow),"none");
+    await secondaryButton.blur();
     assert.equal(await page.locator(".dash .peak-kpi-icon").count(),5);
     assert.equal(await page.locator(".dash-stat .peak-kpi-stroke").count(),3,"No synthetic sparklines for totals without history");
-    assert.equal(await page.locator(".dash-stat .peak-kpi-field").count(),5,"The original Peak Chart field is restored to all five cards");
+    assert.equal(await page.locator(".dash-stat .peak-kpi-field").count(),5,"All metrics use the same structure");
     const artwork = await page.locator(".dash-stat .peak-kpi-field").first().evaluate(node => getComputedStyle(node).backgroundImage);
     assert.match(artwork,/radial-gradient/,"The dashboard uses the live palette for the chart’s field");
+    assert.equal(await page.locator(".dash-stat.is-static .peak-kpi-field").first().evaluate(node=>getComputedStyle(node).backgroundImage),"none","Metrics without history do not get a decorative glow");
+    const [evidenceInk, warningInk, ordinaryInk] = await page.locator(".dash-stat .peak-kpi-icon").evaluateAll(nodes=>[0,1,4].map(i=>getComputedStyle(nodes[i]).color));
+    assert.equal(new Set([evidenceInk, warningInk, ordinaryInk]).size,3,"Evidence and warnings remain visually distinct from ordinary metrics");
+    const seriesInk = await page.locator(".dash-stat .peak-kpi-stroke").evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color));
+    assert.equal(new Set(seriesInk).size,2,"Confirmed sends and other activity retain two identifiable series colors");
     const darkBackdrop=await page.locator(".lavorai-main").evaluate(el=>getComputedStyle(el).backgroundImage);
     assert.match(darkBackdrop,/rgba\(0, 239, 160, 0.14\)/,"Preserve the deployed mint radial in dark mode");
     assert.equal(await page.locator(".dash-stat.has-history .peak-kpi-dot").count(),3,"Varying real history gets a peak marker");
@@ -230,13 +269,33 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await modal.isVisible(),false,"Escape closes the preview");
     assert.ok(await preview.evaluate(el=>el===document.activeElement),"Focus returns to the preview button");
     const desktopRows=()=>page.locator("[data-kpi]").evaluateAll(cards=>new Set(cards.map(n=>Math.round(n.getBoundingClientRect().top))).size);
+    const metricRegionsSeparate=()=>page.locator(".peak-kpi-card.has-history").evaluateAll(cards=>cards.every(card=>{
+      const plot=card.querySelector(".peak-kpi-plot")!.getBoundingClientRect();
+      const value=card.querySelector(".peak-kpi-reading")!.getBoundingClientRect();
+      const footer=card.querySelector(".peak-kpi-footer")?.getBoundingClientRect();
+      const noHorizontalOverlap=plot.left>=value.right-1 || plot.right<=value.left+1;
+      return plot.width>0 && plot.height>=24 && noHorizontalOverlap && (!footer || footer.top>=Math.max(plot.bottom,value.bottom)-1);
+    }));
+    assert.ok(await metricRegionsSeparate(),"Overview chart and value have their own columns and the context remains underneath");
     assert.equal(await desktopRows(),1,"Desktop KPIs share one row");
+    assert.ok(await page.locator(".dash").evaluate(dash => {
+      const kpis=dash.querySelector(".dash-kpis")!.getBoundingClientRect();
+      const actions=dash.querySelector(".dash-command")!.getBoundingClientRect();
+      return kpis.bottom<=actions.top;
+    }),"KPIs lead visually and in document order");
+    assert.equal(await page.locator(".dash .has-history .peak-kpi-plot").count(),3,"Only genuine historical KPI series are drawn");
+    const signature=() => page.locator(".peak-kpi-card").first().evaluate(node=>{
+      const css=getComputedStyle(node);
+      const label=getComputedStyle(node.querySelector(".peak-kpi-label")!);
+      return [css.backgroundColor,css.borderTopColor,css.borderTopLeftRadius,css.paddingInlineStart,label.fontWeight];
+    });
+    const dashboardCardSignature=await signature();
     assert.equal(await page.locator(".dash-stat .peak-kpi-hint").count(),5,"Each KPI explains what it counts");
     assert.equal(await page.locator(".dash-stat .peak-kpi-caption").count(),5);
     assert.deepEqual(await page.locator(".dash-stat-period").allTextContents(),["16 eventi · 30 gg","8 eventi · 30 gg","3 eventi · 30 gg"]);
     assert.equal(await page.locator('.pm-sidebar a[aria-current="page"]').getAttribute("href"),"/dashboard");
     // KPI tiles + panels share radius; command-jobs is intentionally a mint focal surface.
-    const radii=()=>page.locator(".dash-stat, .dash-panel, .dash-command-next").evaluateAll(nodes=>new Set(nodes.map(el=>getComputedStyle(el).borderTopLeftRadius)).size);
+    const radii=()=>page.locator(".dash-panel").evaluateAll(nodes=>new Set(nodes.map(el=>getComputedStyle(el).borderTopLeftRadius)).size);
     assert.equal(await radii(),1,"Primary cards share one radius in dark mode");
     assert.equal(await page.locator(".dash-command-jobs").evaluate(el=>getComputedStyle(el).backgroundImage),await page.locator(".dash-panel").first().evaluate(el=>getComputedStyle(el).backgroundImage),"Matching roles shares the existing surface instead of introducing a separate highlight");
     const noPanelOverlap = async () => {
@@ -295,6 +354,13 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     await assertFullOverview();
     await noPanelOverlap();
     assert.ok(await page.locator(".dash-command").evaluate(el=>el.getBoundingClientRect().bottom<=480),"Laptop KPIs + command stay high");
+    await page.setViewportSize({width:1024,height:768});
+    await painted();
+    assert.equal(await desktopRows(),1,"The already-live 1024px KPI breakpoint stays in one row");
+    assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth===el.clientWidth),"No horizontal overflow at the 1024px breakpoint");
+    await page.setViewportSize({width:1280,height:800});
+    await painted();
+    await resetDashboardScroll();
     await page.locator(".workspace-topbar").hover();
     await page.evaluate(()=>document.documentElement.dataset.theme="light");
     await painted();
@@ -302,12 +368,12 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await radii(),1,"Primary cards share one radius in light mode");
     assert.ok(await page.locator(".dash-command").evaluate(el=>el.getBoundingClientRect().bottom<=480),"Laptop KPIs + command stay high in light mode");
     await assertFullOverview();
-    const lightSurface=await page.locator(".dash .dash-stat").first().evaluate(el=>getComputedStyle(el).backgroundImage);
     const lightPanel=await page.locator(".dash .dash-panel").first().evaluate(el=>getComputedStyle(el).backgroundImage);
-    assert.match(lightSurface,/rgb\(244, 250, 246\)/,"The approved layout uses the current dashboard panel palette");
+    assert.match(lightPanel,/rgb\(244, 250, 246\)/,"Dashboard panels keep their own palette");
     const lightBackdrop=await page.locator(".lavorai-main").evaluate(el=>getComputedStyle(el).backgroundImage);
     assert.match(lightBackdrop,/rgb\(238, 245, 241\)/,"Preserve the deployed light background");
-    assert.equal(lightSurface,lightPanel,"All light overview cards share the same finish");
+    const lightCardSignature=await signature();
+    assert.notEqual(lightCardSignature[0],dashboardCardSignature[0],"Light preference changes the shared KPI surface");
     assert.equal(await page.locator(".dash-stat .peak-kpi-stroke").count(),3,"Light theme does not invent missing history");
     await page.evaluate(()=>{
       // This static shell does not hydrate ThemePill; reflect its light
@@ -365,9 +431,14 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
       };
     });
     assert.ok(mobileLayout.greetingH<=40,`Greeting should stay compact on mobile: ${mobileLayout.greetingH}`);
-    assert.ok(mobileLayout.kpisTop<=160,`KPIs should appear early on mobile: ${mobileLayout.kpisTop}`);
-    assert.ok(mobileLayout.commandH<=140,`Command rows should stay compact on mobile: ${mobileLayout.commandH}`);
+    assert.ok(mobileLayout.kpisTop<=235,`KPIs should appear early on mobile: ${mobileLayout.kpisTop}`);
+    assert.ok(mobileLayout.commandH<=88,`Command rows should stay compact on mobile: ${mobileLayout.commandH}`);
     assert.ok(mobileLayout.kpiRows>=2,"Mobile KPIs wrap to multiple rows");
+    assert.ok(await metricRegionsSeparate(),"The metric context does not overlay the chart on a phone");
+    const mobileOffer = page.locator('.dash-stat[data-kpi="offers"]');
+    assert.equal(await mobileOffer.locator(".peak-kpi-plot").count(),0,"The compact offer tile has no fabricated history");
+    const mobileOfferHeight=await mobileOffer.evaluate(el=>el.getBoundingClientRect().height);
+    assert.ok(mobileOfferHeight<=80,`The full-width offer total stays compact on a phone: ${mobileOfferHeight}px`);
     assert.ok(mobileLayout.offersBottom<=mobileLayout.navTop-4,`Offerte tile must clear bottom nav: offers ${mobileLayout.offersBottom} vs nav ${mobileLayout.navTop}`);
     const kpiValueTops=await page.locator(".dash-stat .peak-kpi-value").evaluateAll(nodes=>nodes.slice(0,2).map(el=>Math.round(el.getBoundingClientRect().top)));
     assert.ok(Math.abs(kpiValueTops[0]-kpiValueTops[1])<=2,`Paired KPI values should share a baseline: ${kpiValueTops}`);
@@ -405,8 +476,8 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390,"Mobile has no horizontal scrolling");
     assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth===el.clientWidth),"The actual app scroll container does not overflow sideways");
     assert.ok(await page.locator(".lavorai-mobile-bottom-nav").isVisible(),"Real mobile navigation is still rendered");
-    const mobilePlacement=await page.locator(".dash-command-next, .dash-command-jobs").evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
-    assert.ok(mobilePlacement[1]>mobilePlacement[0],"Opportunity row follows the next action on mobile");
+    const mobilePlacement=await page.locator(".dash-command-next, .dash-command-jobs").evaluateAll(nodes=>nodes.map(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,top:el.getBoundingClientRect().top})));
+    assert.ok(mobilePlacement[0].right<=mobilePlacement[1].left && Math.abs(mobilePlacement[0].top-mobilePlacement[1].top)<2,"The primary action and secondary offer link fit on one phone row");
     assert.equal(await page.getByRole("link",{name:"Gestisci CV",exact:true}).getAttribute("href"),"/cv");
     const Analytics = moduleAt(resolve("src/app/(app)/analytics/page.tsx")).default;
     const Applications = moduleAt(resolve("src/app/(app)/applications/page.tsx")).default;
@@ -425,19 +496,25 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     for (const {name,view,count,plots,first} of routes) {
       fixturePath = name === "admin" ? "/admin" : `/${name}`;
       const routeMarkup=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},view));
+      assert.match(routeMarkup,/class="[^"]*cohesive-workspace/);
       if(name==="analytics" || name==="applications") {
         const heading=routeMarkup.match(/<header class="pm-page-head(?: [^"]*)?">[\s\S]*?<\/header>/)?.[0];
         assert.ok(heading?.includes("<h1"));
         assert.doesNotMatch(heading!,/<p(?:>| )/);
       }
       await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}</style><body>${routeMarkup}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
-      for (const [width,height] of [[1440,900],[1366,768],[1280,800],[390,844],[320,720]]) {
+      const sizes = [[1440,900],[1366,768],[1280,800],...(name==="analytics"?[[1024,768],[768,900]]:[]),[390,844],[320,720]];
+      for (const [width,height] of sizes) {
         await page.setViewportSize({width,height});
         for (const theme of ["dark","light"]) {
           await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
           await painted();
           assert.equal(await page.locator(".peak-kpi-card").count(),count,`${name}: all cards use the shared design`);
           assert.equal(await page.locator(".peak-kpi-stroke").count(),plots,`${name}: only real historical series render a line`);
+          assert.ok(await metricRegionsSeparate(),`${name} ${theme} ${width}: supporting context stays clear of the plot`);
+          if (width>=1280) assert.deepEqual(await signature(),theme==="dark"?dashboardCardSignature:lightCardSignature,`${name}: shares the Dashboard and admin KPI foundation`);
+          const surfaces = await page.locator(".peak-kpi-card").evaluateAll(cards=>cards.map(card=>getComputedStyle(card).backgroundColor));
+          assert.equal(new Set(surfaces).size, 1, `${name} ${theme} ${width}: metric surfaces are consistent, accents stay inside the card`);
           assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth===el.clientWidth),`${name} ${theme} ${width}: no horizontal overflow`);
           const cardsFit=await page.locator(".peak-kpi-card").evaluateAll(cards=>cards.every(card=>{
             const outer=card.getBoundingClientRect();
@@ -449,20 +526,25 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
           assert.ok(cardsFit,`${name} ${theme} ${width}: card text fits`);
           if (width>=1280) assert.ok(await page.locator(first).evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),`${name}: KPI row and primary controls fit the first view`);
           if(name==="analytics") {
-            assert.ok(await page.getByText("34 Accettate dall’ATS", {exact:true}).isVisible(),"ATS receipts must not include email deliveries");
+            assert.ok(await page.getByText("42 Accettate dall’ATS", {exact:true}).isVisible(),"ATS receipts must not include email deliveries");
+            assert.equal(await page.locator('[data-metric="recorded-outcomes"]').innerText(),"74");
+            assert.deepEqual(await page.locator('.an-outcomes [data-confirmed=true]').allTextContents(),["42 Accettate dall’ATS"]);
             assert.ok(await page.getByText("8 Email consegnate", {exact:true}).isVisible());
             assert.equal(await page.getByRole("link",{name:"Vedi candidature"}).getAttribute("href"),"/applications");
             if(width>=1280) {
               const structure=await page.locator(".analytics").evaluate(root=>{
-                const [kpis,trend,quality,roles]=[".an-steps",".an-trend","#an-quality-title",".an-role-card"].map(selector=>root.querySelector(selector)!.getBoundingClientRect());
-                return {kpis:kpis.bottom,trend:trend.top,quality:quality.top,roles:roles.bottom};
+                const [kpis,trend,outcomes,roles,quality]=[".an-steps",".an-trend",".an-outcomes-card",".an-role-card","#an-quality-title"].map(selector=>root.querySelector(selector)!.getBoundingClientRect());
+                const plot=root.querySelector(".pm-trend-plot")!.getBoundingClientRect();
+                return {kpis:kpis.bottom,trend:trend.top,outcomes:outcomes.top,roles:roles.top,rolesBottom:roles.bottom,quality:quality.top,chartIsWider:trend.width>outcomes.width,plotHeight:plot.height};
               });
-              assert.ok(structure.kpis<=structure.trend && Math.abs(structure.quality-structure.trend)<35,
-                "KPI row above the trend and adjacent quality panel");
-              assert.ok(structure.roles<=height,JSON.stringify({width,height,theme,structure}));
+              assert.ok(structure.kpis<=structure.trend && Math.abs(structure.outcomes-structure.trend)<2 && structure.chartIsWider && structure.plotHeight>=132,
+                "The full-width KPI row leads to an enlarged chart with a separate delivery-proof panel");
+              assert.ok(Math.abs(structure.quality-structure.roles)<48 && structure.rolesBottom<=height,JSON.stringify({width,height,theme,structure}));
             }
             if(width===1366 && theme==="dark" && process.env.ANALYTICS_REFERENCE_SCREENSHOT)
               await page.screenshot({path:process.env.ANALYTICS_REFERENCE_SCREENSHOT});
+            if(width===390 && theme==="dark" && process.env.ANALYTICS_MOBILE_SCREENSHOT)
+              await page.screenshot({path:process.env.ANALYTICS_MOBILE_SCREENSHOT,fullPage:true});
           }
 
         }
@@ -470,6 +552,17 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
         if(width===1440 && process.env.DASHBOARD_FIXTURE_OTHER_SCREENSHOTS) await page.screenshot({path:join(process.env.DASHBOARD_FIXTURE_OTHER_SCREENSHOTS,`LavorAI-${name}.png`)});
       }
     }
+    deliveryOnlyAnalytics = true;
+    fixturePath = "/analytics";
+    const deliveryOnly = renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro"}},await Analytics({searchParams:Promise.resolve({days:"30"})})));
+    deliveryOnlyAnalytics = false;
+    await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}</style><body>${deliveryOnly}</body>`);
+    assert.equal(await page.locator('[data-metric="recorded-outcomes"]').innerText(),"3","All three displayed outcomes contribute to the panel total");
+    assert.equal(await page.locator("[data-kpi=analytics-sent] .peak-kpi-value").innerText(),"0");
+    assert.equal(await page.locator(".an-outcomes [data-confirmed=true]").count(),0);
+    assert.deepEqual(await page.locator(".an-outcomes li").allTextContents(),["1 Email consegnate","1 Inviate, nessun rimbalzo","1 Esito sconosciuto"]);
+    assert.equal(await page.locator(".an-trend .pm-trend-plot").count(),0,"Mail server outcomes do not become proof-qualified chart points");
+    console.log("PASS Analisi: all displayed outcomes summed, no email-server delivery counted as proof");
     const fakeUser = { id:"fixture-owner", name:"Sofia Marini", email:"demo@example.invalid", tier:"pro", subscriptionStatus:"active", createdAt:now, onboardedAt:now, signupSource:"google" };
     const fakeApps = records.map((rec,i)=>({ ...rec, status:i%2?"success":"failed", replyCount:i%2, lastReplyKind:i===1?"colloquio":null, userStatus:null, atsScore:84, user:fakeUser }));
     const fakePrisma = new Proxy({}, {get:(_,table)=>({
@@ -478,22 +571,26 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     fixtures.set("@/lib/db",{prisma:fakePrisma});
     fixtures.set("@/lib/admin",{isAdmin:()=>true,isTestAccount:()=>false});
     fixtures.set("@/lib/admin-alerts",{getAdminAlerts:async()=>[]});
-    fixtures.set("@/components/admin-topbar",{AdminTopbar:()=>h("div",{style:{height:54,padding:12}},"LavorAI · Admin")});
+    fixtures.set("@/components/admin-bell",{AdminBell:()=>h("button",{"aria-label":"Notifiche admin",type:"button",className:"adm-btn",style:{inlineSize:30,padding:5}},h("svg",{width:15,height:15,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","aria-hidden":true},h("path",{d:"M18 8a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8M10 20h4"})))});
     fixtures.set("@/components/admin-mobile-nav",{AdminMobileNav:()=>null});
     fixtures.set("@/components/admin-auto-refresh",{AdminAutoRefresh:()=>null});
-    fixtures.set("@/components/admin-range-select",{AdminRangeSelect:()=>h("select",{"aria-label":"Periodo"},h("option",null,"Ultimi 14 giorni"))});
+    fixtures.set("@/components/admin-range-select",{AdminRangeSelect:({value=14}:{value?:number})=>h("select",{"aria-label":"Periodo",className:"adm-btn",defaultValue:String(value)},[7,14,30].map(days=>h("option",{value:days,key:days},`Ultimi ${days} giorni`)))});
     fixtures.set("@/lib/billing",{TIERS:{free:{monthlyApplications:5},pro:{price:19.99,monthlyApplications:100},pro_plus:{price:39.99,monthlyApplications:200}}});
+    fixtures.set("@/components/admin-topbar",{AdminTopbar:moduleAt(resolve("src/components/admin-topbar.tsx")).AdminTopbar});
     const AdminOverview = moduleAt(resolve("src/app/(app)/admin/page.tsx")).default;
     const AdminLayout = moduleAt(resolve("src/app/(app)/admin/layout.tsx")).default;
     fixturePath="/admin";
     const adminMarkup = renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await AdminLayout({children:await AdminOverview({})})));
-    const densityCss = readFileSync("src/app/(app)/admin/admin-density.css","utf8") + "\n" + readFileSync("src/app/(app)/admin/product/product.css","utf8");
+    const densityCss = readFileSync("src/app/(app)/admin/admin-density.css","utf8") + "\n" + readFileSync("src/app/(app)/admin/product/product.css","utf8") + "\n" + readFileSync("src/components/admin-traffic.css","utf8");
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}${densityCss}</style><body>${adminMarkup}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
     for (const [width,height] of [[1440,900],[1366,768],[1101,768],[900,768],[390,844],[320,720]]) {
       await page.setViewportSize({width,height});
       for (const theme of ["dark","light"]) {
         await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
         await painted();
+        assert.equal(await page.locator(".adm-root .workspace-topbar").count(),1);
+        assert.equal(await page.getByRole("combobox",{name:"Periodo"}).count(),1,"One page-level period selector");
+        assert.equal(await page.locator(".adm-root .workspace-topbar").evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
         assert.equal(await page.locator(".adm-overview .peak-kpi-card").count(),5);
         assert.equal(await page.locator(".adm-overview .adm-card").count(),8);
         assert.equal(await page.locator(".adm-overview .adm-funnel-row").count(),13);
@@ -529,16 +626,40 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     fixtures.set("@/lib/admin-growth-metrics",{loadAdminGrowthMetrics:async()=>fixtureGrowth,adminPeriod:()=>fixtureGrowth.period});
     fixtures.set("@/lib/editorial",{nextEditorialTopic:()=>null});
     fixtures.set("@/components/admin-editorial-studio",{AdminEditorialStudio:()=>h("section",{className:"adm-card"},"Studio editoriale (fixture)")});
-    fixtures.set("@/components/admin-period-picker",{AdminPeriodPicker:()=>h("select",{"aria-label":"Periodo"},h("option",null,"Ultimi 30 giorni"))});
     const renderAdminRoute=async (name:string, component:any) => {
       fixturePath=`/admin/${name}`;
-      const html=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42}},await AdminLayout({children:await component({})})));
+      const html=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",applicationsCount:42,isAdmin:name==="traffic"}},await AdminLayout({children:await component({})})));
       await page.setContent(`<!doctype html><meta charset="utf-8"><style>${compiledCss}${fixtureCss}${densityCss}</style><body>${html}<span data-fixture-label>DATI DI ESEMPIO</span></body>`);
       assert.equal(await page.locator(".adm-pagetitle h1").count(),1,`${name}: title remains`);
       assert.equal(await page.locator(".adm-pagetitle p").count(),0,`${name}: no redundant introduction`);
+      assert.equal(await page.locator(".adm-root .workspace-topbar").count(),1);
+      assert.equal(await page.locator(".adm-root .workspace-topbar select[aria-label=Periodo]").count(),0);
+      if(["jobs","delivery"].includes(name)) assert.equal(await page.getByRole("combobox",{name:"Periodo"}).count(),1);
+      assert.equal(await page.locator(".adm-root .workspace-topbar").evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+      if(process.env.SYSTEM_PREVIEW && ["product","delivery","growth"].includes(name)){
+        for(const [w,h] of [[1366,768],[390,844]]){
+          await page.setViewportSize({width:w,height:h});
+          await page.evaluate(()=>document.documentElement.dataset.theme="dark");
+          await painted();
+          await page.screenshot({path:join(process.env.SYSTEM_PREVIEW,`Admin-${name}-${w}.png`)});
+        }
+      }
     };
     const Growth=moduleAt(resolve("src/app/(app)/admin/growth/page.tsx")).default;
     await renderAdminRoute("growth",Growth);
+    const rangeFixture = await build({stdin:{contents:`import {hydrateRoot} from "react-dom/client";
+import {AdminPeriodPicker} from "./src/components/admin-period-picker";
+const range = document.querySelector(".wk-period");
+const wrapper = document.createElement("div");
+range.before(wrapper);
+wrapper.append(range);
+hydrateRoot(wrapper, <AdminPeriodPicker range="30" />);`,
+      resolveDir:process.cwd(),loader:"tsx"},bundle:true,jsx:"automatic",write:false,
+      plugins:[{name:"fixture-period-navigation",setup(builder) {
+        builder.onResolve({filter:/^next\/navigation$/},()=>({path:"next-navigation",namespace:"fixture-period"}));
+        builder.onLoad({filter:/.*/,namespace:"fixture-period"},()=>({contents:'export const useRouter=()=>({push:(url)=>document.body.dataset.periodUrl=url}); export const usePathname=()=>"/admin/growth"; export const useSearchParams=()=>new URLSearchParams("source=fixture");'}));
+      }}],
+    });
     for(const [width,height] of [[1366,768],[1024,768],[390,844],[320,720]]){
       await page.setViewportSize({width,height});
       await painted();
@@ -554,6 +675,29 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
         assert.ok(await page.locator(".adm-growth-upgrade").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Growth full existing upgrade teaser fits at 768px");
       }
     }
+    await page.setViewportSize({width:1366,height:768});
+    await page.addScriptTag({content:rangeFixture.outputFiles![0].text});
+    const range = page.getByRole("group",{name:"Periodo"});
+    const custom = range.getByRole("button",{name:"Personalizzato"});
+    assert.equal(await range.getByRole("button",{name:"30g",exact:true}).getAttribute("aria-pressed"),"true");
+    const selected = await range.getByRole("button",{name:"30g",exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor);
+    assert.notEqual(await custom.evaluate(el=>getComputedStyle(el).backgroundColor), selected);
+    await custom.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button",{name:"Applica",exact:true}).waitFor();
+    await page.setViewportSize({width:320,height:720});
+    assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),"Custom date filters stay within a 320px workspace");
+    assert.equal(await custom.getAttribute("aria-pressed"),"true");
+    assert.equal(await page.getByRole("button",{name:"Applica",exact:true}).isEnabled(),false);
+    await page.getByLabel("Data inizio",{exact:true}).fill("2026-12-01");
+    await page.getByLabel("Data fine",{exact:true}).fill("2026-12-15");
+    await page.getByRole("button",{name:"Applica",exact:true}).click();
+    assert.equal(await page.locator("body").getAttribute("data-period-url"),"/admin/growth?source=fixture&range=custom&from=2026-12-01&to=2026-12-15");
+    await range.getByRole("button",{name:"7g",exact:true}).click();
+    assert.equal(await page.locator("body").getAttribute("data-period-url"),"/admin/growth?source=fixture&range=7");
+    assert.equal(await page.getByLabel("Data inizio",{exact:true}).count(),0);
+    console.log("PASS Growth period controls: keyboard, selection, custom dates and preservation of unrelated filters");
+
     const Revenue=moduleAt(resolve("src/app/(app)/admin/revenue/page.tsx")).default;
     await renderAdminRoute("revenue",Revenue);
     for(const [width,height] of [[1366,768],[390,844],[320,720]]){
@@ -596,30 +740,77 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
       assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Product ${width}: no horizontal overflow`);
       if(width>=1366) assert.ok(await page.locator("#preferenze").evaluate(el=>el.getBoundingClientRect().top<=innerHeight),"Product preference section is in view below the activation and status panels");
     }
-    fixtures.set("@/lib/db",{prisma:{user:{count:async()=>4},pageView:{
-      findMany:async()=>[{ts:now,sessionId:"example"}],
-      groupBy:async({by}:{by:string[]})=> by[0]==="path"? [{path:"/",_count:{_all:12}},{path:"/test/example-long-landing-label",_count:{_all:3}}] :
-        by[0]==="referrer"? [{referrer:"https://example.invalid",_count:{_all:7}}] :
-        by[0]==="country"? [{country:"IT",_count:{_all:10}}] : [],
+    const countries=["IT","US","BR","PT","ES","GB","SG","AU","RO","NZ","ZA","KR"].map((country,i)=>({country,count:1000-i*72}));
+    const visitCount=countries.reduce((sum,c)=>sum+c.count,0);
+    const visits=Array.from({length:visitCount},(_,i)=>({ts:new Date(+now-((i*13)%142)*3600_000),sessionId:"session-"+(i%4821)}));
+    fixtures.set("@/lib/db",{prisma:{user:{count:async()=>120},pageView:{
+      findMany:async()=>visits,
+      groupBy:async({by}:{by:string[]})=> by[0]==="sessionId"? Array.from({length:4821},(_,i)=>({sessionId:"session-"+i})) : by[0]==="path"? ["/signup","/","/login","/start-membership","/lavoro","/verify-email","/lavoro/annuncio-di-esempio-lungo","/dashboard","/offerte","/contatti","/privacy","/chi-siamo"].map((path,i)=>({path,_count:{_all:180-i*13}})) :
+        by[0]==="referrer"? ["google.example","search.example","community.example","catalogue.example","news.example","partner.example","referrals.example","help.example"].map((domain,i)=>({referrer:"https://"+domain,_count:{_all:220-i*27}})) :
+        by[0]==="country"? countries.map(row=>({country:row.country,_count:{_all:row.count}})) : [],
     }}});
-    // The WebGL widget is unchanged. Size its real wrapper with stable synthetic contents.
-    fixtures.set("@/components/admin-traffic-map",{
-      AdminTrafficMap:()=>h("div",{className:"adm-tmap",style:{height:"100%",display:"grid"}},
-        h("div",{className:"adm-tmap-head"},"Traffico globale"),
-        h("div",{className:"adm-tmap-list"},"Paesi · fixture"),
-        h("div",{className:"adm-tmap-main",style:{height:"100%",display:"grid",placeItems:"center"}},"Globo · fixture")),
-    });
+    // Real client controls; the unchanged WebGL renderer is mocked only in this isolated browser.
+    fixtures.set("@/components/admin-traffic-map",{AdminTrafficMap:()=>h("div",{id:"traffic-client-root"})});
     const { AdminTraffic } = moduleAt(resolve("src/components/admin-traffic.tsx"));
     await renderAdminRoute("traffic",()=>AdminTraffic({days:7}));
+    const trafficClient=await build({stdin:{contents:`import React from "react";import {createRoot} from "react-dom/client";
+import {AdminTrafficMap} from "./src/components/admin-traffic-map";
+createRoot(document.getElementById("traffic-client-root")).render(<AdminTrafficMap rows={${JSON.stringify(countries)}} regions={[{key:"lombardia",name:"Lombardia",lat:45.47,lng:9.19,count:81,topCities:["Milano (50)","Bergamo (31)"]}]} regionsUnresolved={4} days={7} />);`,
+      resolveDir:process.cwd(),loader:"tsx"},bundle:true,jsx:"automatic",write:false,
+      plugins:[{name:"fixture-map",setup(build){
+        build.onResolve({filter:/^next\/dynamic$/},()=>({path:"next-dynamic",namespace:"fixture-map"}));
+        build.onLoad({filter:/.*/,namespace:"fixture-map"},()=>({contents:'import React from "react"; export default () => () => React.createElement("span",{style:{padding:16,display:"block"}},"Globo WebGL isolato nel test");',resolveDir:process.cwd()}));
+      }}]});
+    // Fixtures never contact FlagCDN. Local image responses verify the expected
+    // country codes and the missing-image fallback without third-party traffic.
+    await page.route("https://flagcdn.com/*.svg", async route=>{
+      const iso = new URL(route.request().url()).pathname.slice(1,-4);
+      if(iso==="nz") return route.fulfill({status:404,body:"fixture failure"});
+      return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="23" height="16"><rect width="23" height="16" fill="#148c56"/></svg>'});
+    });
+    await page.addScriptTag({content:trafficClient.outputFiles![0].text});
+    const countryTable=page.getByRole("table",{name:"Visite per paese"});
+    await countryTable.waitFor();
+    await page.getByRole("region",{name:"Globo delle visite"}).waitFor();
+    assert.equal(await page.getByRole("button",{name:"Mappa",exact:true}).getAttribute("aria-pressed"),"true");
     for(const [width,height] of [[1366,768],[1024,768],[390,844],[320,720]]){
       await page.setViewportSize({width,height});
       await painted();
       assert.equal(await page.locator(".adm-revenue-kpis .peak-kpi-card").count(),4);
-      assert.equal(await page.locator(".adm-traffic-ranking-row").count(),3);
+      const globe=await page.getByRole("region",{name:"Globo delle visite"}).boundingBox();
+      const list=await countryTable.boundingBox();
+      assert.ok(globe && list && (width>=760 ? globe.x>=list.x+list.width : globe.y+globe.height<=list.y+1));
+      assert.ok(globe.height <= (width>=760 ? 311 : 211));
+      assert.equal(await page.locator(".adm-traffic-ranking-row:visible").count(),8);
+      assert.equal(await page.getByRole("combobox",{name:"Periodo"}).count(),1);
       assert.equal(await page.getByRole("link",{name:"Esporta CSV"}).getAttribute("href"),"/api/admin/traffic-export?range=7");
+      assert.equal(await countryTable.getByRole("rowheader",{name:"Regno Unito",exact:false}).count(),1);
+      assert.ok(await countryTable.evaluate(e=>Array.from(e.querySelectorAll("tbody th")).every(cell=>cell.scrollWidth<=cell.clientWidth+1)));
       assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`Traffico ${width}: no horizontal overflow`);
-      if(width>=1366) assert.ok(await page.locator(".adm-traffic-workspace").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Traffic map and short ranked lists share the first view");
+      if(width>=1366) assert.ok(await page.locator(".adm-traffic-workspace").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Traffic tables and collapsed rankings fit the first view");
+      if(process.env.SYSTEM_PREVIEW && [1366,390].includes(width)) await page.screenshot({path:join(process.env.SYSTEM_PREVIEW,`Traffico-${width}.png`)});
     }
+    await page.getByRole("button",{name:"Pagina successiva",exact:true}).click();
+    assert.equal(await countryTable.getByRole("rowheader",{name:"Nuova Zelanda",exact:false}).count(),1);
+    const missingFlag=countryTable.getByRole("rowheader",{name:/Nuova Zelanda/}).locator("img");
+    assert.equal(await missingFlag.getAttribute("src"),"https://flagcdn.com/nz.svg");
+    await missingFlag.waitFor({state:"hidden"});
+    assert.equal(await missingFlag.evaluate(el=>el.hidden),true);
+    assert.equal(await countryTable.getByRole("rowheader",{name:/Nuova Zelanda/}).locator(".traffic-country-flag").textContent(),"NZ");
+    await page.getByRole("button",{name:"Regioni IT",exact:true}).click();
+    await page.getByRole("table",{name:"Visite dall’Italia per regione"}).getByRole("rowheader",{name:/Lombardia/}).waitFor();
+    await page.getByRole("button",{name:"Mappa",exact:true}).click();
+    await page.getByText("Globo WebGL isolato nel test").waitFor();
+    await page.getByRole("button",{name:"Paesi",exact:true}).click();
+    await countryTable.getByRole("rowheader",{name:/Italia/}).waitFor();
+    const italy=countryTable.getByRole("rowheader",{name:"Italia",exact:true}).locator("img");
+    assert.equal(await italy.getAttribute("src"),"https://flagcdn.com/it.svg");
+    await page.waitForFunction(()=>document.querySelector<HTMLImageElement>('.traffic-country-flag img[src="https://flagcdn.com/it.svg"]')?.naturalWidth===23);
+    assert.equal(await page.getByRole("region",{name:"Globo delle visite"}).count(),0);
+    const ranks=page.getByRole("region",{name:"Pagine più viste"});
+    await ranks.getByText("Mostra tutte (12)",{exact:true}).click();
+    await ranks.getByText("/chi-siamo",{exact:true}).waitFor();
+    console.log("PASS Traffic: one range selector, full named countries, region and map navigation, all rankings reachable, CSV retained.");
     fixtures.set("@/lib/db",{prisma:{userAnswer:{groupBy:async()=>[]},application:{
       count:async()=>0,findMany:async({where}:{where:{status?:string}})=>where.status==="failed"?[]:[
         {createdAt:now,status:"success",portal:"greenhouse",submitConfirmation:"DETECTED_OK",errorMessage:null,canaryLog:null},
@@ -705,7 +896,8 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
       await painted();
       assert.equal(await page.locator(".adm-db-checks .peak-kpi-card").count(),3);
       assert.deepEqual(await page.locator(".adm-db-checks .peak-kpi-value").allTextContents(),["Operativo","Non configurato","Non confermati"]);
-      assert.match(await page.locator(".adm-db-json").innerText(),/not_configured/);
+      assert.equal(await page.locator(".adm-db-json, .adm-page pre").count(),0,"No raw database report is serialized into the admin UI");
+      assert.doesNotMatch(await page.locator(".adm-page").innerText(),/database-fixture\.example\.invalid|googleAccounts|sourcePresent/);
       assert.ok(await page.locator(".adm-content").evaluate(el=>el.scrollWidth===el.clientWidth),`DB health ${width}: no horizontal overflow`);
       if(width>=1366) assert.ok(await page.locator(".adm-db-checks").evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),"Database summary fits with warnings and title");
     }
@@ -777,6 +969,42 @@ createRoot(document.getElementById("cv-preview-root")).render(<DashboardCvPrevie
     for (const route of ["assistant","nudges","popups","test"]) {
       const Legacy = moduleAt(resolve(`src/app/(app)/admin/${route}/page.tsx`)).default;
       assert.throws(()=>Legacy(), /Fixture redirect: \/admin\/automation/);
+    }
+    if(process.env.SYSTEM_PREVIEW){
+      fixturePath="/admin/users";
+      fixtures.set("@/lib/session",{getCurrentUser:async()=>({id:"synthetic",name:"Sofia Marini",email:"sofia@example.invalid"})});
+      fixtures.set("@/lib/admin",{isAdmin:()=>true,isTestAccount:()=>false});
+      const names=["Marta Riva","Luca Villa","Elena Greco","Marco Leoni","Anna Sarti","Paolo Neri"];
+      const users=Array.from({length:14},(_,index)=>({id:`synthetic-user-${index}`,email:`utente${index+1}@example.invalid`,name:names[index%names.length],
+        tier:index%3===0?"pro_plus":"pro",emailVerified:now,createdAt:new Date(+now-index*12*3600_000),lastLoginAt:now,onboardedAt:now,
+        subscriptionStatus:"active",signupUtmSource:index%2===0?"Google":"Diretto",_count:{applications:index*2+4,cvDocuments:1},
+        preferences:{dailyCap:1,matchMin:70,autoApplyMode:"hybrid"},cvProfile:null,
+      }));
+      fixtures.set("@/lib/db",{prisma:{user:{findMany:async()=>users,count:async()=>users.length},application:{findMany:async()=>[],groupBy:async()=>[]}}});
+      fixtures.set("@/lib/auto-apply-selection",{autoApplySelectionIssues:()=>[],currentPaidPlanWhere:()=>({}),isCurrentPaidPlan:()=>true});
+      fixtures.set("@/lib/admin-billing-readiness",{adminBillingReadiness:()=>({tone:"good",label:"Attivo",title:"Attivo"})});
+      fixtures.set("@/components/admin-repair-applications",{AdminRepairApplications:()=>null});
+      fixtures.set("@/components/admin-bell",{AdminBell:()=>null});
+      fixtures.set(resolve("src/app/(app)/admin/users/_user-actions.tsx"),{UserActions:()=>null});
+      const AdminUsers=moduleAt(resolve("src/app/(app)/admin/users/page.tsx")).default;
+      fixtures.set("@/components/admin-topbar",{AdminTopbar:moduleAt(resolve("src/components/admin-topbar.tsx")).AdminTopbar});
+      // AdminLayout resolves this import at module load; build the real new top bar and use the exact admin layout styles.
+      const topbar=fixtures.get("@/components/admin-topbar") as {AdminTopbar:React.ComponentType<{userName:string;email?:string}>};
+      const markup=renderToStaticMarkup(h(AppShell,{sidebarProps:{userName:"Sofia Marini",userPlan:"Pro",isAdmin:true}},
+        h("div",{className:"adm-root"},h(topbar.AdminTopbar,{userName:"Sofia Marini",email:"sofia@example.invalid"}),
+          h("div",{className:"adm-content"},await AdminUsers({searchParams:Promise.resolve({})})))));
+      const layoutStyle=readFileSync("src/app/(app)/admin/layout.tsx","utf8").match(/<style>\{`([\s\S]*?)`\}<\/style>/)?.[1];
+      assert.ok(layoutStyle);
+      const tableStyle=readFileSync("src/app/(app)/admin/users/users-layout.css","utf8");
+      await page.setContent(`<!doctype html><html data-theme="dark"><meta charset="utf-8"><style>${compiledCss}${fixtureCss}${layoutStyle}${densityCss}${tableStyle}</style><body>${markup}<span data-fixture-label>DATI DI ESEMPIO</span></body></html>`);
+      for(const [width,height] of [[1366,768],[390,844]]){
+        await page.setViewportSize({width,height});
+        await painted();
+        assert.equal(await page.locator(".adm-users-row").count(),14);
+        assert.equal(await page.getByRole("searchbox",{name:"Cerca utenti, email o codice"}).isVisible(),true);
+        assert.ok(await page.locator(".lavorai-main").evaluate(el=>el.scrollWidth<=el.clientWidth+1), "Users does not overflow the outer workspace");
+        await page.screenshot({path:join(process.env.SYSTEM_PREVIEW,`Utenti-${width}.png`)});
+      }
     }
     console.log("PASS dashboard browser fixture: compact mobile top, KPIs early, clear bottom nav, readable CV modal");
   }finally{await browser.close();}

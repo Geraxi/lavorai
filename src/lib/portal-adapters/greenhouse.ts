@@ -1,3 +1,4 @@
+import { greenhouseCanonicalFormUrl } from "./greenhouse-form-url";
 import { observeSubmission } from "./submission-proof";
 import { extractApplicationSecurityCode, isGreenhouseSecurityMessage, SECURITY_CODE_FIELD } from "../application-security-code";
 import { findSubmitButton } from "./submit-button";
@@ -547,15 +548,17 @@ export const greenhouseAdapter: PortalAdapter = {
  *
  * Esempio input: https://boards.greenhouse.io/sumup/jobs/8427124002
  * Output:
- *   1. https://boards.greenhouse.io/sumup/jobs/8427124002/apply
- *   2. https://boards.greenhouse.io/embed/job_app?for=sumup&token=8427124002
- *   3. https://boards.greenhouse.io/sumup/jobs/8427124002 (originale)
+ *   1. https://job-boards.greenhouse.io/sumup/jobs/8427124002 (form nativo)
+ *   2. Percorsi legacy /apply e /embed, poi l'URL originale.
  */
-function buildApplyUrlCandidates(jobUrl: string): string[] {
+export function buildApplyUrlCandidates(jobUrl: string): string[] {
   const candidates: string[] = [];
   try {
     const u = new URL(jobUrl);
     if (!u.hostname.includes("greenhouse.io")) return [jobUrl];
+
+    const canonical = greenhouseCanonicalFormUrl(jobUrl);
+    if (canonical) candidates.push(canonical);
 
     // Path tipico: /<slug>/jobs/<id> o /jobs/<id>
     const m = u.pathname.match(/^\/([^/]+)\/jobs\/(\d+)/);
@@ -572,7 +575,7 @@ function buildApplyUrlCandidates(jobUrl: string): string[] {
   } catch {
     candidates.push(jobUrl);
   }
-  return candidates;
+  return [...new Set(candidates)];
 }
 
 /**

@@ -1,18 +1,32 @@
-/* Compact totals reuse the common KPI surface without inventing trend data. */
-.inbox-page { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; background: radial-gradient(ellipse at 74% -20%, #123647, #0b1824 57%); }
-.inbox-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; padding: 11px 20px 0; flex: none; }
-.inbox-stat { min-width: 0; }
-.inbox-stat .peak-kpi-card { min-block-size: 0; grid-template-rows: auto auto auto; padding: 7px 10px; gap: 2px; }
-.inbox-stat .peak-kpi-top { min-block-size: 0; align-items: center; }
-.inbox-stat .peak-kpi-value { font-size: clamp(18px, 8cqi, 25px); }
-.inbox-stat .peak-kpi-hint { line-height: 1.3; }
+.inbox-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: radial-gradient(ellipse at 74% -20%, #123647, #0b1824 57%);
+  --inbox-summary-bg: #142531;
+  --inbox-summary-line: #2a3d4a;
+  --inbox-summary-ink: #edf7fc;
+  --inbox-summary-muted: #a9bfcc;
+}
+.inbox-stats {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 8px;
+  margin: 11px 20px 0;
+  flex: none;
+  color: var(--inbox-summary-ink);
+}
 [data-theme="light"] .inbox-page { background: #eef4f7; }
-@media (max-width: 1023px) { .inbox-stats { padding: 8px 10px 0; gap: 7px; } }
+.inbox-stats .accent-blue { --peak-icon-ink: #83b9ec; }
+[data-theme="light"] .inbox-stats .accent-blue { --peak-icon-ink: #235d8e; }
+@media (max-width: 1023px) {
+  .inbox-stats { margin: 8px 10px 0; }
+  .lavorai-app-shell .inbox-page .mail-workspace:not(.mail-reading) { height: calc(100dvh - 262px); }
+}
 @media (max-width: 700px) {
-  .inbox-stat .peak-kpi-card { padding: 6px 7px; gap: 3px; }
-  .inbox-stat .peak-kpi-icon { display: none; }
-  .inbox-stat .peak-kpi-label { font-size: 11px; }
-  .inbox-stat .peak-kpi-hint { font-size: 10px; overflow-wrap: anywhere; }
+  .inbox-stats { gap: 6px; }
   .inbox-page:has(.mail-reading) .inbox-stats { display: none; }
 }
 .lavorai-main:has(.inbox-page) > .pm-notice { width: auto; max-width: none; margin: 11px 20px 0; }

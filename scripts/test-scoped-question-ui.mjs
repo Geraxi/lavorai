@@ -23,20 +23,22 @@ const cards = [card('alpha', 'Alpha Studio', 'Product Designer', 'I agree', 'che
   card('gamma', 'Gamma Team', 'Engineer', 'Work arrangement', 'radio', ['Onsite', 'Remote']),
   card('delta', 'Delta Agency', 'Developer', 'Work arrangement', 'radio', ['Hybrid', 'Remote'])];
 const stub = {
-  'next/navigation': `export const useRouter = () => ({refresh(){}});`,
+  'next/navigation': `export const useRouter = () => ({refresh(){}}); export const usePathname = () => '/questions'; export const useSearchParams = () => new URLSearchParams(location.search);`,
+  'next-auth/react': `export const signOut=()=>{};`,
   'next/link': `import React from 'react'; export default function Link(props) { return React.createElement('a', props); }`,
-  '@/components/design/topbar': `export const AppTopbar = () => null;`,
   '@/components/design/company-logo': `export const CompanyLogo = () => null; export const companyColor = () => '#226644';`,
 };
 await build({
-  stdin: { contents: `import React from 'react'; import { createRoot } from 'react-dom/client'; import { QuestionsView } from './src/app/(app)/questions/questions-view'; import { PrivacyConsentForm } from './src/components/privacy-consent-form'; import { continuationGuidance } from './src/lib/application-continuation-guidance';
+  stdin: { contents: `import React from 'react'; import { createRoot } from 'react-dom/client'; import { QuestionsView } from './src/app/(app)/questions/questions-view'; import { PrivacyConsentForm } from './src/components/privacy-consent-form'; import {NextIntlClientProvider} from 'next-intl'; import {SWRConfig} from 'swr'; import it from './messages/it.json'; import {AppShell} from './src/components/design/app-shell'; import { continuationGuidance } from './src/lib/application-continuation-guidance';
   window.__requests = []; window.__fail = false; window.__resumed = false; window.__cards = ${JSON.stringify(cards)};
   if (new URLSearchParams(location.search).has('dense')) window.__cards.push(...${JSON.stringify(Array.from({length:82},(_,i)=>card(
     `synthetic-${i}`, "Sample Studio – International Product Engineering Operations", "Senior systems reliability engineer and technical lead", 
     `Question ${i+5}: describe your experience implementing a multi-stage workflow for teams with long names and several responsibilities.`, "textarea", []
   )))});
 
-  window.fetch = async (url, options) => { window.__requests.push({url, options});
+  window.fetch = async (url, options) => { if(url === '/api/preferences') return Response.json({locale:'it'});
+    if(url === '/api/sidebar-stats') return Response.json({applications:42,inbox:18,matches:12,questions:86});
+    window.__requests.push({url, options});
     if(url === '/api/account/privacy-consent') return {ok: !window.__privacyFailure};
     if (!options?.method) { const appId = new URL(url, location.origin).searchParams.get('applicationId'); const visible = window.__cards.filter(card => !appId || card.applicationId === appId); if (appId && !visible.length) return {ok:false,status:404}; return { ok: true, json: async () => ({ questions: visible, waitingApplications: visible.length, locale: 'en', continuations: [{ applicationId: 'alpha', company: 'Alpha Studio', title: 'Product Designer', canResume: !window.__resumed && window.__cards[0].answer === 'Yes', reason: 'answers_incomplete', proofDigest: 'a'.repeat(64) }, { applicationId: 'beta', company: 'Beta Company', title: 'UX Researcher', canResume: false, reason: 'continuation_proof_missing', proofDigest: null, guidance: continuationGuidance('continuation_proof_missing', 'beta', true) }, { applicationId: 'delta', company: 'Delta Agency', title: 'Developer', canResume: false, reason: 'privacy_consent_missing', proofDigest: null, guidance: continuationGuidance('privacy_consent_missing', 'delta', true) }].filter(app => (!appId || app.applicationId === appId) && !(app.applicationId === 'alpha' && window.__resumed)) }) }; }
     const body = JSON.parse(options.body);
@@ -46,7 +48,7 @@ await build({
     for (const answer of body.answers) { const card = window.__cards.find(card => card.applicationId === answer.applicationId && card.fingerprint === answer.fingerprint); card.answer = answer.answer; card.source = 'user'; }
     return {ok:true,json:async()=>({saved:body.answers.length,requeued:0,remainingApplications:4})};
   };
-  createRoot(document.getElementById('root')).render(<><QuestionsView /><div className="settings-workspace ds-section-card m-4 p-4" id="privacy-consent"><h2>Privacy consent</h2><PrivacyConsentForm recorded={false} locale="en" /></div></>);`, resolveDir: process.cwd(), loader: 'tsx' },
+  createRoot(document.getElementById('root')).render(<NextIntlClientProvider locale="it" messages={it}><SWRConfig value={{dedupingInterval:999999}}><AppShell sidebarProps={{userName:'Sofia Marini',userPlan:'Pro',isAdmin:true}}><QuestionsView />{!new URLSearchParams(location.search).has('dense')&&<div className="settings-workspace ds-section-card m-4 p-4" id="privacy-consent"><h2>Privacy consent</h2><PrivacyConsentForm recorded={false} locale="en" /></div>}</AppShell></SWRConfig></NextIntlClientProvider>);`, resolveDir: process.cwd(), loader: 'tsx' },
   bundle: true, platform: 'browser', format: 'iife', jsx: 'automatic', outfile: join(out, 'questions.js'),
   plugins: [{ name: 'isolated-boundaries', setup(builder) {
     builder.onResolve({ filter: /.*/ }, args => args.path in stub ? { path: args.path, namespace: 'test-stub' } : undefined);
@@ -58,10 +60,10 @@ const shellSource = await readFile('src/components/design/app-shell.tsx','utf8')
 const shellCss = shellSource.split('<style>{`')[1].split('`}</style>')[0];
 await writeFile(join(out, 'questions.css'), (await Promise.all([
   join(out, 'base.css'),'src/components/ui-premium/premium.css','src/components/ui-premium/shell.css',
-  'src/components/design/product-workspace.css','src/app/(app)/questions/questions.css',
+  'src/components/design/product-workspace.css','src/components/design/user-workspace.css','src/components/design/cohesive-workspace.css','src/components/design/workspace-finish.css','src/app/(app)/questions/questions.css',
 ].map(path=>readFile(path,'utf8')))).join('\n')+'\n'+shellCss);
 
-await writeFile(join(out, 'index.html'), '<!doctype html><html lang="it" data-theme="light"><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/questions.css"></head><body style="font-family:Arial,sans-serif"><div class="lavorai-app-shell product-workspace"><aside class="lavorai-sidebar-desktop"></aside><div id="root" class="lavorai-main"></div><nav class="lavorai-mobile-bottom-nav"></nav></div><script src="/questions.js"></script></body></html>');
+await writeFile(join(out, 'index.html'), '<!doctype html><html lang="it" data-theme="dark"><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/questions.css"></head><body style="font-family:Arial,sans-serif"><div id="root"></div><script src="/questions.js"></script></body></html>');
 const server = createServer(async (request, response) => {
   const file = request.url === '/questions.js' ? 'questions.js' : request.url === '/questions.css' ? 'questions.css' : 'index.html';
   response.setHeader('Content-Type', file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html');
@@ -84,7 +86,7 @@ try {
   assert.equal(await page.locator('article.qa-row').count(), 1);
   assert.match(await page.locator('article.qa-row').innerText(), /Beta Company/);
   assert.equal(await page.getByRole('link', {name:'Tutte le domande',exact:true}).getAttribute('href'), '/questions');
-  assert.equal(await page.evaluate(() => window.__requests[0].url), '/api/questions?applicationId=beta');
+  assert.equal(await page.evaluate(() => window.__requests.find(r=>String(r.url).startsWith('/api/questions')).url), '/api/questions?applicationId=beta');
   await page.goto(`http://127.0.0.1:${port}/questions?applicationId=missing`);
   await page.getByText('Domande non disponibili', { exact: true }).waitFor();
   assert.equal(await page.locator('article.qa-row').count(), 0);
@@ -161,6 +163,12 @@ try {
     await page.goto(`http://127.0.0.1:${port}/questions?dense=1`);
     await page.getByText('1–5 di 86 domande',{exact:true}).waitFor();
     assert.equal(await page.locator('.qa-row').count(),5);
+    assert.equal(await page.locator('.qa-overview').count(),1);
+    assert.equal(await page.locator('.qa-aside').count(),0);
+    if(process.env.SYSTEM_PREVIEW && [1366,390].includes(width)) {
+      await page.evaluate(()=>document.documentElement.dataset.theme='dark');
+      await page.screenshot({path:join(process.env.SYSTEM_PREVIEW,'Domande-'+width+'.png')});
+    }
     for(let i=0;i<17;i++) await page.getByRole('button',{name:'Pagina successiva',exact:true}).click();
     assert.match(await page.locator('.qa-row').last().innerText(),/Question 86/);
     await page.locator('.qa-row-head').last().click();

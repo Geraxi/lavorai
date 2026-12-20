@@ -57,6 +57,7 @@ import {EMPTY_PROFILE} from './src/lib/cv-profile-types';
 import { MaterialiView } from './src/app/(app)/materiali/materiali-view';
 import './src/app/(app)/materiali/materiali.css';
 import './src/app/(app)/discover/discover.css';
+import './src/components/ui-premium/peak-kpi.css';
 import it from './messages/it.json'; import en from './messages/en.json';
 window.__locale = new URLSearchParams(location.search).get('locale') || 'it';
 window.__messages = window.__locale === 'en' ? en : it;
@@ -79,6 +80,7 @@ if(new URLSearchParams(location.search).has('pagination') && applications.length
   applications.splice(0,applications.length,...Array.from({length:720},(_,i)=>({...originals[i%6],id:'page-'+String(i).padStart(4,'0'),createdAt:new Date(Date.now()-i*3600_000).toISOString(),job:{...originals[i%6].job,title:originals[i%6].job.title+' #'+i}})));
   applications[2].status='awaiting_consent';
 }
+for (const a of applications) a.stage=a.status==='awaiting_consent'?'awaiting_approval':({confirmed:'sent',accepted:'submitted',pending:'manual',delivered:'email_delivered',manual:'unverified',failed:'stopped'})[a.delivery.phase]||null;
 window.__applicationResponseSizes=[];
 const messages = window.__empty ? [] : applications.slice(0,4).map((a,i)=> ({id:'application_reply:'+i, source:i===3?'gmail':'application_reply', from:'Recruiter '+i+' <recruiter@example.test>', subject:['Interview availability','Application received','Delivery failed','Role update'][i], snippet:'Thank you for your interest in this position.', bodyText:'Hello Alex,\\n\\nThank you for your interest. Can we arrange a conversation next week?\\n\\nThis is a synthetic message for browser QA.\\n<img src="https://tracker.invalid/pixel"><script>alert(1)</script>', date:now, kind:['colloquio','ricevuta','bounce','risposta'][i], label:['Possible interview','Application receipt','Delivery failure','Possible recruiter reply'][i], isHuman:i===0||i===3,read:i===0?false:i===3?false:null, applicationId:a.id, applicationStatus:a.userStatus, company:a.job.company, jobTitle:a.job.title, jobRelated:true}));
 if(window.__dense && messages.length) {
@@ -119,8 +121,10 @@ window.fetch = async (url, options={}) => {
     const since=params.get('range')==='today'?new Date().setHours(0,0,0,0):params.get('range')==='week'?Date.now()-7*86400_000:params.get('range')==='month'?Date.now()-30*86400_000:0;
     const rows=source.filter(a=>a.status!=='diagnostic'&&new Date(a.createdAt).getTime()>=since&&[a.job.company,a.job.title,a.job.location].join(' ').toLowerCase().includes(query));
     const view=params.get('view'),lane=params.get('lane')||'all';
-    const summary={confirmed:rows.filter(a=>['confirmed','delivered'].includes(a.delivery.phase)).length,attention:rows.filter(a=>pipelineLane(a)==='attention').length,interviews:rows.filter(a=>a.userStatus==='colloquio').length,offers:rows.filter(a=>a.userStatus==='offerta').length,pending:rows.filter(a=>(lane==='all'||pipelineLane(a)===lane)&&!['confirmed','delivered','manual'].includes(a.delivery.phase)).length};
-    const matching=rows.filter(a=>lane==='all'||pipelineLane(a)===lane);
+    const stages=Object.fromEntries([...new Set(rows.map(a=>a.stage).filter(Boolean))].map(stage=>[stage,rows.filter(a=>a.stage===stage).length]));
+    const summary={total:rows.length,stages,actionNeeded:(stages.awaiting_approval||0)+(stages.manual||0),confirmed:rows.filter(a=>['confirmed','delivered'].includes(a.delivery.phase)).length,attention:rows.filter(a=>pipelineLane(a)==='attention').length,interviews:rows.filter(a=>a.userStatus==='colloquio').length,offers:rows.filter(a=>a.userStatus==='offerta').length,pending:rows.filter(a=>(lane==='all'||pipelineLane(a)===lane)&&!['confirmed','delivered','manual'].includes(a.delivery.phase)).length};
+    const stage=params.get('stage')||'all';
+    const matching=rows.filter(a=>(lane==='all'||pipelineLane(a)===lane)&&(stage==='all'||stage===a.stage||(stage==='action'&&pipelineLane(a)==='attention')));
     if(view==='export') {
       const offset=params.get('cursor')?matching.findIndex(a=>a.id===params.get('cursor'))+1:0;
       const chunk=matching.slice(offset,offset+50);
@@ -176,7 +180,10 @@ await writeFile(join(out,'preview-url.txt'),base);
 if(process.argv.includes('--serve')) { console.log(base); await new Promise(()=>{}); }
 let browser;
 try {
-  browser=await chromium.launch({...(process.env.WORKSPACE_CHROMIUM ? {executablePath:process.env.WORKSPACE_CHROMIUM} : {channel:'chrome'}),headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  const localChromium = process.env.WORKSPACE_SERVERLESS_CHROMIUM ? (await import('@sparticuz/chromium')).default : null;
+  if (localChromium) localChromium.setGraphicsMode=false;
+  browser=await chromium.launch(localChromium ? {executablePath:await localChromium.executablePath(),args:localChromium.args,headless:true} : { ...(process.env.WORKSPACE_CHROMIUM ? {executablePath:process.env.WORKSPACE_CHROMIUM} : {channel:'chrome'}), headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+
   const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:"reduce"});
   const errors=[]; const external=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -188,7 +195,107 @@ try {
     assert.equal(await page.getByText('Application sent for Senior React Engineer',{exact:true}).count(),0);
     assert.equal(await page.evaluate(()=>window.__requests.filter(r=>r.url==='/api/applications/apply').length),1);
   };
-  if (process.argv.includes('--request-evidence-check')) {
+  if (process.argv.includes('--applications-ui-checks')) {
+    page.setDefaultTimeout(7500);
+    const metrics=[];
+    for (const [width,height,locale,theme] of [[1366,768,'it','dark'],[1440,900,'en','light'],[1024,768,'it','dark'],[390,844,'it','dark'],[375,812,'en','light'],[320,700,'it','dark']]) {
+      await page.setViewportSize({width,height});
+      console.log('Checking Candidature '+width+'x'+height+' '+locale+' '+theme);
+      await page.goto(base+'/applications?dense=1&locale='+locale);
+      await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+      const table=page.getByRole('table',{name:locale==='en'?'Applications':'Candidature',exact:true});
+      const rows=table.locator('.apps-row:not(.apps-row-head)');
+      await rows.first().waitFor();
+      await page.evaluate(()=>document.fonts.ready);
+      assert.equal(await rows.count(),10);
+      await page.locator('.apps-page').evaluate(el=>el.closest('.lavorai-main').scrollTop=0);
+      const region=page.locator('.apps-table-scroll');
+      const search=page.getByRole('textbox',{name:locale==='en'?'Filter applications':'Filtra candidature'});
+      const kanban=page.getByRole('button',{name:'Kanban',exact:true});
+      assert.ok(await kanban.isVisible(),'List and Kanban controls must be reachable on mobile');
+      assert.ok(await rows.first().getByRole('link',{name:/DOCX|PDF/}).isVisible(),'CV link must be visible at this width');
+      assert.match(await rows.first().locator('.apps-doc').getAttribute('href'),/\/api\/applications\/app-0\/document\?kind=cv/);
+      assert.ok(await rows.nth(2).getByRole('button',{name:/Approva|Approve/,exact:true}).isVisible(),'Approval action preserved');
+      assert.equal(await rows.evaluateAll(els=>els.every(r=>[...r.querySelectorAll('.pm-row-text strong,.pm-row-text small,.apps-evidence')].every(e=>e.scrollWidth<=e.clientWidth+1&&getComputedStyle(e).whiteSpace==='normal'))),true,'Company, role and evidence wrap without ellipsis');
+      const geometry=await region.evaluate(el=>({document:document.documentElement.scrollWidth,main:el.closest('.lavorai-main').scrollHeight,mainClient:el.closest('.lavorai-main').clientHeight,tableHeight:el.clientHeight,tableScroll:el.scrollHeight}));
+      metrics.push({width,height,locale,theme,...geometry});
+      assert.ok(geometry.document<=width,'No document overflow at '+width);
+      if (width>=1181) {
+        assert.ok(geometry.tableScroll>geometry.tableHeight, 'Dense desktop results use a bounded region');
+        assert.ok(geometry.main<=geometry.mainClient+1, 'Desktop page itself fits');
+        const head=table.locator('.apps-row-head');
+        const headingBefore=await head.boundingBox(), filterBefore=await search.boundingBox();
+        await region.evaluate(el=>el.scrollTop=el.scrollHeight);
+        assert.ok(await region.evaluate(el=>el.scrollTop>0));
+        assert.ok(Math.abs((await head.boundingBox()).y-headingBefore.y)<=1,'Sticky column headers during results scroll');
+        assert.ok(Math.abs((await search.boundingBox()).y-filterBefore.y)<=1,'Search stays visible');
+        const pager=page.locator('.apps-pager');
+        const bounds=await pager.boundingBox();
+        assert.ok(bounds.y+bounds.height<=height+1,'Pager remains visible');
+        await pager.getByRole('button',{name:/next page|pagina successiva/}).click();
+        await page.waitForFunction(()=>document.querySelector('.apps-pager .application-page-range')?.textContent.startsWith('11–20'));
+        assert.equal(await region.evaluate(el=>el.scrollTop),0,'Page change resets the results scroll');
+        await pager.getByRole('button',{name:/previous page|pagina precedente/}).click();
+        await page.waitForFunction(()=>document.querySelector('.apps-pager .application-page-range')?.textContent.startsWith('1–10'));
+      }
+      if (width===1024) {
+        const pager=page.locator('.apps-pager');
+        await pager.scrollIntoViewIfNeeded();
+        const visible=await pager.boundingBox();
+        assert.ok(visible.y+visible.height<=height+1,'Tablet pager is reachable without clipping');
+        await page.locator('.apps-page').evaluate(el=>el.closest('.lavorai-main').scrollTop=0);
+      }
+      await page.screenshot({path:join(out,`applications-list-${theme}-${width}x${height}.png`),fullPage:width<1024,animations:'disabled'});
+      if (width<760) {
+        await page.locator('.apps-card').evaluate(el=>el.scrollIntoView({block:'start'}));
+        await page.screenshot({path:join(out,`applications-table-${theme}-${width}x${height}.png`),fullPage:false,animations:'disabled'});
+      }
+      const trigger=rows.first().getByRole('button',{name:/Apri dettagli|Open details/});
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+      const drawer=page.getByRole('dialog',{name:/Senior React Engineer/i});
+      await drawer.waitFor();
+      const close=drawer.getByRole('button',{name:locale==='en'?'Close':'Chiudi',exact:true});
+      assert.equal(await close.evaluate(el=>document.activeElement===el),true);
+      assert.equal(await page.locator('.apps-page').evaluate(el=>el.inert),true,'Dialog leaves only active surface interactive');
+      const dialogGeometry=await drawer.evaluate(el=>{ const r=el.getBoundingClientRect();return {x:r.x,right:r.right,view:innerWidth};});
+      assert.ok(dialogGeometry.x>=0&&dialogGeometry.right<=dialogGeometry.view+1);
+      await page.screenshot({path:join(out,`applications-detail-${theme}-${width}x${height}.png`),fullPage:false,animations:'disabled'});
+      await page.keyboard.press('Escape');
+      assert.equal(await trigger.evaluate(el=>document.activeElement===el),true,'Escape restores row action focus');
+      assert.equal(await page.locator('.apps-page').evaluate(el=>el.inert),false);
+      if (width===390) {
+        await kanban.click();
+        await page.locator('.pipeline-card').first().waitFor();
+        await page.getByRole('button',{name:'Elenco',exact:true}).click();
+        await rows.first().waitFor();
+        await search.fill('no matching role here');
+        await page.getByText('Nessun risultato',{exact:true}).waitFor();
+        await page.getByRole('button',{name:'Azzera filtri'}).click();
+        await rows.first().waitFor();
+      }
+    }
+    await writeFile(join(out,'applications-layout-metrics.json'),JSON.stringify(metrics,null,2));
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(external,[]);
+    console.log('PASS applications UI: wrapping, sticky filters/columns, bounded scroll/paging, visible CV + approval, mobile view toggle, accessible drawer and focus return; no external traffic');
+    process.exitCode=0;
+    await browser.close(); browser=null; server.close(); process.exit(0);
+  } else if (process.argv.includes('--cohesion-only')) {
+    for(const [w,h] of [[1366,768],[390,844]]){
+      await page.setViewportSize({width:w,height:h});
+      for(const path of ['discover','materiali']){
+        await page.goto(base+'/'+path+'?locale=it');
+        await page.locator('.lavorai-main h1').first().waitFor();
+        assert.equal(await page.locator('.cohesive-workspace .workspace-topbar').count(),1);
+        assert.match(await page.locator('.lavorai-main').evaluate(e=>getComputedStyle(e).backgroundImage),/radial-gradient/);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),path+' horizontal overflow');
+        await page.screenshot({path:join(out,path+'-'+w+'.png'),animations:'disabled'});
+      }
+    }
+    assert.deepEqual(errors,[]); assert.deepEqual(external,[]);
+    console.log("PASS Discover and CV by job inherit the shared shell at desktop and mobile, no external traffic.");
+  } else if (process.argv.includes('--request-evidence-check')) {
     await verifyPendingRequest();assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
     console.log('PASS a pending-consent application request does not claim submission; one mocked user-requested API call, no external requests.');
   } else if (process.argv.includes('--discover-layout-checks')) {

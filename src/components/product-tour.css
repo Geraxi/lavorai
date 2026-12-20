@@ -1,0 +1,186 @@
+/* First-run product tour — spotlight overlay + tooltip card.
+   Anchors to real app elements; reuses premium tokens. Motion is
+   opacity/transform only and is removed under prefers-reduced-motion. */
+
+.tour-root {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  /* Captures background clicks so the app can't be used mid-tour; the card's
+     own buttons sit above and still work. */
+  pointer-events: auto;
+  --tour-scrim: rgba(10, 12, 16, 0.6);
+  animation: tour-fade-in 0.18s ease-out;
+}
+
+/* Centered steps: dim the whole screen. */
+.tour-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--tour-scrim);
+}
+
+/* Anchored steps: the "hole". A huge box-shadow spread dims everything except
+   the target rect; the first shadows draw the accent ring + halo on top. */
+.tour-spotlight {
+  position: fixed;
+  border-radius: 12px;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 2px var(--primary-ds),
+    0 0 20px 4px color-mix(in srgb, var(--primary-ds) 32%, transparent),
+    0 0 0 9999px var(--tour-scrim);
+}
+
+.tour-card {
+  position: fixed;
+  width: 344px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  padding: 18px 18px 16px;
+  /* Portaled to <body>, so --bg-elev resolves to the near-transparent :root
+     value rather than the shell's opaque override. Layer the elevated tint
+     over an opaque --bg base so the card stays readable over any content,
+     in both light and dark themes. */
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--bg-elev), var(--bg-elev));
+  border: 1px solid var(--border-ds);
+  border-radius: var(--radius-lg, 16px);
+  box-shadow: var(--shadow-lg, 0 18px 50px -12px rgba(0, 0, 0, 0.5));
+  color: var(--fg);
+  pointer-events: auto;
+  animation: tour-card-in 0.17s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.tour-card--center {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  animation: tour-card-in-center 0.17s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.tour-card-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+
+.tour-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--primary-ds) 14%, transparent);
+  color: var(--primary-ds);
+  flex-shrink: 0;
+}
+
+.tour-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--primary-ds);
+}
+
+.tour-close {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.tour-close:hover {
+  background: var(--bg-sunken, rgba(127, 127, 127, 0.1));
+  color: var(--fg);
+}
+
+.tour-title {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.tour-body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+
+.tour-dots {
+  display: flex;
+  gap: 5px;
+  margin: 16px 0 14px;
+}
+.tour-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border-ds);
+  transition: width 0.18s ease, background 0.18s ease;
+}
+.tour-dot.is-done {
+  background: color-mix(in srgb, var(--primary-ds) 55%, transparent);
+}
+.tour-dot.is-active {
+  width: 18px;
+  background: var(--primary-ds);
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tour-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tour-progress {
+  font-size: 12px;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+  margin-right: 2px;
+}
+.tour-skip {
+  color: var(--fg-muted);
+}
+
+@keyframes tour-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes tour-card-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes tour-card-in-center {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 5px)); }
+  to { opacity: 1; transform: translate(-50%, -50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-root,
+  .tour-card,
+  .tour-card--center {
+    animation: none;
+  }
+  .tour-dot {
+    transition: none;
+  }
+}
