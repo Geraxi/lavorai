@@ -56,19 +56,19 @@ export async function GET(request: NextRequest) {
   const mailboxMailer = createResendMailboxMailer();
   // Env caps keep onboarding/upgrade from filling the shared daily email quota.
   const caps = lifecycleNudgeCaps();
-  const [onboarding, upgrade, noReply, dailySummary, weeklyDigest, trial, checkoutRecovery, mailboxDigest, mailboxRetention] = await Promise.all([
-    runOnboardingNudges({ cap: caps.onboarding }).catch((err) => ({ error: String(err) })),
-    runUpgradeNudges({ cap: caps.upgrade }).catch((err) => ({ error: String(err) })),
-    runNoReplyFollowups({}).catch((err) => ({ error: String(err) })),
-    runDailySummary({}).catch((err) => ({ error: String(err) })),
-    runWeeklyDigest({}).catch((err) => ({ error: String(err) })),
-    runTrialNudges({}).catch((err) => ({ error: String(err) })),
-    runCheckoutRecovery({}).catch((err) => ({ error: String(err) })),
-    mailboxMailer
-      ? runMailboxDigest({ send: mailboxMailer }).catch((err) => ({ error: String(err) }))
-      : Promise.resolve({ skipped: "no_resend_key" }),
-    purgeExpiredMailbox().catch((err) => ({ error: String(err) })),
-  ]);
+  // Sequential, essential-first: avoid bursting the shared Resend daily quota.
+    const trial = await runTrialNudges({}).catch((err) => ({ error: String(err) }));
+    const mailboxDigest = mailboxMailer
+      ? await runMailboxDigest({ send: mailboxMailer }).catch((err) => ({ error: String(err) }))
+      : { skipped: "no_resend_key" };
+    const dailySummary = await runDailySummary({}).catch((err) => ({ error: String(err) }));
+    const noReply = await runNoReplyFollowups({}).catch((err) => ({ error: String(err) }));
+    const onboarding = await runOnboardingNudges({ cap: caps.onboarding }).catch((err) => ({ error: String(err) }));
+    const upgrade = await runUpgradeNudges({ cap: caps.upgrade }).catch((err) => ({ error: String(err) }));
+    const weeklyDigest = await runWeeklyDigest({}).catch((err) => ({ error: String(err) }));
+    const checkoutRecovery = await runCheckoutRecovery({}).catch((err) => ({ error: String(err) }));
+    const mailboxRetention = await purgeExpiredMailbox().catch((err) => ({ error: String(err) }));
+  
   return NextResponse.json({
     ok: true,
     ms: Date.now() - t0,
