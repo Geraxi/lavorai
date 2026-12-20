@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, type FormEvent } from "react";
+import { useState, useRef, useEffect, useCallback, type FormEvent } from "react";
 import { Icon } from "@/components/design/icon";
 
 interface Msg {
@@ -20,7 +20,7 @@ const SUGGESTIONS = [
 /**
  * Sidebar assistente AI per la dashboard admin. Chat con OpenAI che
  * riceve solo uno snapshot live aggregato della piattaforma (via /api/admin/
- * assistant). Floating panel a destra, toggle con bottone fisso.
+ * assistant). Pannello a destra, accessibile dal bordo della pagina.
  */
 export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}) {
   const [open, setOpen] = useState(false);
@@ -28,6 +28,23 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const railTriggerRef = useRef<HTMLButtonElement>(null);
+  const openFromRail = () => {
+    openerRef.current = null;
+    setOpen(true);
+  };
+  const panelInputRef = useRef<HTMLInputElement>(null);
+  const close = useCallback(() => {
+    setOpen(false);
+    requestAnimationFrame(() => {
+      const opener = openerRef.current;
+      const railTrigger = railTriggerRef.current;
+      if (opener?.isConnected && opener.getClientRects().length) opener.focus();
+      else if (railTrigger?.getClientRects().length) railTrigger.focus();
+      else document.querySelector<HTMLElement>(".lavorai-mobile-topbar .lavorai-menu-btn")?.focus();
+    });
+  }, []);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -35,12 +52,29 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
 
   // Apertura dalla voce "Assistente AI" della sidebar (evento globale) + Esc per chiudere.
   useEffect(() => {
-    const onOpen = () => setOpen(true);
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    if (embedded) return;
+    const onOpen = (event: Event) => {
+      const opener = (event as CustomEvent<{ opener?: HTMLElement }>).detail?.opener;
+      openerRef.current = opener ?? null;
+      setOpen(true);
+    };
     window.addEventListener("lavorai:admin-assistant", onOpen);
+    return () => window.removeEventListener("lavorai:admin-assistant", onOpen);
+  }, [embedded]);
+
+  useEffect(() => {
+    if (!open || embedded) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && event.target instanceof Element && event.target.closest("#admin-ai-panel")) close();
+    };
+    const focusFrame = requestAnimationFrame(() => {
+      const input = panelInputRef.current;
+      if (input && !input.disabled) input.focus({ preventScroll: true });
+      else document.querySelector<HTMLElement>("#admin-ai-panel button[aria-label]")?.focus({ preventScroll: true });
+    });
     window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("lavorai:admin-assistant", onOpen); window.removeEventListener("keydown", onKey); };
-  }, []);
+    return () => { cancelAnimationFrame(focusFrame); window.removeEventListener("keydown", onKey); };
+  }, [close, embedded, open]);
 
   async function send(text: string) {
     const q = text.trim();
@@ -111,18 +145,15 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
 
   return (
     <>
-      <button
-        type="button"
-        className="admin-ai-fab"
-        onClick={() => setOpen(true)}
-        aria-label="Apri Admin AI"
-      >
-        <Icon name="sparkles" size={17} />
-        <span>Admin AI</span>
-      </button>
-
+      <div className="admin-ai-rail" hidden={open}>
+        <button ref={railTriggerRef} type="button" className="admin-ai-rail-trigger" onClick={openFromRail}
+          aria-label="Apri assistente AI" aria-controls="admin-ai-panel" aria-expanded={open}>
+          <span className="admin-ai-rail-icon" aria-hidden="true"><Icon name="sparkles" size={20} /></span>
+          <span className="admin-ai-rail-label">Assistente AI</span>
+        </button>
+      </div>
       {open && (
-        <div className="admin-ai-panel">
+        <aside id="admin-ai-panel" className="admin-ai-panel" aria-label="Assistente AI">
           {/* Header */}
           <div className="admin-ai-head">
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -142,8 +173,8 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
               )}
               <button
                 type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Chiudi"
+                onClick={close}
+                aria-label="Chiudi assistente AI"
                 className="admin-ai-iconbtn"
               >
                 <Icon name="x" size={14} />
@@ -203,9 +234,10 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              aria-label="Scrivi all’assistente AI"
               placeholder="Chiedi qualcosa..."
               disabled={loading}
-              autoFocus
+              ref={panelInputRef}
             />
             <button type="submit" disabled={loading || !input.trim()} aria-label="Invia">
               <Icon name="arrow-up-right" size={15} />
@@ -214,36 +246,39 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
           <div className="admin-ai-privacy">
             Solo dati aggregati. Non inserire informazioni personali, CV o contenuti delle candidature.
           </div>
-        </div>
+        </aside>
       )}
 
       <style>{`
-        .admin-ai-fab {
-          position: fixed; bottom: 24px; right: 24px; z-index: 70;
-          min-width: 124px; height: 48px; padding: 0 18px; gap: 8px; border-radius: 999px;
-          background: hsl(var(--primary)); color: #001a0d; border: none;
-          display: inline-flex; align-items: center; justify-content: center;
-          box-shadow: 0 8px 24px hsl(var(--primary)/0.4), 0 18px 50px rgba(0,0,0,0.3);
-          cursor: pointer; transition: transform 0.15s; font-weight: 800; font-size: 13px;
+        .admin-ai-rail {
+          grid-area: 1 / 2;
+          display: grid; align-items: center; justify-items: end;
+          min-inline-size: 0; z-index: 1; pointer-events: none;
+          padding-inline-end: env(safe-area-inset-right, 0px);
         }
-        .admin-ai-fab:hover { transform: scale(1.06); }
-        /* Mobile: sopra la bottom nav, compatto, senza coprire "Altro". */
+        .admin-ai-rail[hidden] { display: none; }
+        .admin-ai-rail-trigger {
+          display: flex; flex-direction: column; align-items: center; justify-content: center;
+          gap: 9px;
+          width: 40px; min-height: 154px; padding: 14px 0;
+          border: 0; border-radius: 12px 0 0 12px;
+          color: var(--primary-fg-ds); background: var(--primary-ds);
+          font-size: 13px; font-weight: 650; line-height: 1.15;
+          cursor: pointer; pointer-events: auto;
+        }
+        .admin-ai-rail-icon { display: flex; }
+        .admin-ai-rail-label { writing-mode: vertical-rl; white-space: nowrap; }
+        .admin-ai-rail-trigger:hover { background: color-mix(in srgb, var(--primary-ds) 88%, var(--primary-fg-ds)); }
+        .admin-ai-rail-trigger:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
         @media (max-width: 1023px) {
-          .admin-ai-fab {
-            bottom: calc(88px + env(safe-area-inset-bottom)); right: max(14px, env(safe-area-inset-right));
-            min-width: 48px; width: 48px; padding: 0;
-          }
-          .admin-ai-fab > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+          .admin-ai-rail { display: none; }
         }
         .admin-ai-panel {
-          position: fixed; top: 0; right: 0; bottom: 0; z-index: 71;
-          width: 400px; max-width: 92vw;
-          background: var(--bg); border-left: 1px solid var(--border-ds);
-          box-shadow: -20px 0 50px rgba(0,0,0,0.4);
+          grid-column: 3; grid-row: 1;
+          min-width: 0; min-height: 0;
+          background: var(--bg-elev); border-inline-start: 1px solid var(--border-ds);
           display: flex; flex-direction: column;
-          animation: admin-ai-slide 0.22s cubic-bezier(0.2,0.8,0.3,1);
         }
-        @keyframes admin-ai-slide { from { transform: translateX(100%); } to { transform: translateX(0); } }
         .admin-ai-head {
           display: flex; align-items: center; justify-content: space-between;
           padding: 14px 16px; border-bottom: 1px solid var(--border-ds); flex-shrink: 0;
@@ -254,7 +289,7 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
           display: inline-flex; align-items: center; justify-content: center;
         }
         .admin-ai-body {
-          flex: 1; overflow-y: auto; padding: 14px 16px;
+          flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; padding: 14px 16px;
           display: flex; flex-direction: column; gap: 10px;
         }
         .admin-ai-suggestion {
@@ -268,7 +303,7 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
           border-top: 1px solid var(--border-ds); flex-shrink: 0;
         }
         .admin-ai-input input {
-          flex: 1; padding: 10px 12px; border-radius: 9px;
+          flex: 1; min-width: 0; padding: 10px 12px; border-radius: 9px;
           background: var(--bg-elev); border: 1px solid var(--border-ds);
           color: var(--fg); font-size: 13px; outline: none;
         }
@@ -279,7 +314,7 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
           display: inline-flex; align-items: center; justify-content: center;
         }
         .admin-ai-privacy {
-          padding: 0 14px 12px; font-size: 11px; line-height: 1.4;
+          padding: 0 14px max(12px, env(safe-area-inset-bottom)); font-size: 11px; line-height: 1.4;
           color: var(--fg-subtle); border-top: 0;
         }
         .admin-ai-input button:disabled { opacity: 0.4; cursor: not-allowed; }
