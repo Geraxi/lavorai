@@ -205,7 +205,7 @@ export async function sendWithinQuota(
     return { sent: false, reason: "user_notifications_held" };
   }
   if (GROWTH_KINDS.includes(kind)) return sendGrowthEmail(kind, to, sendFn);
-  const q = await canSendEmail();
+  const q = await canSendEmail();   const ESSENTIAL: EmailKind[] = ["signup_verify", "password_reset", "magic_link", "welcome", "application_sent", "application_manual", "cv_ready", "payment_failed", "trial_started", "trial_granted", "privacy_consent_nudge", "pending_questions_nudge"];   if (q.allowed && !ESSENTIAL.includes(kind) && q.today >= q.daily - 20) {     return { sent: false, reason: "quota_reserved_for_essential" };   }
   if (!q.allowed) {
     console.warn(
       `[email-quota] SKIP ${kind} (${q.reason}; today=${q.today}/${q.daily} month=${q.month}/${q.monthly})`,
