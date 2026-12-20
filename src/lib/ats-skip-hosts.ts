@@ -95,16 +95,31 @@ export function portalFamily(url: string): string {
 export const RECEIPT_PROVEN_PORTAL_FAMILIES = ["recruitee"] as const;
 
 /** Higher = enqueue / claim first. Recruiter email and captcha-free ATS win. */
-export function jobDeliveryPriority(job: { url: string; recruiterEmail?: string | null }): number {
+export function jobDeliveryPriority(job: {
+  url: string;
+  recruiterEmail?: string | null;
+  /** Recruitee catalogue classification when known. */
+  applicationFormCapability?: string | null;
+}): number {
   let n = 0;
   if (job.recruiterEmail?.trim()) n += 100;
   if ((PREFERRED_PORTAL_FAMILIES as readonly string[]).includes(portalFamily(job.url))) n += 10;
   if ((RECEIPT_PROVEN_PORTAL_FAMILIES as readonly string[]).includes(portalFamily(job.url))) n += 5;
+  // Prefer simple-form Recruitee (no open questions) so Italian and other
+  // users' scarce slots go to forms that can actually send without Domande.
+  if (portalFamily(job.url) === "recruitee") {
+    if (job.applicationFormCapability === "standard") n += 8;
+    else if (job.applicationFormCapability === "questions") n -= 20;
+  }
   if (isSkippedPortalUrl(job.url) && !job.recruiterEmail?.trim()) n -= 100;
   return n;
 }
 
-export function compareJobsForAutoApply<T extends { url: string; recruiterEmail?: string | null }>(a: T, b: T): number {
+export function compareJobsForAutoApply<T extends {
+  url: string;
+  recruiterEmail?: string | null;
+  applicationFormCapability?: string | null;
+}>(a: T, b: T): number {
   return jobDeliveryPriority(b) - jobDeliveryPriority(a);
 }
 

@@ -11,17 +11,16 @@ const DEFAULT_RUN_KEY = "20261025-owned-inbound-1";
 
 export default function AdminEmailTestPage() {
   return (
-    <div className="adm-page">
+    <div className="adm-page adm-diagnostic-page">
       <PageTitle
         crumb="Email test"
         title="Email test"
-        sub="One owned-destination diagnostic. Pause stays on. No retry. Visible only to admins."
       />
       <section className="adm-card">
         <div className="adm-card-head">
           <div>
             <div className="adm-card-title">Send one test email</div>
-            <div className="adm-card-sub">Allowlisted destination only. Duplicate runKey is refused.</div>
+            <div className="adm-card-sub">Allowlisted destination only. Pause stays on. No retry; duplicate runKey is refused.</div>
           </div>
         </div>
         <EmailTestAdminPanel destination={DESTINATION} defaultRunKey={DEFAULT_RUN_KEY} />

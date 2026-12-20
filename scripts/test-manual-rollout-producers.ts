@@ -21,6 +21,8 @@ import * as recoveryRelease from "../src/lib/application-recovery-release";
 import * as uncertainSubmission from "../src/lib/uncertain-submission";
 import * as recruiterEmailFallback from "../src/lib/recruiter-email-fallback";
 import * as atsTestCapability from "../src/lib/ats-test-capability";
+import * as atsSkipHosts from "../src/lib/ats-skip-hosts";
+import * as materialPreparation from "../src/lib/application-material-preparation";
 function load(path: string, extra: Record<string, any> = {}) {
   const dependencies: Record<string, any> = {
     "@/lib/application-provider-policy": providerPolicy,
@@ -39,7 +41,8 @@ function load(path: string, extra: Record<string, any> = {}) {
     "next/server": { NextResponse: { json, redirect: (location: string) => ({ status: 307, location }) } },
     "@/lib/auto-apply-liveness-gate": liveness,
     "@/lib/paid-priority": paidPriority,
-    "@/lib/ats-skip-hosts": extra["@/lib/ats-skip-hosts"] ?? { requiresManualAtsHandoff: () => false, compareJobsForAutoApply: () => 0, SKIPPED_ATS_MANUAL_MESSAGE: "skip" },
+    "@/lib/ats-skip-hosts": atsSkipHosts,
+    "@/lib/application-material-preparation": materialPreparation,
     "@/lib/daily-application-cap": extra["@/lib/daily-application-cap"] ?? {
       countDailyCapUsage: async () => 0, weeklyQuotaUsageWhere: () => ({}),
       remainingDailyCap: (used: number, limit: number) => Math.max(0, limit - used),
@@ -71,6 +74,15 @@ function load(path: string, extra: Record<string, any> = {}) {
       hasPotentialSubmission: (row: any) => !!(row.submitStartedAt || row.submittedAt || row.submittedVia || row.viewedAt || row.lastReplyAt || row.replyCount || row.userStatus
         || row.canaryLog || row.answersUsedJson
         || (row.submitConfirmation && !["NOT_SUBMITTED", "DRY_RUN", "JOB_CLOSED"].includes(row.submitConfirmation))),
+      handOffNeedsAnswersMissingProof: async () => 0,
+    },
+    "@/lib/recruitee-form-capability": extra["@/lib/recruitee-form-capability"] ?? {
+      inspectRecruiteeOffer: async () => ({ at: new Date(), capability: null }),
+      shouldResetRecruiteeCatalogueEvidence: () => false,
+    },
+    "@/lib/recruitee-catalogue-refresh": extra["@/lib/recruitee-catalogue-refresh"] ?? {
+      maybeRefreshRecruiteeCatalogue: async () => null,
+      persistRecruiteeObservation: async () => "transient",
     },
     zod: { z }, ...extra,
   };
@@ -320,6 +332,7 @@ async function testExplicitCreation() {
         user: { findUnique: async () => ({ avoidCompanies: null }) },
       };
       const route = load(`src/app/api/applications/${routeName}/route.ts`, {
+        "@/lib/apply-liveness-precheck": { findClosedJobIds: async () => new Set<string>(), JOB_CLOSED_NOT_QUEUED_MESSAGE: "closed" },
         "@/lib/db": { prisma }, "@/lib/admin-user-actions": { monthlyQuotaSince: () => start },
         "@/lib/billing": { hasPaidOrTrialApplicationAccess: () => !free, usesFreeWeeklyQuota: () => free, freeWeeklyApplyQuota: () => 5, requiresPaymentMethodBeforeApp: () => free, effectiveTier: () => free ? "free" : "pro", getLimits: () => ({ monthlyApplications: free ? 0 : 100 }), dailyApplicationLimit: () => free ? 0 : 10 },
         "@/lib/rate-limit": { applyLimiter: { limit: async () => ({ success: true }) }, applyBatchLimiter: { limit: async () => ({ success: true }) } },

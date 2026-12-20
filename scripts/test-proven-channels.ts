@@ -254,11 +254,46 @@ async function testPortalChannels() {
   const recruitee = await evaluateProvenChannelEligibility({ url: "https://adesso.recruitee.com/o/senior-java", company: "adesso", applicationFormCapability: "standard" }, user, { env, ...noNetwork });
   assert.deepEqual(recruitee, { ok: true, channel: "recruitee", reason: "recruitee_portal" });
   const recruiteeQuestions = await evaluateProvenChannelEligibility({ url: "https://x.recruitee.com/o/a", applicationFormCapability: "questions" }, user, { env, ...noNetwork });
-  assert.equal(recruiteeQuestions.ok, true);
+  assert.equal(recruiteeQuestions.ok, false);
+  assert.equal(recruiteeQuestions.reason, "recruitee_form_not_standard");
   for (const capability of ["unsupported", "closed"]) {
     const blocked = await evaluateProvenChannelEligibility({ url: "https://x.recruitee.com/o/a", applicationFormCapability: capability }, user, { env, ...noNetwork });
     assert.equal(blocked.ok, false, capability);
   }
+  // Null/unknown capability: GET-only lazy probe (does not submit). Only standard admits.
+  const probeBudget = { remaining: 3 };
+  const probed = await evaluateProvenChannelEligibility(
+    { url: "https://x.recruitee.com/o/a", applicationFormCapability: null },
+    user,
+    {
+      env,
+      formBudget: probeBudget,
+      inspectRecruitee: async () => ({ at: new Date(), capability: "standard", providerId: "1" }),
+    },
+  );
+  assert.deepEqual(probed, { ok: true, channel: "recruitee", reason: "recruitee_portal_probe" });
+  assert.equal(probeBudget.remaining, 2);
+  const probedQuestions = await evaluateProvenChannelEligibility(
+    { url: "https://x.recruitee.com/o/b", applicationFormCapability: null },
+    user,
+    {
+      env,
+      formBudget: probeBudget,
+      inspectRecruitee: async () => ({ at: new Date(), capability: "questions", providerId: "2" }),
+    },
+  );
+  assert.equal(probedQuestions.reason, "recruitee_form_not_standard");
+  const probedTransient = await evaluateProvenChannelEligibility(
+    { url: "https://x.recruitee.com/o/c", applicationFormCapability: "unknown" },
+    user,
+    {
+      env,
+      formBudget: probeBudget,
+      inspectRecruitee: async () => ({ at: new Date(), capability: null }),
+    },
+  );
+  assert.equal(probedTransient.reason, "recruitee_form_precheck_unknown");
+  assert.equal(probeBudget.remaining, 0);
   const off = await evaluateProvenChannelEligibility({ url: "https://x.recruitee.com/o/a" }, user, { env: { ...env, PROVEN_CHANNEL_PORTALS: "none" }, ...noNetwork });
   assert.equal(off.reason, "recruitee_not_enabled");
   // Lever/Personio/Workable: only when listed AND the form pre-check finds the form.

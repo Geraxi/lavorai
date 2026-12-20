@@ -1,0 +1,92 @@
+.adm-users-page {
+  min-inline-size: 0;
+  container: admin-users / inline-size;
+}
+
+.adm-users-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+/* Leave room for the full table (838px + card/scrollbar padding) before adding the detail rail. */
+@container admin-users (min-width: 1260px) {
+  .adm-users-layout.has-detail {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+}
+
+.adm-users-layout .adm-users-list-card {
+  padding: 14px 16px;
+  min-inline-size: 0;
+  overflow: visible;
+}
+
+.adm-users-details {
+  min-inline-size: 0;
+}
+
+.adm-users-table-scroll {
+  min-inline-size: 0;
+  max-block-size: 480px;
+  overflow: auto;
+  scrollbar-color: var(--border-ds) transparent;
+}
+
+.adm-users-table-scroll:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 2px;
+}
+
+.adm-users-table {
+  /* 748px of columns + nine 10px gaps + matching cell inset on both sides. */
+  --admin-users-columns: 20px minmax(200px, 2.4fr) minmax(88px, .9fr) 60px minmax(80px, .8fr) 64px 60px minmax(92px, 1fr) minmax(64px, .7fr) 20px;
+  min-inline-size: 850px;
+}
+
+.adm-users-table .adm-users-table-head,
+.adm-users-table .adm-users-row {
+  grid-template-columns: var(--admin-users-columns);
+  padding-inline: 6px;
+  min-inline-size: 0;
+}
+
+.adm-users-table .adm-users-table-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--bg-elev);
+}
+
+.adm-users-table .adm-users-row {
+  padding-block: 9px;
+}
+
+@media (max-width: 640px) {
+  .adm-users-table-scroll {
+    max-block-size: none;
+    overflow: visible;
+  }
+
+  .adm-users-table {
+    min-inline-size: 0;
+  }
+}
+
+.adm-users-layout .adm-users-list-card { padding: 9px 12px; }
+.adm-users-page .adm-filterbar { margin-block-end: 7px; }
+.adm-users-layout .adm-users-row:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: -2px; }
+.adm-users-layout .adm-users-row:hover { background-color: hsl(var(--primary) / .055); }
+@media (min-width: 1101px) {
+  .adm-users-layout .adm-users-table-scroll {
+    max-block-size: clamp(240px, calc(100dvh - 355px), 540px);
+  }
+  .adm-users-table .adm-users-row { padding-block: 6px; }
+  .adm-users-page .adm-filterbar .adm-pill { padding-block: 6px !important; }
+}
+@container admin-users (max-width: 1259px) {
+  /* Bring a requested user into view without changing which record is selected. */
+  .adm-users-layout.has-explicit-detail .adm-users-details { order: -1; }
+}

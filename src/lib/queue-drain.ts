@@ -27,6 +27,14 @@ type DB = Pick<PrismaClient, "application">;
 
 export type DrainOutcome = "sent" | "blocked" | "skipped" | "failed" | "queued" | "needsAnswers" | "handoff" | "held";
 
+type DrainOutcomeRow = {
+  status: string;
+  errorMessage: string | null;
+  submitConfirmation: string | null;
+  submittedVia?: string | null;
+  sendFailureReason?: string | null;
+};
+
 export type DrainSummary = {
   claimed: number;
   attempted: number;
@@ -35,6 +43,7 @@ export type DrainSummary = {
   emailSent: number;
   portalSent: number;
   blockedByReason: Record<string, number>;
+  nonDeliveryReasons: Record<string, number>;
   skipped: number;
   failed: number;
   parked: number;
@@ -48,7 +57,7 @@ export type DrainSummary = {
 export function emptyDrainSummary(): DrainSummary {
   return {
     claimed: 0, attempted: 0, accepted: 0, sent: 0, emailSent: 0, portalSent: 0,
-    blockedByReason: {}, skipped: 0, failed: 0, parked: 0, needsAnswers: 0,
+    blockedByReason: {}, nonDeliveryReasons: {}, skipped: 0, failed: 0, parked: 0, needsAnswers: 0,
     handoff: 0, held: 0, awaitingAction: 0, deployedVersion: deployedAppVersion(),
   };
 }
@@ -73,11 +82,7 @@ export function blockedReasonFromMessage(message: string | null | undefined): st
   return "held";
 }
 
-export function classifyDrainOutcome(row: {
-  status: string;
-  errorMessage: string | null;
-  submitConfirmation: string | null;
-}): DrainOutcome {
+export function classifyDrainOutcome(row: DrainOutcomeRow): DrainOutcome {
   if (row.status === "success") return "sent";
   if (row.status === "needs_user") return "blocked";
   if (row.status === "needs_answers" || row.submitConfirmation === "NEEDS_ANSWERS") return "needsAnswers";
@@ -90,6 +95,40 @@ export function classifyDrainOutcome(row: {
   if (row.status === "failed") return "failed";
   if (row.status === "queued") return "queued";
   return "failed";
+}
+
+/** Fixed aggregate categories only; never use applicant text or provider errors as keys. */
+export function safeDrainNonDeliveryReason(row: DrainOutcomeRow, kind: DrainOutcome): string | null {
+  if (kind === "sent" || kind === "skipped") return null;
+  if (row.submitConfirmation === "UNCONFIRMED" || row.submitConfirmation === "SUBMISSION_STARTED") return "submission_unconfirmed";
+  if (row.submitConfirmation === "JOB_CLOSED") return "job_closed";
+  if (row.submitConfirmation === "CAPTCHA") return "captcha_manual";
+  switch (row.sendFailureReason) {
+    case "portal_submit_without_receipt":
+    case "portal_captcha_after_outbound":
+    case "uncertain_submission":
+    case "recruiter_email_acceptance_unknown":
+      return "submission_unconfirmed";
+    case "portal_refused_before_submit":
+    case "portal_rejected_not_sent":
+      return "portal_not_sent";
+    case "recruiter_email_not_sent":
+      return "recruiter_email_not_sent";
+    case "recruiter_email_duplicate_30d":
+      return "deduplicated";
+    case "privacy_consent_missing":
+      return "privacy_consent_missing";
+  }
+  if (row.errorMessage?.startsWith(MAX_ATTEMPTS_MESSAGE_PREFIX)) return "max_attempts";
+  const held = blockedReasonFromMessage(row.errorMessage);
+  if (held) return held;
+  if (kind === "needsAnswers") return "needs_answers";
+  if (kind === "held") return "liveness_not_verified";
+  if (row.errorMessage === SKIPPED_ATS_MANUAL_MESSAGE) return "portal_manual_only";
+  if (kind === "handoff") return "manual_handoff_unspecified";
+  if (kind === "blocked") return "blocked_reason_unspecified";
+  if (kind === "queued") return "returned_to_queue";
+  return row.status === "failed" ? "failed_reason_unspecified" : "worker_outcome_unspecified";
 }
 
 const parkSelect = {
@@ -291,7 +330,7 @@ export async function drainQueuedApplications(opts: {
   findClaimableQueued?: (limit: number) => Promise<string[]>;
   claimApplication?: (id: string) => Promise<boolean>;
   processApplication?: (id: string) => Promise<void>;
-  readOutcome?: (id: string) => Promise<{ status: string; errorMessage: string | null; submitConfirmation: string | null; submittedVia?: string | null } | null>;
+  readOutcome?: (id: string) => Promise<DrainOutcomeRow | null>;
   db?: DB;
 } = {}): Promise<DrainSummary> {
   const summary = emptyDrainSummary();
@@ -335,7 +374,7 @@ export async function drainQueuedApplications(opts: {
   const read = opts.readOutcome ?? (async (id: string) => {
     const row = await (opts.db ?? prisma).application.findUnique({
       where: { id },
-      select: { status: true, errorMessage: true, submitConfirmation: true, submittedVia: true },
+      select: { status: true, errorMessage: true, submitConfirmation: true, submittedVia: true, sendFailureReason: true },
     });
     return row;
   });
@@ -353,6 +392,7 @@ export async function drainQueuedApplications(opts: {
       await process(id);
     } catch (err) {
       summary.failed++;
+      bumpReason(summary.nonDeliveryReasons, "worker_exception");
       console.error(`[cron/drain-queue] ${id} failed:`, err instanceof Error ? err.message : err);
       const afterFail = await read(id);
       if (afterFail?.status === "queued" && !blockedReasonFromMessage(afterFail.errorMessage)) {
@@ -361,8 +401,10 @@ export async function drainQueuedApplications(opts: {
       return;
     }
     const after = await read(id);
-    if (!after) return;
+    if (!after) { bumpReason(summary.nonDeliveryReasons, "outcome_unavailable"); return; }
     const kind = classifyDrainOutcome(after);
+    const reason = safeDrainNonDeliveryReason(after, kind);
+    if (reason) bumpReason(summary.nonDeliveryReasons, reason);
     if (kind === "sent") {
       summary.sent++;
       if (after.submittedVia === "email_recruiter") summary.emailSent++;

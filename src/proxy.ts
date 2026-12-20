@@ -32,6 +32,7 @@ const PROTECTED_PREFIXES = [
   "/inbox",
   "/posta",
   "/settings",
+  "/account-data",
   "/admin",
 ];
 

@@ -4,9 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AppTopbar } from "@/components/design/topbar";
 import { CompanyLogo, companyColor } from "@/components/design/company-logo";
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, ChevronDown, ChevronRight, CircleCheck, FileQuestion, LockKeyhole, Search, ShieldCheck, Sparkles, Users, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, ChevronDown, ChevronRight, CircleCheck, FileQuestion, LockKeyhole, Search, ShieldCheck, Zap } from "lucide-react";
 import { displayOption, displayQuestion } from "@/lib/question-display-language";
 import { EmptyState } from "@/components/ui-premium/empty-state";
+import { AiPromptComposer } from "@/components/ui-premium/ai-prompt-composer";
 
 interface ApplicationExample { id: string; company: string; title: string; location?: string | null; description?: string | null; url?: string }
 interface Question {
@@ -27,6 +28,8 @@ interface Question {
 }
 type Continuation = { applicationId: string; company: string; title: string; canResume: boolean; proofDigest: string | null; reason: string | null; guidance?: { detail: string; href: string | null; label: string | null } | null };
 type View = "pending" | "review" | "completed" | "focus";
+
+const QUESTIONS_PER_PAGE = 5;
 
 const categories = [
   { key: "experience", label: "Esperienza", pattern: /esperienz|experience|anni|years|ruol|role|senior|competenz|skill|strument|tool/i },
@@ -64,11 +67,25 @@ function AnswerField({ question, value, onChange, locale }: { question: Question
       })}
     </fieldset>;
   }
-  if (question.kind === "textarea") return <textarea className="qa-input" rows={4} value={value} onChange={(event) => onChange(event.target.value)} placeholder="Scrivi la tua risposta…" aria-label={questionWording(question, locale).text} />;
+  if (question.kind === "textarea") {
+    const en = locale === "en";
+    return (
+      <AiPromptComposer
+        value={value}
+        onChange={onChange}
+        placeholder={en ? "Write your answer…" : "Scrivi la tua risposta…"}
+        ariaLabel={questionWording(question, locale).text}
+        submitLabel={en ? "Answer ready" : "Risposta pronta"}
+        modeLabel={en ? "Answer" : "Risposta"}
+      />
+    );
+  }
   return <><input className="qa-input" type="text" list={options.length ? `qa-options-${question.id}` : undefined} value={value} onChange={(event) => onChange(event.target.value)} placeholder="Scrivi o scegli una risposta…" aria-label={questionWording(question, locale).text} />{options.length ? <datalist id={`qa-options-${question.id}`}>{options.map((option) => <option key={option} value={option} label={displayOption(option, locale)} />)}</datalist> : null}</>;
 }
 
 export function QuestionsView() {
+  const [applicationScope, setApplicationScope] = useState<string | null>(null);
+  const [scopeMissing, setScopeMissing] = useState(false);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
   const [waiting, setWaiting] = useState(0);
@@ -82,12 +99,25 @@ export function QuestionsView() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [blockedExpanded, setBlockedExpanded] = useState(false);
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [notice, setNotice] = useState("");
   const [locale, setLocale] = useState("it");
 
   async function load() {
     setLoadError(false);
-    const response = await fetch("/api/questions", { cache: "no-store" });
+    const applicationId = new URLSearchParams(window.location.search).get("applicationId");
+    setApplicationScope(applicationId);
+    setScopeMissing(false);
+    const endpoint = applicationId === null ? "/api/questions" : `/api/questions?${new URLSearchParams({ applicationId })}`;
+    const response = await fetch(endpoint, { cache: "no-store" });
+    if (applicationId && response.status === 404) {
+      setQuestions([]);
+      setContinuations([]);
+      setValues({});
+      setWaiting(0);
+      setScopeMissing(true);
+      return;
+    }
     if (!response.ok) throw new Error("Impossibile caricare le domande.");
     const data: { questions?: Question[]; continuations?: Continuation[]; waitingApplications?: number; locale?: string } = await response.json();
     const rows = data.questions ?? [];
@@ -112,6 +142,11 @@ export function QuestionsView() {
   const completed = useMemo(() => questions.filter((question) => question.answer.trim() && ["user", "cv"].includes(question.source)), [questions]);
   const activeList = view === "review" ? review : view === "completed" ? completed : pending;
   const filtered = activeList.filter((question) => `${question.label} ${categoryFor(question.label).label} ${question.applications.map((app) => app.company).join(" ")}`.toLocaleLowerCase("it-IT").includes(query.toLocaleLowerCase("it-IT")));
+  const pageCount = Math.max(1, Math.ceil(filtered.length / QUESTIONS_PER_PAGE));
+  const currentPage = Math.min(page, pageCount);
+  const pageStart = (currentPage - 1) * QUESTIONS_PER_PAGE;
+  const pageQuestions = filtered.slice(pageStart, pageStart + QUESTIONS_PER_PAGE);
+  useEffect(() => { if (page !== currentPage) setPage(currentPage); }, [page, currentPage]);
   const focused = questions.find((question) => question.id === focusId) ?? pending[0] ?? null;
   const focusedIndex = focused ? pending.findIndex((question) => question.id === focused.id) : -1;
   const total = questions.length;
@@ -181,8 +216,9 @@ export function QuestionsView() {
     <AppTopbar title="Domande" breadcrumb="Lavoro" />
     <main className="qa-page">
       <header className="qa-header pm-page-head">
-        <div><h1>{view === "focus" ? "Una risposta alla volta" : view === "review" ? "Verifica le tue risposte" : "Domande per le candidature"}</h1><p>Riutilizziamo i fatti espliciti da CV, profilo, preferenze e risposte verificate; i dati discordanti richiedono conferma. Ogni risposta resta legata alla candidatura indicata. Salvare non avvia l’invio.</p></div>
-        {waiting > 0 && <Link className="qa-waiting" href="/applications" data-metric="needs-answers"><BriefcaseBusiness size={15} aria-hidden />{waiting} {waiting === 1 ? "candidatura in attesa" : "candidature in attesa"}<ChevronRight size={15} aria-hidden /></Link>}
+        <div><h1>{view === "focus" ? "Una risposta alla volta" : view === "review" ? "Verifica le tue risposte" : "Domande per le candidature"}</h1></div>
+        {applicationScope && <a className="qa-waiting" href="/questions">Tutte le domande<ChevronRight size={15} aria-hidden /></a>}
+        {!applicationScope && waiting > 0 && <Link className="qa-waiting" href="/applications" data-metric="needs-answers"><BriefcaseBusiness size={15} aria-hidden />{waiting} {waiting === 1 ? "candidatura in attesa" : "candidature in attesa"}<ChevronRight size={15} aria-hidden /></Link>}
       </header>
 
       {notice && <div className="qa-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")} aria-label="Chiudi avviso">×</button></div>}
@@ -236,7 +272,7 @@ export function QuestionsView() {
           {resumable.map(single)}
         </>;
       })()}
-      {loading ? <div className="qa-empty" role="status">Caricamento delle domande…</div> : loadError ? <div className="qa-empty" role="alert"><h2>Impossibile caricare le domande</h2><p>Le risposte salvate restano disponibili. Riprova a caricare la sezione.</p><button type="button" className="qa-primary" onClick={() => void retryLoad()}>Riprova</button></div> : total === 0 ? <section className="pm-card"><EmptyState icon={CircleCheck} title="Nessuna domanda in sospeso" text="Quando un form di candidatura chiede qualcosa a cui solo tu puoi rispondere, la domanda compare qui." cta={{ href: "/applications", label: "Vai alle candidature" }} /></section> : <>
+      {loading ? <div className="qa-empty" role="status">Caricamento delle domande…</div> : loadError ? <div className="qa-empty" role="alert"><h2>Impossibile caricare le domande</h2><p>Le risposte salvate restano disponibili. Riprova a caricare la sezione.</p><button type="button" className="qa-primary" onClick={() => void retryLoad()}>Riprova</button></div> : scopeMissing ? <section className="pm-card"><EmptyState icon={FileQuestion} title="Domande non disponibili" text="Questa candidatura non ha più domande in attesa oppure non è disponibile nel tuo account." /></section> : total === 0 ? <section className="pm-card"><EmptyState icon={CircleCheck} title="Nessuna domanda in sospeso" text="Quando un form di candidatura chiede qualcosa a cui solo tu puoi rispondere, la domanda compare qui." cta={{ href: "/applications", label: "Vai alle candidature" }} /></section> : <>
         {view === "focus" && focused ? <div className="qa-focus-layout">
           <section className="qa-focus-main">
             <button className="qa-back" type="button" onClick={() => setView("pending")}><ArrowLeft size={16} aria-hidden /> Tutte le domande</button>
@@ -252,16 +288,33 @@ export function QuestionsView() {
         </div> : <div className="qa-layout">
           <section className="qa-main">
             <div className="qa-overview"><div><strong>{answeredCount} di {total}</strong> risposte disponibili</div><span>{progress}%</span><div className="qa-progress"><span style={{ width: `${progress}%` }} /></div></div>
-            <div className="qa-toolbar"><nav className="qa-tabs" aria-label="Stato domande">{([["pending", "Da rispondere", pending.length], ["review", "Da verificare", review.length], ["completed", "Completate", completed.length]] as const).map(([key, label, count]) => <button type="button" key={key} className={view === key ? "is-active" : ""} onClick={() => { setView(key); setExpandedId(null); }} aria-pressed={view === key}>{label}<span>{count}</span></button>)}</nav><label className="qa-search"><Search size={16} aria-hidden /><span className="sr-only">Cerca domande</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cerca domande o aziende" /></label></div>
-            <div className="qa-list">{filtered.length ? filtered.map((question, index) => {
+            <div className="qa-toolbar"><nav className="qa-tabs" aria-label="Stato domande">{([["pending", "Da rispondere", pending.length], ["review", "Da verificare", review.length], ["completed", "Completate", completed.length]] as const).map(([key, label, count]) => <button type="button" key={key} className={view === key ? "is-active" : ""} onClick={() => { setView(key); setExpandedId(null); setPage(1); }} aria-pressed={view === key}>{label}<span>{count}</span></button>)}</nav><label className="qa-search"><Search size={16} aria-hidden /><span className="sr-only">Cerca domande</span><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Cerca domande o aziende" /></label></div>
+            {pageCount > 1 && <nav className="qa-pagination" aria-label="Pagine delle domande">
+              <span aria-live="polite">{pageStart + 1}–{Math.min(pageStart + QUESTIONS_PER_PAGE, filtered.length)} di {filtered.length} domande</span>
+              <div>
+                <button type="button" className="qa-secondary" aria-label="Pagina precedente" disabled={currentPage === 1}
+                  onClick={() => { setPage(currentPage - 1); setExpandedId(null); }}><ArrowLeft size={15} aria-hidden /></button>
+                <span>Pagina {currentPage} di {pageCount}</span>
+                <button type="button" className="qa-secondary" aria-label="Pagina successiva" disabled={currentPage === pageCount}
+                  onClick={() => { setPage(currentPage + 1); setExpandedId(null); }}><ArrowRight size={15} aria-hidden /></button>
+              </div>
+            </nav>}
+            <div className="qa-list">{pageQuestions.length ? pageQuestions.map((question, index) => {
               const expanded = expandedId === question.id;
               const wording = questionWording(question, locale);
-              return <article className={`qa-row ${expanded ? "is-expanded" : ""}`} key={question.id}><button type="button" className="qa-row-head" onClick={() => setExpandedId(expanded ? null : question.id)} aria-expanded={expanded}><span className="qa-number">{index + 1}</span><span className="qa-category">{categoryFor(question.label).label}</span><span className="qa-question" title={wording.translated ? question.label : undefined}>{wording.text}<small>Solo per {question.applications[0]?.company ?? "questa azienda"} · {question.applications[0]?.title ?? "questa candidatura"}</small>{question.conflict && !question.answer && <small>Dati discordanti: verifica e conferma il valore corretto per questa candidatura.</small>}{question.suggestion && !question.answer ? <small>{suggestionLabel(question)}: {displayOption(question.suggestion, optionLanguage(question, locale))}</small> : question.answer && <small>{question.source === "cv" ? "Dal tuo CV · " : ""}{displayOption(question.answer, optionLanguage(question, locale))}</small>}</span><span className="qa-impact-count">{question.applications.length ? `${question.applications.length} in attesa` : ""}</span><ChevronDown size={16} aria-hidden /></button>{expanded && <div className="qa-row-body">{question.applications.length > 0 && <div className="qa-context"><span>Solo per questa candidatura</span><div>{question.applications.slice(0, 3).map((app) => <Link href={`/applications?id=${app.id}`} key={app.id}><strong>{app.company}</strong><small>{applicationLabel(app)}</small>{view === "review" && applicationDescription(app) && <em>{applicationDescription(app)}</em>}</Link>)}{question.applications.length > 3 && <small>e altre {question.applications.length - 3}</small>}</div></div>}<AnswerField question={question} locale={locale} value={values[question.id] ?? ""} onChange={(value) => setValues((current) => ({ ...current, [question.id]: value }))} /><div className="qa-row-actions">{view === "pending" && <button type="button" className="qa-secondary" onClick={() => { setFocusId(question.id); setView("focus"); }}>Apri a schermo intero</button>}<button type="button" className="qa-primary" disabled={saving} onClick={() => void save([question])}>{saving ? "Salvataggio…" : view === "review" ? "Conferma risposta" : "Salva risposta"}<ArrowRight size={15} aria-hidden /></button></div></div>}</article>;
+              return <article className={`qa-row ${expanded ? "is-expanded" : ""}`} key={question.id}><button type="button" className="qa-row-head" onClick={() => setExpandedId(expanded ? null : question.id)} aria-expanded={expanded}><span className="qa-number">{pageStart + index + 1}</span><span className="qa-question" title={wording.translated ? question.label : undefined}>{wording.text}<small>Solo per {question.applications[0]?.company ?? "questa azienda"} · {question.applications[0]?.title ?? "questa candidatura"} <span className="qa-row-category">· {categoryFor(question.label).label}{question.applications.length ? ` · ${question.applications.length} in attesa` : ""}</span></small>{question.conflict && !question.answer && <small>Dati discordanti: verifica e conferma il valore corretto per questa candidatura.</small>}{question.suggestion && !question.answer ? <small>{suggestionLabel(question)}: {displayOption(question.suggestion, optionLanguage(question, locale))}</small> : question.answer && <small>{question.source === "cv" ? "Dal tuo CV · " : ""}{displayOption(question.answer, optionLanguage(question, locale))}</small>}</span><ChevronDown size={16} aria-hidden /></button>{expanded && <div className="qa-row-body">{question.applications.length > 0 && <div className="qa-context"><span>Solo per questa candidatura</span><div>{question.applications.slice(0, 3).map((app) => <Link href={`/applications?id=${app.id}`} key={app.id}><strong>{app.company}</strong><small>{applicationLabel(app)}</small>{view === "review" && applicationDescription(app) && <em>{applicationDescription(app)}</em>}</Link>)}{question.applications.length > 3 && <small>e altre {question.applications.length - 3}</small>}</div></div>}<AnswerField question={question} locale={locale} value={values[question.id] ?? ""} onChange={(value) => setValues((current) => ({ ...current, [question.id]: value }))} /><div className="qa-row-actions">{view === "pending" && <button type="button" className="qa-secondary" onClick={() => { setFocusId(question.id); setView("focus"); }}>Apri a schermo intero</button>}<button type="button" className="qa-primary" disabled={saving} onClick={() => void save([question])}>{saving ? "Salvataggio…" : view === "review" ? "Conferma risposta" : "Salva risposta"}<ArrowRight size={15} aria-hidden /></button></div></div>}</article>;
             }) : <div className="qa-list-empty">{query ? "Nessuna domanda corrisponde alla ricerca." : view === "pending" ? "Hai risposto a tutte le domande in sospeso." : view === "review" ? "Nessuna risposta da verificare." : "Nessuna risposta completata."}</div>}</div>
             {view === "review" && cvSuggestions.length > 0 && <div className="qa-batch"><div><strong>{cvSuggestions.length} {cvSuggestions.length === 1 ? "risposta trovata" : "risposte trovate"} nel CV</strong><span>Controllale prima di usarle nelle candidature.</span></div><button type="button" className="qa-primary" disabled={saving} onClick={() => void save(cvSuggestions)}>{saving ? "Salvataggio…" : "Conferma quelle dal CV"}<ArrowRight size={15} aria-hidden /></button></div>}
             {pending.length > 0 && view === "pending" && <button type="button" className="qa-start" onClick={() => { setFocusId(pending[0].id); setView("focus"); }}>Rispondi una domanda alla volta <ArrowRight size={16} aria-hidden /></button>}
+            <div className="qa-list-notes">
+              <div className="qa-privacy"><LockKeyhole size={15} aria-hidden /> Le risposte valgono solo per questa candidatura. Salvare non avvia l’invio.</div>
+              <dl className="qa-category-inline" aria-label="Risposte per categoria">{categories.map((category) => {
+                const rows = questions.filter((question) => categoryFor(question.label).key === category.key);
+                if (!rows.length) return null;
+                return <div key={category.key}><dt>{category.label}</dt><dd>{rows.filter((question) => Boolean(question.answer.trim())).length}/{rows.length}</dd></div>;
+              })}</dl>
+            </div>
           </section>
-          <aside className="qa-aside"><div className="qa-aside-card"><div className="qa-aside-heading"><Sparkles size={19} aria-hidden /><h3>I tuoi progressi</h3></div><div className="qa-big-number">{progress}%<small>{answeredCount} di {total} risposte</small></div><div className="qa-aside-rule" /><p><strong>{waiting}</strong> {waiting === 1 ? "candidatura attende" : "candidature attendono"} una o più risposte.</p></div><div className="qa-aside-card"><div className="qa-aside-heading"><Users size={19} aria-hidden /><h3>Per categoria</h3></div>{categories.map((category) => { const rows = questions.filter((question) => categoryFor(question.label).key === category.key); if (!rows.length) return null; const count = rows.filter((question) => Boolean(question.answer.trim())).length; return <div className="qa-category-progress" key={category.key}><span>{category.label}</span><small>{count}/{rows.length}</small><div><i style={{ width: `${Math.round(count / rows.length * 100)}%` }} /></div></div>; })}</div><div className="qa-privacy"><LockKeyhole size={17} aria-hidden /> Le risposte sono legate alla singola candidatura e alle opzioni esatte del form.</div></aside>
         </div>}
       </>}
     </main>

@@ -1,13 +1,17 @@
+import { autoApplySelectionIssues, AUTO_APPLY_SELECTION_LABELS, AUTO_APPLY_SELECTION_WHERE, currentPaidPlanWhere, isCurrentPaidPlan, storedProfileHasMatcherContent, type AutoApplySelectionAccount } from "@/lib/auto-apply-selection";
 import { adminBillingReadiness, type BillingReadinessUser } from "@/lib/admin-billing-readiness";
 import { AdminRepairApplications } from "@/components/admin-repair-applications";
 import { HScroll } from "@/components/h-scroll";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { isTestAccount } from "@/lib/admin";
+import { isAdmin, isTestAccount } from "@/lib/admin";
+import { getCurrentUser } from "@/lib/session";
+import { notFound } from "next/navigation";
 import { UserActions } from "./_user-actions";
 import { PageTitle, KpiTrendCard, TierChip, compactNumber } from "../_ui";
-import { Users, CheckCircle2, Activity, UserPlus, Search, MoreVertical, Copy, Mail, RotateCcw, Ban, Trash2, Download, X } from "lucide-react";
+import "./users-layout.css";
+import { Users, CheckCircle2, Activity, UserPlus, Search, ChevronRight, Copy, Mail, RotateCcw, Ban, Trash2, Download, X } from "lucide-react";
 
 export const metadata: Metadata = { title: "Admin · Utenti", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -25,6 +29,8 @@ interface PageProps {
  * Selezione via ?sel=<id>, paginazione via ?p=<n> (server-side, niente JS).
  */
 export default async function AdminUsersPage({ searchParams }: PageProps) {
+  const admin = await getCurrentUser();
+  if (!isAdmin(admin?.email)) notFound();
   const sp = (await searchParams) ?? {};
   const includeTest = sp.includeTest === "1";
   // Filtro piano: paying (addebito completato) | pro | pro_plus | free |
@@ -37,25 +43,34 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
   const checkoutOnly = sp.checkout === "started";
   const page = Math.max(1, Number(sp.p ?? 1) || 1);
   const now = Date.now();
+  const billingAsOf = new Date(now);
   const since = (h: number) => new Date(now - h * H);
 
-  const raw = await prisma.user.findMany({
-    orderBy: { createdAt: "desc" },
-    take: 500,
-    select: {
-      id: true, email: true, name: true, tier: true, emailVerified: true, onboardedAt: true, createdAt: true, lastLoginAt: true,
-      subscriptionStatus: true, stripeCustomerId: true, stripeSubscriptionId: true, stripePriceId: true, suspendedAt: true,
-      referralCode: true, referredById: true, signupReferrer: true, signupUtmSource: true,
-      preferences: { select: { autoApplyMode: true, dailyCap: true, matchMin: true, rolesJson: true, locationsJson: true } },
-      cvProfile: { select: { id: true } },
-      _count: { select: { applications: true, cvDocuments: true } },
-    },
-  });
+  const userSelect = {
+    id: true, email: true, name: true, tier: true, emailVerified: true, onboardedAt: true, createdAt: true, lastLoginAt: true,
+    subscriptionStatus: true, currentPeriodEnd: true, stripeCustomerId: true, stripeSubscriptionId: true, stripePriceId: true, suspendedAt: true,
+    seniority: true, englishLevel: true, noticePeriod: true, privacyConsentAt: true,
+    referralCode: true, referredById: true, signupReferrer: true, signupUtmSource: true,
+    preferences: { select: { autoApplyMode: true, dailyCap: true, matchMin: true, rolesJson: true, locationsJson: true, sourcesJson: true } },
+    cvProfile: { select: { id: true } },
+    _count: { select: { applications: true, cvDocuments: true } },
+  } as const;
+  const [recentUsers, paidAccounts] = await Promise.all([
+    prisma.user.findMany({ orderBy: { createdAt: "desc" }, take: 500, select: userSelect }),
+    // Do not lose older paying customers when the general admin window fills up.
+    prisma.user.findMany({
+      where: currentPaidPlanWhere(billingAsOf),
+      orderBy: { createdAt: "desc" },
+      select: userSelect,
+    }),
+  ]);
+  const recentIds = new Set(recentUsers.map((u) => u.id));
+  const raw = [...recentUsers, ...paidAccounts.filter((u) => !recentIds.has(u.id))];
   const checkoutUserIds = checkoutOnly
     ? new Set((await prisma.conversionEvent.findMany({ where: { name: "checkout_started", userId: { not: null } }, select: { userId: true } })).map((event) => event.userId).filter(Boolean) as string[])
     : null;
   const base = (includeTest ? raw : raw.filter((u) => !isTestAccount(u.email))).filter((u) => !checkoutUserIds || checkoutUserIds.has(u.id));
-  const paid = (u: { subscriptionStatus: string | null }) => u.subscriptionStatus === "active";
+  const paid = (u: (typeof raw)[number]) => isCurrentPaidPlan(u, billingAsOf);
   const hasLiveSubscription = (u: { subscriptionStatus: string | null }) => u.subscriptionStatus === "active" || u.subscriptionStatus === "trialing";
   const isPro = (u: { tier: string }) => u.tier === "pro" || u.tier === "pro_plus";
   const planUsers = plan === "paying" ? base.filter((u) => isPro(u) && paid(u))
@@ -68,7 +83,13 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
     (!onboardedOnly || Boolean(u.onboardedAt)) &&
     (appsAtLeast === 0 || u._count.applications >= appsAtLeast),
   );
-  const payingCount = base.filter((u) => isPro(u) && paid(u)).length;
+  const paying = base.filter(paid);
+  const payingCount = paying.length;
+  const paidSelectedCount = plan === "paying" && payingCount > 0
+    ? await prisma.user.count({
+        where: { AND: [AUTO_APPLY_SELECTION_WHERE, currentPaidPlanWhere(billingAsOf), { id: { in: paying.map((u) => u.id) } }] },
+      })
+    : 0;
   const unpaidProCount = base.filter((u) => isPro(u) && !paid(u)).length;
 
   const total = users.length;
@@ -103,6 +124,15 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
   // Ultime candidature dell'utente selezionato, con il motivo reale di
   // fallimento (adapterFailure in canaryLog vince sul messaggio generico).
   const tab = sp.tab === "apps" || sp.tab === "log" ? sp.tab : "overview";
+  // Read only the four fields used by matching, for the selected account.
+  // Never send the field values to the client or write them to a log.
+  const matcherProfile = selected?.cvProfile && tab === "overview"
+    ? await prisma.cVProfile.findUnique({
+        where: { userId: selected.id },
+        select: { title: true, summary: true, skillsJson: true, experiencesJson: true },
+      })
+    : null;
+  const matcherProfileHasContent = matcherProfile ? storedProfileHasMatcherContent(matcherProfile) : undefined;
   const selectedApps = selected
     ? await prisma.application.findMany({
         where: { userId: selected.id },
@@ -147,10 +177,9 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
   };
 
   return (
-    <div className="adm-page">
+    <div className="adm-page adm-users-page">
       <PageTitle
         title={`Utenti reali (${total})`}
-        sub="Gestisci gli utenti reali della piattaforma. Sono esclusi automaticamente test e account interni."
         actions={
           <>
             <Link href={qs({ includeTest: includeTest ? undefined : "1", p: undefined })} className="adm-btn">{includeTest ? "Solo reali" : "Includi test"}</Link>
@@ -160,62 +189,67 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 12 }}>
         <KpiTrendCard label="Utenti totali" value={total.toLocaleString("it-IT")} sub={`+${new7} nuovi negli ultimi 7 giorni`} delta={dPct(new7, prev7)} series={cumSeries} color="hsl(var(--primary))" icon={<Users size={15} />} />
-        <KpiTrendCard label="Account verificati" value={verified.toLocaleString("it-IT")} sub={`${total - verified} in attesa di verifica`} deltaLabel={total > 0 ? `${((verified / total) * 100).toFixed(1)}%` : undefined} series={cumSeries.map((v) => v * (verified / Math.max(1, total)))} color="hsl(var(--primary))" icon={<CheckCircle2 size={15} />} />
-        <KpiTrendCard label="Utenti attivi" value={active.toLocaleString("it-IT")} sub="login negli ultimi 30 giorni" deltaLabel={total > 0 ? `${Math.round((active / total) * 100)}%` : undefined} series={cumSeries.map((v) => v * (active / Math.max(1, total)))} color="#60a5fa" icon={<Activity size={15} />} />
+        <KpiTrendCard label="Account verificati" value={verified.toLocaleString("it-IT")} sub={`${total - verified} in attesa di verifica`} deltaLabel={total > 0 ? `${((verified / total) * 100).toFixed(1)}%` : undefined} color="hsl(var(--primary))" icon={<CheckCircle2 size={15} />} />
+        <KpiTrendCard label="Utenti attivi" value={active.toLocaleString("it-IT")} sub="login negli ultimi 30 giorni" deltaLabel={total > 0 ? `${Math.round((active / total) * 100)}%` : undefined} color="#60a5fa" icon={<Activity size={15} />} />
         <KpiTrendCard label="Nuovi utenti" value={new7.toLocaleString("it-IT")} sub="negli ultimi 7 giorni" series={newSeries.slice(-7)} color="#22d3ee" icon={<UserPlus size={15} />} sparkKind="bars" />
       </div>
 
       {plan === "paying" && (
         <div className="adm-card" style={{ padding: "10px 14px", fontSize: 12.5, color: "var(--fg-muted)" }}>
           <b style={{ color: "var(--fg)" }}>{payingCount}</b> {payingCount === 1 ? "utente pagante" : "utenti paganti"} (Stripe active).
-          {unpaidProCount > 0 && <> Altri <b style={{ color: "#fbbf24" }}>{unpaidProCount}</b> hanno un piano Pro ma nessun addebito completato (trialing, past_due, cancellato o mai pagato): <Link href={qs({ plan: "unpaid", p: undefined, sel: undefined })} className="adm-link">vedili</Link>.</>}
+          {" "}<b>{paidSelectedCount}/{payingCount}</b> selezionabili per la ricerca programmata prima delle verifiche su CV, annunci e invio.
+          {unpaidProCount > 0 && <> Altri <b style={{ color: "#fbbf24" }}>{unpaidProCount}</b> hanno un piano Pro ma nessun abbonamento pagante attuale: <Link href={qs({ plan: "unpaid", p: undefined, sel: undefined })} className="adm-link">vedili</Link>.</>}
         </div>
       )}
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 360px", gap: 12, minHeight: 0 }}>
+      <div className={selected ? `adm-users-layout has-detail${sp.sel === selected.id ? " has-explicit-detail" : ""}` : "adm-users-layout"}>
         {/* Tabella */}
-        <div className="adm-card" style={{ padding: "14px 16px" }}>
+        <div className="adm-card adm-users-list-card">
           <div className="adm-filterbar">
             <div style={{ position: "relative" }}>
               <Search size={13} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--fg-subtle)" }} />
-              <input type="search" placeholder="Cerca utenti, email o codice…" style={{ width: "100%", padding: "8px 12px 8px 30px", borderRadius: 8, background: "var(--bg-sunken)", border: "1px solid var(--border-ds)", color: "var(--fg)", fontSize: 12.5, outline: "none" }} />
+              <input type="search" aria-label="Cerca utenti, email o codice" placeholder="Cerca utenti, email o codice…" style={{ width: "100%", padding: "8px 12px 8px 30px", borderRadius: 8, background: "var(--bg-sunken)", border: "1px solid var(--border-ds)", color: "var(--fg)", fontSize: 12.5, outline: "none" }} />
             </div>
             <HScroll className="adm-filter-pills" ariaLabel="Filtra per piano">
               {([["", "Tutti i piani"], ["paying", `Paganti (${payingCount})`], ["unpaid", `Pro senza pagamento (${unpaidProCount})`], ["free", "Free"]] as const).map(([k, l]) => (
-                <Link key={k || "all"} href={qs({ plan: k || undefined, p: undefined, sel: undefined })} aria-current={plan === k ? "true" : undefined} className={`adm-pill ${plan === k ? "good" : "neutral"}`} style={{ justifyContent: "center", padding: "8px 12px", fontSize: 12, textDecoration: "none" }}>{l}</Link>
+                <Link key={k || "all"} href={qs({ plan: k || undefined, p: undefined, sel: undefined })} aria-current={plan === k ? "true" : undefined} className="wk-filter-choice">{l}</Link>
               ))}
             </HScroll>
           </div>
 
-          <div className="adm-th" style={{ gridTemplateColumns: "20px minmax(200px,2.4fr) minmax(88px,0.9fr) 60px minmax(80px,0.8fr) 64px 60px minmax(92px,1fr) minmax(64px,0.7fr) 20px" }}>
-            <Box /><div>Utente</div><div>Stato</div><div>Piano</div><div>Profilo / Billing</div><div title="Auto-apply">Auto</div><div title="Tutte le candidature: inviate, in coda, in attesa e fallite">Tot.</div><div title="Ultimo accesso">Accesso</div><div title="Sorgente">Fonte</div><div />
-          </div>
+          <div className="adm-users-table-scroll" role="region" aria-label="Elenco utenti" tabIndex={0}>
+            <div className="adm-users-table">
+              <div className="adm-th adm-users-table-head">
+                <Box /><div>Utente</div><div>Stato</div><div>Piano</div><div>Profilo / Billing</div><div title="Auto-apply">Auto</div><div title="Tutte le candidature: inviate, in coda, in attesa e fallite">Tot.</div><div title="Ultimo accesso">Accesso</div><div title="Sorgente">Fonte</div><div />
+              </div>
 
-          <div className="adm-card-body scroll">
-            {pageUsers.length === 0 && <div style={{ padding: 20, fontSize: 12, color: "var(--fg-subtle)" }}>Nessun utente</div>}
-            {pageUsers.map((u) => {
-              const sel = u.id === selected?.id;
-              const step = profileProgress(u);
-              return (
-                <Link key={u.id} href={qs({ sel: u.id })} className="adm-tr adm-users-row" style={{ gridTemplateColumns: "20px minmax(200px,2.4fr) minmax(88px,0.9fr) 60px minmax(80px,0.8fr) 64px 60px minmax(92px,1fr) minmax(64px,0.7fr) 20px", padding: "9px 6px", textDecoration: "none", color: "inherit", background: sel ? "hsl(var(--primary)/0.07)" : "transparent", borderRadius: 8, margin: "0 -6px" }}>
-                  <Box />
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                    <Avatar email={u.email} name={u.name} />
-                    <div style={{ minWidth: 0 }}>
-                      <div className="adm-ellipsis" style={{ color: "var(--fg)", fontWeight: 500 }}>{u.email}</div>
-                      <div className="adm-ellipsis" style={{ color: "var(--fg-subtle)", fontSize: 11 }}>{u.name ?? "—"}</div>
-                    </div>
-                  </div>
-                  <span className={`adm-pill ${u.emailVerified ? "good" : "warn"}`} style={{ padding: "3px 9px", fontSize: 10.5, justifySelf: "start" }}><span className="dot" />{u.emailVerified ? "Verificata" : "In attesa"}</span>
-                  <div><TierChip tier={u.tier} /></div>
-                  <div style={{ display: "grid", gap: 5 }}><ProfileProgress step={step} /><BillingReadiness user={u} /></div>
-                  <Toggle on={!!u.preferences && u.preferences.autoApplyMode !== "off"} />
-                  <div className="adm-num" style={{ color: "var(--fg)", fontWeight: 600, textAlign: "center" }}>{u._count.applications}</div>
-                  <div className="adm-num" style={{ color: "var(--fg-muted)", fontSize: 11.5, lineHeight: 1.3 }}>{fmt2(u.lastLoginAt)}</div>
-                  <div className="adm-ellipsis" style={{ color: "var(--fg-muted)", fontSize: 11.5 }}>{source(u.signupReferrer, u.signupUtmSource)}</div>
-                  <MoreVertical size={14} style={{ color: "var(--fg-subtle)" }} />
-                </Link>
-              );
-            })}
+              <div className="adm-users-table-body">
+                {pageUsers.length === 0 && <div style={{ padding: 20, fontSize: 12, color: "var(--fg-subtle)" }}>Nessun utente</div>}
+                {pageUsers.map((u) => {
+                  const sel = u.id === selected?.id;
+                  const step = profileProgress(u);
+                  return (
+                    <Link key={u.id} href={qs({ sel: u.id })} className="adm-tr adm-users-row" aria-current={sel ? "true" : undefined}>
+                      <Box />
+                      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                        <Avatar email={u.email} name={u.name} />
+                        <div style={{ minWidth: 0 }}>
+                          <div className="adm-ellipsis" title={u.email} style={{ color: "var(--fg)", fontWeight: 500 }}>{u.email}</div>
+                          <div className="adm-ellipsis" title={u.name ?? undefined} style={{ color: "var(--fg-subtle)", fontSize: 11 }}>{u.name ?? "—"}</div>
+                        </div>
+                      </div>
+                      <span className={`adm-pill ${u.emailVerified ? "good" : "warn"}`} style={{ padding: "3px 9px", fontSize: 10.5, justifySelf: "start" }}><span className="dot" />{u.emailVerified ? "Verificata" : "In attesa"}</span>
+                      <div><TierChip tier={u.tier} /></div>
+                      <div style={{ display: "grid", gap: 5 }}><ProfileProgress step={step} /><BillingReadiness user={u} /></div>
+                      <Toggle on={!!u.preferences && u.preferences.autoApplyMode !== "off"} />
+                      <div className="adm-num" style={{ color: "var(--fg)", fontWeight: 600, textAlign: "center" }}>{u._count.applications}</div>
+                      <div className="adm-num" style={{ color: "var(--fg-muted)", fontSize: 11.5, lineHeight: 1.3 }}>{fmt2(u.lastLoginAt)}</div>
+                      <div className="adm-ellipsis" style={{ color: "var(--fg-muted)", fontSize: 11.5 }}>{source(u.signupReferrer, u.signupUtmSource)}</div>
+                      <ChevronRight size={14} aria-hidden />
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           <div className="adm-pager" style={{ paddingTop: 10, fontSize: 11.5, color: "var(--fg-subtle)", flexShrink: 0 }}>
@@ -232,7 +266,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
 
         {/* Pannello dettaglio */}
         {selected && (
-          <div className="adm-card">
+          <div className="adm-card adm-users-details">
             <div style={{ display: "flex", gap: 10, alignItems: "flex-start", flexShrink: 0 }}>
               <Avatar email={selected.email} name={selected.name} size={46} />
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -240,7 +274,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
                 <div style={{ fontSize: 11.5, color: "var(--fg-muted)" }}>{selected.name ?? "—"}</div>
                 <span className={`adm-pill ${selected.emailVerified ? "good" : "warn"}`} style={{ marginTop: 5, padding: "3px 9px", fontSize: 10.5 }}><span className="dot" />{selected.emailVerified ? "Verificata" : "In attesa"}</span>
               </div>
-              <X size={14} style={{ color: "var(--fg-subtle)" }} />
+
             </div>
 
             <HScroll className="adm-tabs" role="tablist" ariaLabel="Dettaglio utente" style={{ marginTop: 12, borderBottom: "1px solid var(--border-ds)", flexShrink: 0 }}>
@@ -300,7 +334,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
               </PSection>
               </>)}
               {tab === "overview" && (<>
-              <AutoApplyReadiness user={selected} />
+              <AutoApplyReadiness user={selected} profileHasContent={matcherProfileHasContent} />
               <PSection title="Stato e attività">
                 <KV k="Profilo" v={<ProfileProgress step={profileProgress(selected)} wide />} />
                 <KV k="Onboarding concluso" v={selected.onboardedAt ? fmt2(selected.onboardedAt) : "Non completato"} />
@@ -411,17 +445,18 @@ function ApplicationStatusSummary({ counts }: { counts: Array<{ status: string; 
   );
 }
 
-function AutoApplyReadiness({ user }: { user: BillingReadinessUser & { emailVerified: Date | null; onboardedAt: Date | null; suspendedAt: Date | null; preferences: { autoApplyMode: string; rolesJson: string | null } | null; cvProfile: { id: string } | null; _count: { cvDocuments: number } } }) {
-  let text = "Profilo pronto. Gli invii restano soggetti ai controlli di consenso, billing e limiti del worker.";
-  let tone = "good";
-  if (user.suspendedAt) { text = "In pausa: l'account è sospeso."; tone = "bad"; }
-  else if (!user.emailVerified) { text = "In attesa: email da verificare."; tone = "warn"; }
-  else if (!adminBillingReadiness(user).confirmed) { text = adminBillingReadiness(user).detail; tone = "warn"; }
-  else if (!user.onboardedAt) { text = "In attesa: onboarding non completato."; tone = "warn"; }
-  else if (!user.preferences) { text = "In attesa: mancano le preferenze di candidatura."; tone = "warn"; }
-  else if (user.preferences.autoApplyMode === "off") { text = "In pausa: l'utente ha disattivato l'auto-apply."; tone = "neutral"; }
-  else if (!user.cvProfile && user._count.cvDocuments === 0) { text = "In attesa: manca il CV da usare per le candidature."; tone = "warn"; }
-  else if (arr(user.preferences.rolesJson).length === 0) { text = "In attesa: manca almeno un ruolo desiderato."; tone = "warn"; }
+function AutoApplyReadiness({ user, profileHasContent }: { user: AutoApplySelectionAccount & { privacyConsentAt: Date | null }; profileHasContent?: boolean }) {
+  const issues = autoApplySelectionIssues(user, profileHasContent);
+  const text = issues.length
+    ? issues.map((issue) => AUTO_APPLY_SELECTION_LABELS[issue]).join(" · ")
+    : user.preferences?.autoApplyMode === "hybrid"
+      ? "Ricerca ibrida: serve conferma per ogni candidatura."
+      : !user.privacyConsentAt
+        ? "Ricerca automatica: invio bloccato finché manca il consenso privacy."
+        : "Prerequisiti di selezione presenti. Annunci, quota e canale di invio vanno ancora verificati.";
+  const tone = issues.includes("suspended") ? "bad"
+    : issues.includes("mode") ? "neutral"
+      : issues.length || !user.privacyConsentAt ? "warn" : "neutral";
   return (
     <PSection title="Prontezza auto-apply">
       <span className={`adm-pill ${tone}`} style={{ width: "fit-content", maxWidth: "100%", whiteSpace: "normal", lineHeight: 1.5, padding: "4px 8px", fontSize: 10.5 }}><span className="dot" />{text}</span>

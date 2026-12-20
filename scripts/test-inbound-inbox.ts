@@ -116,8 +116,8 @@ async function testPage(messages: InboxMessage[]) {
       getRecruiterReplies: async (userId: string) => { assert.equal(userId, "owner"); return 3; },
       getDraftReplies: async (userId: string) => { assert.equal(userId, "owner"); return 0; },
     },
-    "lucide-react": new Proxy({}, { get: (_t, name) => String(name) }),
     "./inbox.css": {},
+    "./inbox-summary": { InboxSummary: "InboxSummary" },
   });
   const page = await api.default();
   const find = (node: any, type: unknown): any => {
@@ -130,9 +130,21 @@ async function testPage(messages: InboxMessage[]) {
   assert.ok(view, "Inbox renders the mailbox view");
   assert.equal(view.props.gmailConnected, false);
   assert.equal(view.props.messages.length, messages.length, "No Gmail connection must not blank the inbox or discard cached Gmail");
-  const stat = (key: string) => find(page.props.children, "section")?.props.children.find((d: any) => d.props["data-stat"] === key);
+  const summary = find(page, "InboxSummary");
+  assert.ok(summary, "Inbox renders the customer metrics");
+  const Summary = loadModule("src/app/(app)/inbox/inbox-summary.tsx", {
+    "react/jsx-runtime": jsx,
+    "lucide-react": { FilePenLine: "FilePenLine", Mail: "Mail", MessageSquareReply: "MessageSquareReply" },
+    "@/components/ui-premium/peak-kpi": { PeakKpiCard: "PeakKpiCard" },
+  }).InboxSummary;
+  const stats = Summary(summary.props);
+  assert.equal(stats.type, "section");
+  assert.deepEqual(Array.from(stats.props.children, (row: any) => row.props.id), ["inbox-replies", "inbox-unread", "inbox-drafts"]);
+  assert.deepEqual(
+    Array.from(stats.props.children, (row: any) => row.props.value),
+    ["3", "2", "0"],
+  );
   assert.ok(find(page, "AppTopbar"), "Inbox has the standard top bar");
-  assert.ok(stat("replies") && stat("unread") && stat("drafts"), "Replies, unread and drafts are separate stats");
   authenticated = false;
   await assert.rejects(api.default(), /redirect:\/login\?next=\/inbox/);
   assert.equal(messageCalls, 1, "No inbox query before auth");
@@ -157,6 +169,14 @@ function componentDependencies(react: unknown, router: unknown, fetch: unknown) 
       "@/components/inbox-message-translation": loadModule("src/components/inbox-message-translation.tsx", {
         react, "react/jsx-runtime": jsx, "lucide-react": { Languages: () => null },
       }),
+      "@/components/ui-premium/ai-prompt-composer": {
+        AiPromptComposer: ({ value, onChange, onSubmit, placeholder, ariaLabel, submitLabel, disabled, submitDisabled, readOnly, maxLength, footerActions }: any) =>
+          React.createElement("div", { className: "pm-composer" },
+            React.createElement("textarea", { value, onChange: (e: any) => onChange?.(e.target.value), placeholder, "aria-label": ariaLabel, disabled, readOnly, maxLength }),
+            React.createElement("button", { type: "button", disabled: disabled || submitDisabled, onClick: onSubmit }, submitLabel),
+            footerActions,
+          ),
+      },
       "@/lib/inbox-message": presentation,
     },
     globals: { fetch, URLSearchParams },
@@ -221,7 +241,7 @@ async function testInteractions(messages: InboxMessage[]) {
       return [states[index], (value: any) => { states[index] = typeof value === "function" ? value(states[index]) : value; }];
     },
     useRef(initial: any) { const index = cursor++; return states[index] ?? (states[index] = { current: initial }); },
-    useMemo: (factory: () => unknown) => factory(), useEffect() {},
+    useMemo: (factory: () => unknown) => factory(), useEffect() {}, useLayoutEffect() {},
     useTransition: () => [false, (callback: () => void) => callback()],
   };
   const deps = componentDependencies(react, { refresh: () => { refreshCalls++; } }, (url: string, options: any) => {

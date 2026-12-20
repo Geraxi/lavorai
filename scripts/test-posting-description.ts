@@ -50,6 +50,23 @@ async function main() {
   }))!;
   assert.ok(lv.includes("We ship weekly") && lv.includes("TypeScript"));
 
+  // Recruitee detail restores actual requirements, not a board-level guess.
+  const rc = { source: "recruitee", url: "https://acme.recruitee.com/o/analista-dati", externalId: "123", sourceSlug: "acme", description: "x".repeat(2000) };
+  const offer = { id: 123, status: "published", description: "<p>Per il team dati</p>", requirements: "<p>SQL e PostgreSQL</p>" };
+  assert.equal(postingDescriptionUrl(rc), "https://acme.recruitee.com/api/offers/analista-dati");
+  assert.equal(postingDescriptionUrl({ ...rc, url: "https://acme.recruitee.com.example/o/analista-dati" }), null);
+  assert.equal(postingDescriptionUrl({ ...rc, sourceSlug: "different" }), null);
+  assert.equal(descriptionFromDetail("recruitee", JSON.stringify({ offer: { ...offer, status: "closed" } }), "123"), null);
+  assert.equal(descriptionFromDetail("recruitee", JSON.stringify({ offer }), "456"), null);
+  const rcFilled = await fillMissingDescriptions([rc], { limit: 1, fetchImpl: async (u, init) => {
+    assert.equal(u, "https://acme.recruitee.com/api/offers/analista-dati");
+    assert.equal(init?.method ?? "GET", "GET");
+    assert.equal(init?.redirect, "error");
+    return ok(JSON.stringify({ offer }));
+  } });
+  assert.equal(rcFilled.length, 1);
+  assert.ok(rc.description.includes("SQL e PostgreSQL"));
+
   // Failures are null, never throw.
   const ref = { source: "workable", url: "https://apply.workable.com/a/j/B/", externalId: "B", sourceSlug: "a" };
   assert.equal(await fetchPostingDescription(ref, { fetchImpl: async () => new Response("", { status: 404 }) }), null);

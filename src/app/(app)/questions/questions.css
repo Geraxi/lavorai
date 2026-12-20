@@ -92,3 +92,37 @@
 /* Ghost borders were white-alpha only (invisible on the light theme). */
 .lavorai-app-shell :is(.qa-waiting, .qa-secondary, .qa-start) { border-color: var(--pm-line-strong); }
 .qa-blocked-list, .qa-blocked-list li, .qa-blocked-list a { min-width: 0; max-width: 100%; }
+
+/* Real lists may be much longer than a viewport. Keep one page scroller,
+   wrap the text, and keep navigation above the paginated results. */
+.lavorai-app-shell .qa-page { min-inline-size: 0; max-inline-size: min(1200px, 100%); }
+.lavorai-app-shell .qa-layout,
+.lavorai-app-shell .qa-focus-layout { grid-template-columns: minmax(0, 1fr) minmax(215px, 26%); }
+.qa-page :is(.qa-aside-card, .qa-context, .qa-context > div, .qa-focus-aside, .qa-question, .qa-row-body, .qa-toolbar, .qa-search input) { min-inline-size: 0; }
+.qa-page :is(.qa-question, .qa-context, .qa-focus-main h2, .qa-privacy, .qa-category-progress) { overflow-wrap: anywhere; }
+.qa-page .qa-question small,
+.qa-page .qa-context :is(strong,small) { overflow: visible; white-space: normal; text-overflow: initial; }
+.qa-page .qa-context a { max-inline-size: min(100%, 360px); }
+.qa-page .qa-row-body { padding-inline-end: 18px; }
+.qa-page .qa-focus-layout,
+.qa-page .qa-context { min-inline-size: 0; }
+.qa-page .qa-search { min-inline-size: min(210px, 100%); max-inline-size: 100%; }
+.qa-page .qa-tabs { max-inline-size: 100%; }
+.qa-page .qa-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 10px; font-size: 12px; color: var(--qa-muted); }
+.qa-pagination > div { display: flex; align-items: center; gap: 8px; }
+.qa-pagination .qa-secondary { display: grid; place-items: center; width: 36px; padding: 0; }
+.qa-pagination .qa-secondary:disabled { opacity: .48; }
+.lavorai-app-shell .qa-category-progress { margin-top: 11px; }
+@media (max-width: 1100px) {
+  .lavorai-app-shell .qa-layout,
+  .lavorai-app-shell .qa-focus-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .qa-page .qa-context { flex-wrap: wrap; }
+  .qa-pagination .qa-secondary { min-width: 44px; min-height: 44px; }
+  .lavorai-app-shell .qa-page .qa-tabs { flex-wrap: wrap; }
+  .lavorai-app-shell .qa-page .qa-tabs button { white-space: normal; }
+}
+.qa-page .qa-header { flex-wrap: wrap; }
+.qa-page .qa-waiting { max-inline-size: 100%; white-space: normal; }
+.qa-page :is(.qa-options label, .qa-related, .qa-blocked-list) { overflow-wrap: anywhere; }

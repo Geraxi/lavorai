@@ -11,6 +11,8 @@
  * by the Recruitee adapter (HTTP apply), not by this probe.
  */
 
+import { greenhouseCanonicalFormUrl, greenhouseJobUrl } from "./greenhouse-form-url";
+
 export type FormProbeResult =
   | { status: "present"; detail: string }
   | { status: "missing"; detail: string }
@@ -19,11 +21,11 @@ export type FormProbeResult =
 const UA = "LavorAIBot/1.0 (+https://lavorai.it; form-probe)";
 const TIMEOUT_MS = 8_000;
 
-async function getText(url: string): Promise<{ ok: boolean; status: number; finalUrl: string; body: string }> {
+async function getText(url: string, redirect: RequestRedirect = "follow"): Promise<{ ok: boolean; status: number; finalUrl: string; body: string }> {
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml" },
-      redirect: "follow",
+      redirect,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const body = await response.text();
@@ -64,7 +66,10 @@ function bodyLooksLikePersonioForm(body: string): boolean {
 }
 
 function bodyLooksLikeGreenhouseForm(body: string): boolean {
-  return /name=["']first_name["']/.test(body) && /name=["']email["']/.test(body);
+  const html = body.replace(/<!--[\s\S]*?-->|<(script|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "");
+  const fields = html.match(/<input\b[^>]*>/gi) ?? [];
+  const has = (pattern: RegExp) => fields.some((input) => pattern.test(input));
+  return has(/\s(?:id|name)=["']first[_-]name["']/i) && has(/\s(?:id|name)=["']email["']/i);
 }
 
 /** Probe whether a public apply form is reachable without opening Playwright. */
@@ -106,15 +111,32 @@ export async function probePortalForm(
   }
 
   if (adapterId === "greenhouse") {
-    const res = await fetchText(jobUrl.includes("/apply") ? jobUrl : `${jobUrl.replace(/\/$/, "")}/apply`);
-    if (!res.ok) return { status: "unknown", detail: `greenhouse_http_${res.status}` };
-    if (!/greenhouse\.io/i.test(res.finalUrl)) {
-      return { status: "unknown", detail: `greenhouse_redirect:${res.finalUrl}` };
+    const target = greenhouseJobUrl(jobUrl);
+    if (!target) return { status: "unknown", detail: "greenhouse_unrecognized_job_url" };
+    const canonical = new URL(greenhouseCanonicalFormUrl(jobUrl)!);
+    const legacy = new URL(target.url);
+    legacy.pathname = canonical.pathname + "/apply";
+    legacy.hash = "";
+    const fetchGreenhouse = fetchText === getText ? (url: string) => getText(url, "error") : fetchText;
+    let detail = "greenhouse_form_not_in_html";
+    for (const candidate of new Set([canonical.toString(), legacy.toString()])) {
+      const res = await fetchGreenhouse(candidate);
+      if (!res.ok) {
+        detail = `greenhouse_http_${res.status}`;
+        continue;
+      }
+      const resolved = greenhouseJobUrl(res.finalUrl);
+      if (!resolved || resolved.id !== target.id || resolved.board !== target.board) {
+        detail = "greenhouse_job_route_mismatch";
+        continue;
+      }
+      if (bodyLooksLikeGreenhouseForm(res.body)) {
+        return { status: "present", detail: `greenhouse_form:${res.finalUrl}` };
+      }
+      detail = "greenhouse_form_not_in_html";
     }
-    if (bodyLooksLikeGreenhouseForm(res.body)) {
-      return { status: "present", detail: `greenhouse_form:${res.finalUrl}` };
-    }
-    return { status: "unknown", detail: "greenhouse_form_not_in_html" };
+    // A non-200 or JS-only HTML is inconclusive, never proof the job is closed.
+    return { status: "unknown", detail };
   }
 
   return { status: "unknown", detail: `no_probe_for_${adapterId}` };

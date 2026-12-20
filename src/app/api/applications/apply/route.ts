@@ -19,6 +19,7 @@ import { recordConversionEvent } from "@/lib/conversion-events";
 import { AnalyticsEvent } from "@/lib/analytics";
 import { ACTIVATION_MESSAGES, getActivationReadiness } from "@/lib/activation-readiness";
 import { isAtsTestJobSource } from "@/lib/ats-test-capability";
+import { findClosedJobIds, JOB_CLOSED_NOT_QUEUED_MESSAGE } from "@/lib/apply-liveness-precheck";
 import { isSkippedPortalUrl } from "@/lib/ats-skip-hosts";
 import { materialPreparationRequestJson } from "@/lib/application-material-preparation";
 
@@ -213,6 +214,12 @@ export async function POST(request: NextRequest) {
         },
         { status: 409 },
       );
+    }
+
+    // A posting that is already gone is reported now instead of becoming a
+    // queued row that fails minutes later (and marks the job closed for everyone).
+    if ((await findClosedJobIds([{ id: job.id, url: job.url }])).has(job.id)) {
+      return NextResponse.json({ error: "job_closed", message: JOB_CLOSED_NOT_QUEUED_MESSAGE }, { status: 409 });
     }
 
     // --- Resolve application session ---

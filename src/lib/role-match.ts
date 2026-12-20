@@ -134,13 +134,14 @@ function wantsInternship(roles: string[], seniority?: string | null): boolean {
  * Internship / intern / stage / tirocinio / working-student titles match
  * only when the selected role or seniority itself asks for internships.
  */
+export const roleTokenKey = (token: string) => ENGINEER_SYNONYMS.has(token) ? "#engineer" : stem(token);
+
 export function titleMatchesRole(title: string, role: string, seniority?: string | null): boolean {
   if (isInternshipTitle(title) && !wantsInternship([role], seniority)) return false;
   const roleTokens = significantTokens(role);
   if (roleTokens.length === 0) return isInternshipTitle(title) && wantsInternship([role], seniority);
-  const key = (t: string) => (ENGINEER_SYNONYMS.has(t) ? "#engineer" : stem(t));
-  const titleStems = new Set(tokenize(title).map(key));
-  return roleTokens.every((rt) => titleStems.has(key(rt)));
+  const titleStems = new Set(tokenize(title).map(roleTokenKey));
+  return roleTokens.every((rt) => titleStems.has(roleTokenKey(rt)));
 }
 
 /** True se almeno uno dei ruoli combacia col titolo. */

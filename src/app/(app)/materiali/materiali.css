@@ -108,6 +108,8 @@
 .mat-cv-paper > span { display: block; margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid #dfe7e5; color: #58736c; font-family: Arial, sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .mat-cv-paper > div { color: #28343a; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; font-size: 13px; }
 .mat-preview-fallback, .mat-job-paper { min-height: 100%; padding: 40px 32px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
+.mat-preview-gen { align-items: center; padding: 28px 20px; }
+.mat-preview-gen .pm-gen { max-width: 360px; }
 .mat-preview-fallback > svg, .mat-job-paper > svg { color: #189e83; }
 .mat-preview-fallback h3, .mat-job-paper h3 { margin: 16px 0 6px; font-size: 20px; line-height: 1.2; }
 .mat-preview-fallback p, .mat-job-paper p { max-width: 480px; margin: 0; color: #59666a; line-height: 1.6; font-size: 13px; }

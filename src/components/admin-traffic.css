@@ -1,0 +1,53 @@
+.adm-traffic-workspace, .adm-traffic-rankings { display:grid; gap:12px; align-items:start; min-inline-size:0; }
+.adm-root .adm-traffic-map-panel, .adm-root .traffic-ranking-card { min-inline-size:0; padding:14px; }
+.traffic-panel-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; margin-block-end:10px; }
+.traffic-panel-heading h2 { font-size:15px; line-height:1.3; font-weight:650; color:var(--fg); margin:0; }
+.traffic-panel-heading p, .traffic-panel-heading > span { margin:2px 0 0; font-size:12px; color:var(--fg-muted); }
+.traffic-modes { display:flex; align-items:center; gap:3px; padding:3px; background:var(--bg-sunken); border:1px solid var(--border-ds); border-radius:8px; max-inline-size:100%; }
+.traffic-modes button { display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:5px 8px; min-height:30px; border-radius:6px; color:var(--fg-muted); white-space:nowrap; font-size:12px; }
+.traffic-modes button[aria-pressed=true] { background:hsl(var(--primary)/.12); color:var(--fg); font-weight:650; }
+.traffic-country-table { border-collapse:collapse; width:100%; font-size:13px; table-layout:auto; }
+.traffic-country-table th, .traffic-country-table td { text-align:end; padding:6px 7px; border-block-end:1px solid var(--border-ds); }
+.traffic-country-table thead th { color:var(--fg-muted); font-weight:500; font-size:12px; }
+.traffic-country-table th:first-child { text-align:start; min-width:0; }
+.traffic-country-table td { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.traffic-country-table tbody th { color:var(--fg); font-weight:570; overflow-wrap:anywhere; }
+.traffic-country-name { display:flex; align-items:center; gap:7px; min-inline-size:0; }
+.traffic-country-flag {
+  position:relative; flex:none; display:inline-grid; place-items:center;
+  inline-size:23px; block-size:16px; overflow:hidden; border-radius:3px;
+  background:var(--bg-sunken); color:var(--fg-muted); font:600 9px/1 system-ui,sans-serif;
+}
+.traffic-country-flag img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:var(--bg-sunken); }
+.traffic-country-flag img[hidden] { display:none !important; }
+.traffic-country-table small { display:block; font-size:11px; color:var(--fg-muted); margin-block-start:2px; }
+.traffic-country-pager { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-block-start:7px; color:var(--fg-muted); font-size:12px; }
+.traffic-country-pager > div { display:flex; gap:4px; }
+.traffic-country-pager .adm-btn { min-inline-size:32px; justify-content:center; }
+.traffic-country-pager .adm-btn:disabled { opacity:.45; }
+.traffic-globe { position:relative; isolation:isolate; block-size:clamp(280px,44dvh,400px); min-inline-size:0; border:1px solid var(--border-ds); border-radius:8px; overflow:hidden; }
+.traffic-empty { font-size:12px; color:var(--fg-muted); margin:8px 0; }
+.adm-root .adm-traffic-ranking-row { grid-template-columns:minmax(0,1fr) max-content max-content minmax(22px,.29fr)!important; min-inline-size:0; gap:7px; margin-inline:0; padding:5px 0; font-size:12px; }
+.adm-traffic-ranking-label { overflow-wrap:anywhere; min-inline-size:0; }
+.traffic-ranking-more { margin-block-start:5px; }
+.traffic-ranking-more summary { cursor:pointer; padding:4px 0; color:var(--fg-muted); width:fit-content; font-size:12px; }
+@media (min-width:760px) and (max-width:1199px) { .adm-traffic-rankings { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (min-width:1200px) { .adm-traffic-workspace { grid-template-columns:minmax(0,1.28fr) minmax(0,1fr); } }
+@media (max-width:600px) {
+  .traffic-modes button, .traffic-country-pager .adm-btn, .traffic-ranking-more summary { min-height:40px; }
+  .traffic-ranking-more summary { line-height:32px; }
+  .traffic-country-table th, .traffic-country-table td { padding-inline:4px; }
+  .adm-root .adm-traffic-ranking-row { grid-template-columns:minmax(0,1fr) max-content max-content!important; }
+  .traffic-ranking-meter { display:none; }
+}
+
+/* Open on the globe and the readable table together. List and regions stay optional. */
+.traffic-geo-layout { min-width:0; }
+.traffic-geo-list { min-width:0; }
+.traffic-geo-layout.has-globe { display:grid; gap:12px; align-items:start; }
+.traffic-geo-layout.has-globe .traffic-globe { block-size:clamp(150px,23dvh,184px); }
+@media (min-width:760px) {
+  .traffic-geo-layout.has-globe { grid-template-columns:minmax(0,1.22fr) minmax(0,1fr); align-items:center; }
+  .traffic-geo-layout.has-globe .traffic-globe { grid-column:2; grid-row:1; block-size:clamp(220px,41dvh,310px); }
+  .traffic-geo-layout.has-globe .traffic-geo-list { grid-column:1; grid-row:1; align-self:start; }
+}

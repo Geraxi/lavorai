@@ -25,6 +25,7 @@ import { prisma } from "@/lib/db";
 import { getUserInboxAddress } from "@/lib/inbound/service";
 import { portalRecipient } from "@/lib/portal-recipient";
 import { optimizeCV } from "@/lib/claude";
+import { PREPARED_MATERIALS_REVIEW_MESSAGE, resolvePreparedMaterialsReuse } from "@/lib/prepared-application-reuse";
 import {
   generateCoverLetterDocx,
   generateOptimizedCVDocx,
@@ -332,48 +333,21 @@ async function processApplicationRun(
   let cvBuffer: Buffer = Buffer.alloc(0);
   let clBuffer: Buffer = Buffer.alloc(0);
 
-  // Reuse prepared documents on retry so a prior AI spend is not repeated.
-  const reusePrepared =
-    !atsTestAuth &&
-    typeof app.cvDocxPath === "string" &&
-    app.cvDocxPath.length > 0 &&
-    typeof app.coverLetterPath === "string" &&
-    app.coverLetterPath.length > 0;
+  // A retry can reuse the previously prepared artifacts, but must never
+  // substitute new or placeholder materials for a saved application.
+  const materials = atsTestAuth
+    ? { kind: "new" as const }
+    : await resolvePreparedMaterialsReuse(app, readUserFile);
+  if (materials.kind === "review") {
+    await markFailed(applicationId, PREPARED_MATERIALS_REVIEW_MESSAGE, workToken);
+    return;
+  }
 
   try {
-    let reused = false;
-    if (reusePrepared) {
-      const existingCv = await readUserFile(app.cvDocxPath!).catch(() => Buffer.alloc(0));
-      const existingCl = await readUserFile(app.coverLetterPath!).catch(() => Buffer.alloc(0));
-      if (existingCv.length > 0 && existingCl.length > 0) {
-        cvPath = app.cvDocxPath!;
-        clPath = app.coverLetterPath!;
-        cvBuffer = existingCv;
-        clBuffer = existingCl;
-        result = {
-          optimizedCV: {
-            fullName: app.user.name ?? "Candidate",
-            targetRole: app.job.title,
-            email: app.user.email,
-            phone: "",
-            location: "",
-            linkedinUrl: null,
-            summary: "",
-            experiences: [],
-            education: [],
-            skills: { technical: [], soft: [], tools: [] },
-            languages: [],
-          },
-          coverLetter: "(reused)",
-          atsScore: 0,
-          suggestions: [],
-        };
-        reused = true;
-        console.log(`[worker] ${applicationId} reusing prepared CV/CL (skip optimizeCV)`);
-      }
-    }
-
-    if (!reused) {
+    if (materials.kind === "reuse") {
+      ({ cvPath, clPath, cvBuffer, clBuffer } = materials);
+      console.log(`[worker] ${applicationId} reusing prepared CV/CL (skip optimizeCV)`);
+    } else {
       // 1. OpenAI: ottimizza CV + cover letter per questo job specifico
       const coverLetterHints = coverLetterHintsFor(app.user.email, {
         title: app.job.title,
@@ -597,7 +571,8 @@ async function processApplicationRun(
   }
   }
 
-  if (!result || !cvPath || !clPath) {
+  const coverLetterText = materials.kind === "reuse" ? materials.coverLetterText : result?.coverLetter;
+  if (coverLetterText === undefined || !cvPath || !clPath) {
     await markFailed(applicationId, "Documenti candidatura non generati.", workToken);
     return;
   }
@@ -608,11 +583,15 @@ async function processApplicationRun(
     data: {
       status: "ready_to_apply",
       ...renewLeaseData(),
-      atsScore: result.atsScore,
-      suggestionsJson: JSON.stringify(result.suggestions),
+      // Omitting these fields preserves the existing score (including null),
+      // suggestions, and letter on reuse; no synthetic optimization result.
+      ...(result ? {
+        atsScore: result.atsScore,
+        suggestionsJson: JSON.stringify(result.suggestions),
+        coverLetterText,
+      } : {}),
       cvDocxPath: cvPath,
       coverLetterPath: clPath,
-      coverLetterText: result.coverLetter,
       cvPdfPath,
       cvLanguage: jobLang,
     },
@@ -775,7 +754,7 @@ async function processApplicationRun(
       jobUrl: adapterUrl,
       cvPath,
       clPath,
-      coverLetterText: result.coverLetter,
+      coverLetterText,
       userId: app.userId,
       userEmail: app.user.email,
       userName: app.user.name,
@@ -1338,7 +1317,7 @@ async function processApplicationRun(
       clBuffer,
       cvPdfPath,
       cvLanguage: jobLang,
-      coverLetterText: result.coverLetter,
+      coverLetterText,
       trackingToken,
     }).catch((err) => {
       console.error(`[worker] ${applicationId} recruiter delivery state unavailable`);

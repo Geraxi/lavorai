@@ -36,6 +36,7 @@ import {
   BAMBOOHR_COMPANIES,
 } from "./ats-companies";
 import type { JobListItem } from "@/lib/adzuna";
+import { shouldResetRecruiteeCatalogueEvidence } from "@/lib/recruitee-form-capability";
 import { backfillTruncatedDescriptions } from "./description-backfill";
 import { DESCRIPTION_TRUNCATED_LEN } from "./posting-description";
 
@@ -221,9 +222,24 @@ async function upsertJobs(items: JobListItem[]): Promise<number> {
   const batchSize = 20;
   for (let i = 0; i < items.length; i += batchSize) {
     const batch = items.slice(i, i + batchSize);
+    // Recruitee board feeds do not prove form shape, but wiping evidence on
+    // every sync left all open rows unclassified while closed CLI stamps stuck.
+    // Only reset when URL/identity changed, the row was closed, or capability
+    // is already closed/unknown.
+    const recruiteeIds = batch.filter((j) => j.source === "recruitee").map((j) => j.externalId);
+    const existingRecruitee = recruiteeIds.length
+      ? await prisma.job.findMany({
+          where: { source: "recruitee", externalId: { in: recruiteeIds } },
+          select: { externalId: true, url: true, applicationFormCapability: true, closedAt: true },
+        })
+      : [];
+    const recruiteeByExternalId = new Map(existingRecruitee.map((row) => [row.externalId, row]));
     await Promise.all(
       batch.map(async (j) => {
         const published = { ...await publishedEmailFields(j), ...publishedWebsiteFields(j) };
+        const resetRecruitee =
+          j.source === "recruitee" &&
+          shouldResetRecruiteeCatalogueEvidence(recruiteeByExternalId.get(j.externalId), j.url);
         return prisma.job
           .upsert({
             where: {
@@ -233,9 +249,9 @@ async function upsertJobs(items: JobListItem[]): Promise<number> {
               },
             },
             update: {
-              // Board feeds do not prove the current application form. Invalidate
-              // old evidence before changing any Recruitee metadata/URL.
-              ...(j.source === "recruitee" ? {publicationVerifiedAt:null,applicationFormCapability:null,catalogueCheckedAt:null} : {}),
+              ...(resetRecruitee
+                ? { publicationVerifiedAt: null, applicationFormCapability: null, catalogueCheckedAt: null }
+                : {}),
               title: j.title,
               company: j.company,
               location: j.location,

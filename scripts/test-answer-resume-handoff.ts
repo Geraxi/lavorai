@@ -1,3 +1,5 @@
+import * as uncertainSubmission from "../src/lib/uncertain-submission";
+import * as materialPreparation from "../src/lib/application-material-preparation";
 import * as customerRollout from "../src/lib/customer-rollout";
 /**
  * Answer-resumption handoffs: a skip-list (Ashby) answers_claimed row must
@@ -187,6 +189,8 @@ function loadWorker(opts: {
   };
   const mocks: Record<string, unknown> = {
     "./customer-rollout": customerRollout,
+    "@/lib/application-material-preparation": materialPreparation,
+    "@/lib/uncertain-submission": uncertainSubmission,
     "@/lib/application-pause": { applicationsPaused: () => false, assertApplicationsRunning: () => undefined },
     "@/lib/ai-usage": { withAiUsageContext: (_ctx: unknown, run: () => unknown) => run() },
     "@/lib/db": { prisma },
@@ -298,6 +302,29 @@ async function main() {
   );
   assertReleasedHandoff(missing, CONTINUATION_PROOF_MISSING_MESSAGE);
   assert.equal(missing.submitConfirmation, "NOT_SUBMITTED");
+
+  // Recruitee pauses write a needsUserInput canaryLog; that must not block handoff.
+  const recruiteeCanary = makeRow({
+    status: "needs_answers",
+    answerContinuationJson: null,
+    submitConfirmation: "NEEDS_ANSWERS",
+    job: { ...makeRow().job, url: "https://affideaitaly.recruitee.com/o/nurse" },
+    canaryLog: JSON.stringify({
+      needsUserInput: true,
+      questions: ["Have you worked night shifts?"],
+      at: new Date().toISOString(),
+    }),
+  });
+  assert.equal(
+    await queueAnswerContinuation({
+      applicationId: recruiteeCanary.id,
+      userId: recruiteeCanary.userId,
+      proofDigest: "d".repeat(64),
+      expectedAnswersJson: recruiteeCanary.userProvidedAnswersJson,
+    }, fakeLockedDb(recruiteeCanary)),
+    "continuation_proof_missing",
+  );
+  assertReleasedHandoff(recruiteeCanary, CONTINUATION_PROOF_MISSING_MESSAGE);
 
   const unparseable = makeRow({
     status: "needs_answers",

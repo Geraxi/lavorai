@@ -1,4 +1,5 @@
 import { cleanHtmlText } from "./html-clean";
+import { canonicalRecruiteeOffer } from "../recruitee-form-capability";
 
 /**
  * Full description of one posting from the board's public (no-auth) detail
@@ -23,7 +24,7 @@ export interface PostingRef {
 }
 
 export const DESCRIPTION_SOURCES = new Set([
-  "workable", "smartrecruiters", "breezy", "greenhouse", "ashby", "lever",
+  "workable", "smartrecruiters", "breezy", "greenhouse", "ashby", "lever", "recruitee",
 ]);
 
 /** Strip HTML and cap for storage. Scoring reads this full text. */
@@ -45,6 +46,13 @@ export function needsFullDescription(text: string | null | undefined): boolean {
 
 export function postingDescriptionUrl(job: PostingRef): string | null {
   const slug = job.sourceSlug?.trim();
+  if (job.source === "recruitee") {
+    const canonical = canonicalRecruiteeOffer(job.url);
+    if (!canonical || !job.externalId.trim()) return null;
+    const url = new URL(canonical);
+    if (slug && url.hostname !== `${slug}.recruitee.com`) return null;
+    return `${url.origin}/api/offers/${encodeURIComponent(url.pathname.split("/")[2])}`;
+  }
   if (job.source === "workable") {
     const m = job.url.match(/apply\.workable\.com\/([^/?#]+)\/j\/([^/?#]+)/);
     const account = slug || m?.[1]; const code = m?.[2] || job.externalId;
@@ -90,7 +98,11 @@ export function jobPostingLdDescription(html: string): string | null {
 export function descriptionFromDetail(source: string, body: string, externalId?: string): string | null {
   let html: string | null = null;
   try {
-    if (source === "workable") {
+    if (source === "recruitee") {
+      const offer = (JSON.parse(body) as { offer?: { id?: number | string; status?: string; description?: string; requirements?: string } }).offer;
+      if (!offer || !externalId || String(offer.id ?? "") !== externalId || offer.status !== "published") return null;
+      html = [offer.description, offer.requirements].filter((v) => typeof v === "string" && v.trim()).join("\n");
+    } else if (source === "workable") {
       const d = JSON.parse(body) as { description?: string; requirements?: string; benefits?: string };
       html = [d.description, d.requirements, d.benefits].filter((v) => typeof v === "string" && v.trim()).join("\n");
     } else if (source === "smartrecruiters") {
@@ -158,7 +170,7 @@ export async function fetchPostingDescriptionResult(
     const load = async (): Promise<DescriptionFetchBody> => {
       const res = await fetchImpl(url, {
         headers: { "User-Agent": UA, Accept: job.source === "breezy" ? "text/html" : "application/json" },
-        redirect: job.source === "breezy" ? "manual" : "follow",
+        redirect: job.source === "recruitee" ? "error" : job.source === "breezy" ? "manual" : "follow",
         signal: AbortSignal.timeout(opts.timeoutMs ?? 8_000),
       });
       const retryAfterMs = parseRetryAfterMs(res.headers.get("retry-after"));

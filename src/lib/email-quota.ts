@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { applicationsPaused } from "@/lib/application-pause";
 import { prisma } from "@/lib/db";
 import { isScheduledUserNotificationKind, scheduledUserNotificationsHeld } from "@/lib/user-notification-guard";
@@ -27,19 +28,19 @@ function limits(): { daily: number; monthly: number } {
 
 function dayStart(): Date {
   const d = new Date();
-  d.setHours(0, 0, 0, 0);
+  d.setUTCHours(0, 0, 0, 0);
   return d;
 }
 
 function monthStart(): Date {
   const d = new Date();
-  d.setDate(1);
-  d.setHours(0, 0, 0, 0);
+  d.setUTCDate(1);
+  d.setUTCHours(0, 0, 0, 0);
   return d;
 }
 
 /** Ritorna { allowed, reason } — allowed=false se siamo oltre il limite. */
-export async function canSendEmail(): Promise<{
+export async function canSendEmail(db: Pick<Prisma.TransactionClient, "emailLog"> = prisma): Promise<{
   allowed: boolean;
   reason: string | null;
   today: number;
@@ -49,8 +50,8 @@ export async function canSendEmail(): Promise<{
 }> {
   const { daily, monthly } = limits();
   const [today, month] = await Promise.all([
-    prisma.emailLog.count({ where: { createdAt: { gte: dayStart() } } }),
-    prisma.emailLog.count({ where: { createdAt: { gte: monthStart() } } }),
+    db.emailLog.count({ where: { createdAt: { gte: dayStart() } } }),
+    db.emailLog.count({ where: { createdAt: { gte: monthStart() } } }),
   ]);
   if (today >= daily) {
     return {
@@ -107,6 +108,75 @@ export type EmailKind =
   | "trial_extension"
   | "other";
 
+// Only promotional reminders use these stricter guards. Essential access,
+// billing, screening questions, privacy and application mail keep their path.
+const GROWTH_KINDS: EmailKind[] = [
+  "onboarding_nudge", "upgrade_nudge", "weekly_digest",
+  "trial_ending", "trial_ended", "trial_day_3", "trial_day_6",
+  "checkout_recovery", "checkout_feedback",
+];
+const GROWTH_DAY_CAP = 20;
+const LOCAL_DAILY_RESERVE = 25;
+const LOCAL_MONTHLY_RESERVE = 100;
+const GROWTH_GAP_MS = 400;
+const GROWTH_COOLDOWN_MS = 60_000;
+type SendResult = { sent: boolean; reason: string | null };
+let growthTail: Promise<unknown> = Promise.resolve();
+let growthCooldownUntil = 0;
+
+function declineGrowth(reason: string): SendResult {
+  return { sent: false, reason };
+}
+
+/** A conservative app-side budget, not the Resend team's live usage. */
+async function sendGrowthEmail(kind: EmailKind, to: string, sendFn: () => Promise<void>): Promise<SendResult> {
+  const operation = growthTail.then(async () => {
+    if (Date.now() < growthCooldownUntil) return declineGrowth("growth_provider_cooldown");
+    let accepted = false;
+    try {
+      return await prisma.$transaction(async (tx) => {
+        // Serialize only growth sends across cron, admin and server instances.
+        // On contention elsewhere, let the candidate's existing cadence expire or retry later.
+        const [row] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(1735274851, 20261217) AS locked`;
+        if (!row?.locked) return declineGrowth("growth_lock_busy");
+        const q = await canSendEmail(tx);
+        if (!q.allowed || q.today >= q.daily - LOCAL_DAILY_RESERVE || q.month >= q.monthly - LOCAL_MONTHLY_RESERVE) {
+          return declineGrowth("growth_quota_reserved");
+        }
+        const todayGrowth = await tx.emailLog.count({
+          where: { kind: { in: GROWTH_KINDS }, createdAt: { gte: dayStart() } },
+        });
+        if (todayGrowth >= GROWTH_DAY_CAP) return declineGrowth("growth_daily_cap");
+
+        try {
+          await sendFn();
+          accepted = true;
+          await tx.emailLog.create({ data: { kind, to } });
+          return { sent: true, reason: null };
+        } catch (error) {
+          if (accepted) throw error;
+          const message = error instanceof Error ? error.message : "";
+          if (/(?:\b429\b|rate.?limit|daily_quota_exceeded|monthly_quota_exceeded)/i.test(message)) {
+            growthCooldownUntil = Date.now() + GROWTH_COOLDOWN_MS;
+            console.warn("[email-quota] growth provider throttled");
+            return declineGrowth("growth_provider_cooldown");
+          }
+          return declineGrowth("growth_provider_error");
+        } finally {
+          // Keep the lock across the short pause so different instances cannot burst.
+          await new Promise<void>((resolve) => setTimeout(resolve, GROWTH_GAP_MS));
+        }
+      }, { maxWait: 2_000, timeout: 12_000 });
+    } catch {
+      console.warn(accepted ? "[email-quota] accepted growth email could not be logged" : "[email-quota] growth guard unavailable");
+      // Do not immediately replay a message that the provider already accepted.
+      return accepted ? { sent: true, reason: null } : declineGrowth("growth_guard_unavailable");
+    }
+  });
+  growthTail = operation.catch(() => undefined);
+  return operation;
+}
+
 /** Marca un'email come effettivamente consegnata per il tracking quota. */
 export async function recordEmailSent(
   kind: EmailKind,
@@ -134,10 +204,11 @@ export async function sendWithinQuota(
   if (isScheduledUserNotificationKind(kind) && scheduledUserNotificationsHeld().held) {
     return { sent: false, reason: "user_notifications_held" };
   }
+  if (GROWTH_KINDS.includes(kind)) return sendGrowthEmail(kind, to, sendFn);
   const q = await canSendEmail();
   if (!q.allowed) {
     console.warn(
-      `[email-quota] SKIP ${kind} → ${to} (${q.reason}; today=${q.today}/${q.daily} month=${q.month}/${q.monthly})`,
+      `[email-quota] SKIP ${kind} (${q.reason}; today=${q.today}/${q.daily} month=${q.month}/${q.monthly})`,
     );
     return { sent: false, reason: q.reason };
   }

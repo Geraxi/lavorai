@@ -1,3 +1,4 @@
+import "@/components/ui-premium/peak-kpi.css";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/design/app-shell";
 import { CommandPalette } from "@/components/design/command-palette";
@@ -6,7 +7,8 @@ import { UserPopup } from "@/components/user-popup";
 import { OnboardingBanner } from "@/components/onboarding-banner";
 import { UpgradePrompt } from "@/components/upgrade-prompt";
 import { TrialBanner } from "@/components/trial-banner";
-import { isApplicationAccessPaused, requiresPaymentMethodBeforeApp, trialState } from "@/lib/billing";
+import { trialState } from "@/lib/billing";
+import { appActivationRedirect } from "@/lib/onboarding-access";
 import { CoverageWarning } from "@/components/coverage-warning";
 import { getCurrentUser } from "@/lib/session";
 import { effectiveTier } from "@/lib/billing";
@@ -39,8 +41,11 @@ export default async function AppLayout({
     return null;
   }
 
-  if (!isAdmin(user.email) && isApplicationAccessPaused(user)) redirect("/trial-expired");
-  if (!isAdmin(user.email) && requiresPaymentMethodBeforeApp(user)) redirect("/start-membership");
+  // Value-first activation gate: unverified / trial-expired / unpaid /
+  // un-onboarded users are guided to the correct next step before they can use
+  // the app. Single source of truth in onboarding-access.ts; admins bypass.
+  const activationRedirect = appActivationRedirect(user);
+  if (activationRedirect) redirect(activationRedirect);
 
   const tier = effectiveTier(user);
   const trial = trialState(user);
@@ -60,6 +65,7 @@ export default async function AppLayout({
         Vai al contenuto principale
       </a>
       <AppShell
+        sidePanel={isAdmin(user.email) ? <AdminAssistant /> : undefined}
         sidebarProps={{
           // Conteggi NON forniti dal server: la sidebar fetcha
           // /api/sidebar-stats via SWR dopo il primo paint.
@@ -103,8 +109,6 @@ export default async function AppLayout({
         <UpgradePrompt />
         {children}
       </AppShell>
-      {/* Assistente AI admin: pannello globale, si apre dalla voce in sidebar */}
-      {isAdmin(user.email) && <AdminAssistant />}
       <CommandPalette />
       <UserPopup />
     </>

@@ -55,6 +55,10 @@
     {
       "path": "/api/cron/recruitee-catalogue",
       "schedule": "50 */4 * * *"
+    },
+    {
+      "path": "/api/cron/adzuna-liveness-sweep",
+      "schedule": "*/10 * * * *"
     }
   ]
 }
