@@ -13,9 +13,9 @@ hierarchy. One token set, two palettes, driven by the existing `data-theme` swit
 - **A11y:** text on glass meets WCAG AA (surfaces stay opaque enough); visible `:focus-visible`.
 
 ## Canvas (page background)
-- Light: layered soft radial pastels (violet / sky / peach / mint) over `#f4f6fb`.
-- Dark: faint deep pastels over `#0a0b10`.
-- Token `--glass-canvas`. The WebGL aurora veil is dimmed so the gradient leads.
+- Light: layered soft radial washes (cool slate-blue + mint) over a near-white base — calm and brand-aligned, no pink/lavender cast.
+- Dark: faint deep washes (navy + teal + green) over `#0a0b10`.
+- Token `--glass-canvas`, painted on the app shell; `.lavorai-main` stays transparent so it shows through behind the glass cards.
 
 ## Surfaces (glass)
 | token | light | dark |

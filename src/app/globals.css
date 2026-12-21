@@ -93,7 +93,7 @@
     /* ── Mo-glass tokens (dark) — see DESIGN.mo-glass.md ─────────────── */
     --glass-canvas:
       radial-gradient(1000px 720px at 100% 0%, #1b2b52 0%, transparent 56%),
-      radial-gradient(900px 720px at 2% 96%, #3a1c36 0%, transparent 56%),
+      radial-gradient(900px 720px at 2% 96%, #10313a 0%, transparent 56%),
       radial-gradient(880px 720px at 100% 100%, #0f3b30 0%, transparent 56%),
       linear-gradient(150deg, #0c1020 0%, #0a0b12 48%, #0a1310 100%);
     --glass-surface: rgba(255, 255, 255, 0.055);
@@ -181,10 +181,10 @@
 
     /* ── Mo-glass tokens (light) — see DESIGN.mo-glass.md ────────────── */
     --glass-canvas:
-      radial-gradient(880px 680px at 100% 0%, #e4daff 0%, transparent 52%),
-      radial-gradient(820px 640px at 0% 100%, #ffdfce 0%, transparent 54%),
-      radial-gradient(840px 660px at 100% 100%, #c9f1dc 0%, transparent 54%),
-      linear-gradient(135deg, #ded4f8 0%, #d9e6f7 48%, #d6efe8 100%);
+      radial-gradient(880px 680px at 100% 0%, #dce7f4 0%, transparent 52%),
+      radial-gradient(820px 640px at 0% 100%, #d7efe1 0%, transparent 54%),
+      radial-gradient(840px 660px at 100% 100%, #e4ecf4 0%, transparent 54%),
+      linear-gradient(135deg, #e9eef4 0%, #e8eef2 48%, #e8f1ec 100%);
     --glass-surface: rgba(255, 255, 255, 0.72);
     --glass-surface-2: rgba(255, 255, 255, 0.86);
     --glass-hairline: rgba(17, 24, 39, 0.07);
