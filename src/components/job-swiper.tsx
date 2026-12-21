@@ -277,7 +277,7 @@ export function JobSwiper({ jobs, total = jobs.length }: { jobs: DiscoverJob[]; 
               action={<span className="workspace-chip">{Math.min(queue.length - 1, 3)}</span>} />
             {queue.length > 1 ? <div className="discover-queue-list">
               {queue.slice(1, 4).map(job => <button key={job.id} type="button" className="discover-queue" onClick={() => setDetailJob(job)}>
-                <CompanyLogo company={job.company} color={companyColor(job.company ?? "")} url={job.url} size={34} rounded={10} />
+                <CompanyLogo company={job.company ?? job.title} color={companyColor(job.company ?? "")} url={job.url} size={34} rounded={10} />
                 <span className="discover-queue-body">
                   <span className="discover-queue-heading"><strong>{job.title}</strong>{job.matchScore != null && <span className="workspace-chip" title={tr("Match stimato dal CV", "Estimated CV match")}>{job.matchScore}%</span>}</span>
                   <small>{job.company ?? "—"} · {job.location ?? tr("Sede non indicata", "Location not specified")}</small>

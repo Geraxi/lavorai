@@ -751,15 +751,59 @@
   .dash {
     display: flex;
     flex-direction: column;
-    flex: 1 0 auto;
+    /* Shrinkable so a short viewport (≈900px laptop) fits without a sliver of
+       page scroll; on taller viewports flex-grow still fills to the bottom. */
+    flex: 1 1 auto;
+    min-block-size: 0;
   }
   .dash > .dash-grid {
-    flex: 1 1 auto;
-    grid-template-rows: minmax(240px, 1fr) auto;
+    flex: 1 1 auto; min-block-size: 0;
+    /* Share the gained height across BOTH rows so the bottom cards grow too,
+       instead of the chart row swallowing all of it. */
+    grid-template-rows: minmax(220px, 1.08fr) minmax(210px, 1fr);
   }
   /* Let the first-row panels use the gained height instead of pinning to a
      short min; the chart column already flexes its bars to fill. */
   .dash-grid > .dash-trend { min-block-size: 0; }
+
+  /* ── Bottom row fills too ───────────────────────────────────────────────
+     Recent applications: the list breathes into the taller card (and scrolls
+     only if the extra rows exceed it on a short viewport). Your CV: the
+     summary stretches and centres so the card reads as full. */
+  .dash-grid > :is(.dash-activity, .dash-cv-panel) { align-self: stretch; display: flex; flex-direction: column; }
+  .dash-activity > .pm-list {
+    flex: 1 1 auto; min-block-size: 0;
+    display: flex; flex-direction: column; justify-content: space-between;
+    overflow-y: auto;
+  }
+  .dash-cv-panel > .dash-cv-summary-card { flex: 1 1 auto; display: flex; min-block-size: 0; }
+  /* The CV card becomes a centred document preview that fills the taller panel:
+     a large A4-proportioned thumbnail (flex-sized so it scales with the card,
+     from a short laptop to a tall monitor) with the identity and action under it. */
+  .dash .dash-cv-panel .dash-cv-trigger {
+    flex: 1 1 auto; min-block-size: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: clamp(10px, 2vh, 18px); text-align: center; padding: 16px;
+  }
+  .dash .dash-cv-panel .dash-cv-summary-layout {
+    flex: 1 1 auto; min-block-size: 0; inline-size: auto;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  }
+  /* Explicit height drives the width via aspect-ratio (reliable, unlike a
+     flex-grown height); height tiers below enlarge it on taller viewports. */
+  .dash .dash-cv-panel .dash-cv-thumb {
+    flex: none; inline-size: auto; block-size: 112px; aspect-ratio: 1 / 1.32;
+  }
+  .dash .dash-cv-panel .dash-cv-thumb-paper { padding: 14px 13px; gap: 5px; }
+  .dash .dash-cv-panel .dash-cv-thumb-name { font-size: 14px; }
+  .dash .dash-cv-panel .dash-cv-thumb-role { font-size: 10.5px; }
+  .dash .dash-cv-panel .dash-cv-thumb-line {
+    font-size: 8.5px; margin-block-start: 6px; padding-block-start: 6px; -webkit-line-clamp: 7;
+  }
+  .dash .dash-cv-panel .dash-cv-identity-text { flex: none; justify-items: center; text-align: center; gap: 3px; }
+  .dash .dash-cv-panel .dash-cv-identity-text strong { font-size: 16px; }
+  .dash .dash-cv-panel .dash-cv-identity-text span,
+  .dash .dash-cv-panel .dash-cv-identity-text .dash-cv-count { font-size: 12.5px; }
   /* Activity feed shares row 1 with the (flexing) chart, so it also stretches.
      Make it fill its card: the list breathes into the height and the pager
      settles at the bottom, so the card reads as full rather than gapped. */
@@ -771,4 +815,16 @@
      rows apart. */
   .dash-feed .pm-activity-body { flex: 1 1 auto; }
   .dash-feed .pm-activity-pagination { margin-block-start: auto; }
+}
+
+/* Taller viewports: enlarge the CV document preview so it fills the roomier
+   card, while the compact base above keeps short laptops clip-free. */
+@media (min-width: 1101px) and (min-height: 980px) {
+  .dash .dash-cv-panel .dash-cv-thumb { block-size: 166px; }
+  .dash .dash-cv-panel .dash-cv-thumb-name { font-size: 16px; }
+  .dash .dash-cv-panel .dash-cv-thumb-role { font-size: 12px; }
+  .dash .dash-cv-panel .dash-cv-thumb-line { font-size: 9.5px; -webkit-line-clamp: 9; }
+}
+@media (min-width: 1101px) and (min-height: 1140px) {
+  .dash .dash-cv-panel .dash-cv-thumb { block-size: 200px; }
 }
