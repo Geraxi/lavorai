@@ -29,9 +29,15 @@ export function priceIdToTier(priceId: string): Tier | null {
     const configured = process.env[envName];
     return Boolean(configured) && priceId === configured;
   };
-  if (match("STRIPE_PRICE_ID_PRO") || match("STRIPE_PRICE_ID_PRO_ANNUAL")) return "pro";
-  if (match("STRIPE_PRICE_ID_PRO_PLUS") || match("STRIPE_PRICE_ID_PRO_PLUS_ANNUAL")) return "pro_plus";
-  return null;
+  if (!priceId) return null;
+  const legacyMatch = (envName: string) =>
+    process.env[envName]?.split(",").some((id) => id.trim() === priceId) ?? false;
+  const pro = match("STRIPE_PRICE_ID_PRO") || match("STRIPE_PRICE_ID_PRO_ANNUAL")
+    || legacyMatch("STRIPE_LEGACY_PRICE_IDS_PRO");
+  const proPlus = match("STRIPE_PRICE_ID_PRO_PLUS") || match("STRIPE_PRICE_ID_PRO_PLUS_ANNUAL")
+    || legacyMatch("STRIPE_LEGACY_PRICE_IDS_PRO_PLUS");
+  // Unknown or ambiguously configured IDs must not grant a paid tier.
+  return pro === proPlus ? null : pro ? "pro" : "pro_plus";
 }
 
 /**
