@@ -248,7 +248,7 @@ function FormCard({
         </form>
 
         <p className="mt-6 text-center text-xs text-muted-foreground">
-          7 giorni di Pro gratis, poi €19.99/mese. Carta richiesta per
+          7 giorni di Pro gratis, poi €29,99/mese. Carta richiesta per
           iniziare; rinnovo al termine salvo disdetta.
         </p>
       </CardContent>

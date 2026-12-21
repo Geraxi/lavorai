@@ -234,7 +234,7 @@ function TierCard({
       try {
         const { trackConversion } = await import("@/components/tracking-pixels");
         trackConversion("InitiateCheckout", {
-          value: tier === "pro_plus" ? 39.99 : 19.99,
+          value: TIERS[tier].price,
           currency: "EUR",
           content_name: tier,
         });
@@ -289,7 +289,7 @@ function TierCard({
       </div>
       <div style={{ marginTop: 8, display: "flex", alignItems: "baseline", gap: 6 }}>
         <span style={{ fontSize: 28, fontWeight: 600, letterSpacing: "-0.02em" }}>
-          {cfg.priceDisplay}
+          {cfg.priceDisplay.replace(".", ",")}
         </span>
         {cfg.priceSuffix ? (
           <span style={{ fontSize: 13, color: "var(--fg-muted)" }}>

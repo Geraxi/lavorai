@@ -275,7 +275,7 @@ export default function AutoCandidaturaPage() {
             },
             {
               q: "Quanto costa?",
-              a: "La prova Pro dura 7 giorni dalla registrazione, con carta richiesta e rinnovo al termine salvo disdetta. Poi Pro costa €19,99/mese per 50 candidature e Pro+ €39,99/mese per candidature illimitate, coda prioritaria e Founder Coach. Disdici quando vuoi.",
+              a: "La prova Pro dura 7 giorni dalla registrazione, con carta richiesta e rinnovo al termine salvo disdetta. Poi Pro costa €29,99/mese per 50 candidature e Pro+ €49,99/mese per candidature illimitate, coda prioritaria e Founder Coach. Disdici quando vuoi.",
             },
             {
               q: "Cosa succede se voglio candidarmi solo ad alcuni annunci?",

@@ -130,8 +130,7 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
                         letterSpacing: "-0.01em",
                       }}
                     >
-                      {cfg.name} · {cfg.priceDisplay}
-                      {cfg.priceSuffix}
+                      {cfg.name}
                     </div>
                     <p
                       style={{
@@ -140,7 +139,9 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
                         marginTop: 4,
                       }}
                     >
-                      {trial.status === "active" && trial.endsAt
+                      {user.stripeSubscriptionId && tier !== "free"
+                        ? "Consulta la tariffa e il rinnovo nel portale di pagamento."
+                        : trial.status === "active" && trial.endsAt
                         ? `Prova gratuita attiva fino al ${trial.endsAt.toLocaleDateString("it-IT", { day: "numeric", month: "long" })}: fino a 5 candidature al giorno, CV e lettera su misura. Verifica stato e condizioni dell’abbonamento nella sezione pagamento.`
                         : trial.status === "ended"
                           ? "La prova Pro è terminata: vedi offerte e risposte, ma nessuna candidatura viene inviata. Con Pro riparti da dove ti eri fermato."

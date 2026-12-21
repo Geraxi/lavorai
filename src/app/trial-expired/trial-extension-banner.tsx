@@ -27,8 +27,8 @@ export function trialExtensionBannerCopy(p: TrialExtensionBannerProps) {
       ? `Activate it now and LavorAI runs again for 7 days, until ${p.endsLabel}, and can send applications for you (up to 5 a day).`
       : `Attivala ora e LavorAI riparte per 7 giorni, fino a ${p.endsLabel}, e può inviare candidature per te (fino a 5 al giorno).`,
     card: en
-      ? "As with every LavorAI trial, a card is required: you add it through Stripe on the next page. Nothing is charged during the 7 days. When the week ends, the plan you chose renews automatically and is charged (Pro is €19.99/month) unless you cancel before then."
-      : "Come per ogni prova LavorAI, serve una carta: la aggiungi tramite Stripe nella pagina successiva. Nei 7 giorni non ti addebitiamo nulla. Alla fine della settimana il piano scelto si rinnova automaticamente con addebito (Pro costa €19,99/mese), salvo disdetta prima della scadenza.",
+      ? "As with every LavorAI trial, a card is required: you add it through Stripe on the next page. Nothing is charged during the 7 days. When the week ends, the plan you chose renews automatically and is charged (Pro is €29.99/month) unless you cancel before then."
+      : "Come per ogni prova LavorAI, serve una carta: la aggiungi tramite Stripe nella pagina successiva. Nei 7 giorni non ti addebitiamo nulla. Alla fine della settimana il piano scelto si rinnova automaticamente con addebito (Pro costa €29,99/mese), salvo disdetta prima della scadenza.",
     checklistTitle: en ? "Also worth doing:" : "Ti conviene anche:",
     checklist,
     cta: en ? "Activate the free week" : "Attiva la settimana gratuita",

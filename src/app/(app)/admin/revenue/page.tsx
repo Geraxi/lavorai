@@ -17,7 +17,7 @@ export default async function RevenuePage({ searchParams }: { searchParams?: Pro
     <div className="adm-page">
       <GrowthHeader title="Revenue" query={query} />
       <div className="adm-revenue-kpis">
-        <Kpi label="MRR attuale" value={`€${m.mrr.toLocaleString("it-IT", { maximumFractionDigits: 2 })}`} sub="Solo subscription Stripe attive" tone="good" icon={<CircleDollarSign size={15} />} />
+        <Kpi label="MRR a listino" value={`€${m.mrr.toLocaleString("it-IT", { maximumFractionDigits: 2 })}`} sub="Stima a prezzi correnti, non incassi Stripe" tone="good" icon={<CircleDollarSign size={15} />} />
         <Kpi label="Paganti attivi" value={m.activePaid.length} sub={`${activePro} Pro · ${activePlus} Pro+`} icon={<CreditCard size={15} />} />
         <Kpi label="Checkout avviati" value={checkout} sub={m.period.label} icon={<ReceiptText size={15} />} />
         <Kpi label="Pagamenti riusciti" value={purchases} sub="Eventi payment success nel periodo" icon={<TrendingUp size={15} />} />

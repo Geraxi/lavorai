@@ -41,7 +41,7 @@ export function UpgradeReady({ metrics }: { metrics: Metrics }) {
 export function OverviewKpis({ metrics }: { metrics: Metrics }) {
   const trialing = metrics.users.filter((u) => u.trialEndsAt && u.trialEndsAt > new Date()).length;
   return <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0,1fr))", gap: 12 }}>
-    <Kpi label="MRR attuale" value={`€${metrics.mrr.toLocaleString("it-IT", { maximumFractionDigits: 2 })}`} sub={`${metrics.activePaid.length} abbonamenti Stripe attivi · storico in raccolta`} icon={<Users size={15} />} tone="good" />
+    <Kpi label="MRR a listino" value={`€${metrics.mrr.toLocaleString("it-IT", { maximumFractionDigits: 2 })}`} sub={`${metrics.activePaid.length} abbonamenti Stripe attivi · storico in raccolta`} icon={<Users size={15} />} tone="good" />
     <Kpi label="Nuovi utenti" value={metrics.currentUsers.length} sub={`${metrics.previousSignups} nel periodo precedente`} icon={<Users size={15} />} />
     <Kpi label="Attivazione" value={`${metrics.activationRate.toFixed(1)}%`} sub={`${metrics.activationUsers.length} utenti: verificati + CV + setup + candidatura`} icon={<CheckCircle2 size={15} />} tone="good" />
     <Kpi label="Trial attive" value={trialing} sub="Utenti in prova Pro" icon={<Users size={15} />} />

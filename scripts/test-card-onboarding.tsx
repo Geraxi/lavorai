@@ -11,6 +11,7 @@ import { encode } from "next-auth/jwt";
 import Stripe from "stripe";
 import { z } from "zod";
 import * as billing from "../src/lib/billing";
+import { priceIdToTier, tierToPriceId } from "../src/lib/stripe";
 import * as access from "../src/lib/onboarding-access";
 import * as card from "../src/lib/stripe-subscription-access";
 import * as adminBilling from "../src/lib/admin-billing-readiness";
@@ -29,7 +30,7 @@ function loadModule(path: string, deps: Record<string, unknown>) {
   const module = { exports: {} as Record<string, any> };
   vm.runInNewContext(code, {
     module, exports: module.exports, Date, Map, Set, URL, URLSearchParams, Buffer, console, process,
-    require(id: string) { if(id === "@/lib/job-catalogue-policy") return cataloguePolicy; assert.ok(id in deps, `Unexpected dependency ${id} in ${path}`); return deps[id]; },
+    require(id: string) { if(id === "./users-layout.css") return {}; if(id === "@/lib/job-catalogue-policy") return cataloguePolicy; assert.ok(id in deps, `Unexpected dependency ${id} in ${path}`); return deps[id]; },
   }, { filename: path });
   return module.exports;
 }
@@ -105,6 +106,7 @@ const common: Record<string, any> = {
   "@/components/logo": { Logo: () => <span>LavorAI</span> },
   "react": React, "react/jsx-runtime": jsx, "next/server": { NextResponse }, "zod": { z },
   "next/navigation": { redirect, useRouter: () => ({ refresh() {} }) },
+  "next/link": { __esModule: true, default: ({ children, prefetch, ...props }: any) => <a {...props}>{children}</a> },
   "@/lib/session": { getCurrentUser: async () => user },
   "@/lib/auth": { auth: async () => user ? { user } : null },
   "@/lib/db": { prisma: db }, "@/lib/billing": billing, "@/lib/admin": admin,
@@ -165,18 +167,41 @@ async function main() {
 
   // Checkout can start BEFORE CV/profile/demo. It retains the exact signup deadline.
   let checkoutPayload: any;
+  const priceFixtures = {
+    price_pro_now: { amount: 2999, interval: "month" },
+    price_pro_plus_now: { amount: 4999, interval: "month" },
+    price_pro_year_now: { amount: 29900, interval: "year" },
+    price_pro_plus_year_now: { amount: 49900, interval: "year" },
+  } as const;
+  Object.assign(process.env, {
+    STRIPE_PRICE_ID_PRO: "price_pro_now",
+    STRIPE_PRICE_ID_PRO_PLUS: "price_pro_plus_now",
+    STRIPE_PRICE_ID_PRO_ANNUAL: "price_pro_year_now",
+    STRIPE_PRICE_ID_PRO_PLUS_ANNUAL: "price_pro_plus_year_now",
+    STRIPE_LEGACY_PRICE_IDS_PRO: "price_pro_old, price_pro_year_old, ",
+    STRIPE_LEGACY_PRICE_IDS_PRO_PLUS: "price_pro_plus_old,price_pro_plus_year_old",
+  });
+  assert.equal(priceIdToTier(""), null);
+  assert.equal(priceIdToTier("price_unknown"), null);
+  let priceOverride: Record<string, unknown> = {};
   let live: any[] = [];
   const stripeWebhooks = new Stripe("sk_test_offline_fixture_only").webhooks;
   let sub: any = {
     id: "sub_fixture", customer: "cus_fixture", status: "trialing", pause_collection: null,
     default_payment_method: null, pending_setup_intent: null, cancel_at_period_end: false,
     metadata: { userId: user.id, cardRequired: card.CARD_REQUIRED_CHECKOUT },
-    items: { data: [{ price: { id: "price_fixture" }, current_period_end: Math.floor(user.trialEndsAt.getTime() / 1000) }] },
+    items: { data: [{ price: { id: "price_pro_old" }, current_period_end: Math.floor(user.trialEndsAt.getTime() / 1000) }] },
   };
   let retrieveFailure = false;
   let subscriptionUpdates = 0;
   const stripeService = {
     webhooks: stripeWebhooks,
+    prices: { retrieve: async (id: keyof typeof priceFixtures) => {
+      const fixture = priceFixtures[id];
+      assert.ok(fixture, "Checkout must never retrieve a retired price");
+      return { active: true, currency: "eur", unit_amount: fixture.amount,
+        recurring: { interval: fixture.interval, interval_count: 1 }, ...priceOverride };
+    } },
     customers: { create: async () => ({ id: "cus_fixture" }) },
     subscriptions: { list: async () => ({ data: live }), retrieve: async (_id: string, opts: any) => {
       assert.equal(JSON.stringify(opts.expand), JSON.stringify(card.CARD_VERIFICATION_EXPAND));
@@ -186,14 +211,34 @@ async function main() {
     billingPortal: { sessions: { create: async () => ({ url: "https://fixture.invalid/portal" }) } },
     checkout: { sessions: { create: async (payload: any) => { checkoutPayload = payload; return { id: "cs_fixture", url: "https://fixture.invalid/checkout" }; } } },
   };
-  const stripeDeps = { stripe: () => stripeService, tierToPriceId: () => "price_fixture", priceIdToTier: () => "pro", ensureReferralCoupon: () => { throw new Error("No coupon allowed in this fixture"); } };
+  const stripeDeps = { stripe: () => stripeService, tierToPriceId, priceIdToTier, ensureReferralCoupon: () => { throw new Error("No coupon allowed in this fixture"); } };
   const checkout = loadModule("src/app/api/stripe/checkout/route.ts", { ...common, "@/lib/stripe": stripeDeps }).POST;
   user = { ...fresh(), emailVerified: null as any };
   assert.equal((await checkout(request())).status, 403);
   assert.equal(checkoutPayload, undefined);
   user = fresh(); ready = false;
   assert.equal((await checkout(request())).status, 200);
+  const initialCheckoutUser = user;
   const createdCheckout = checkoutPayload as any;
+  assert.equal(createdCheckout.line_items[0].price, "price_pro_now");
+  for (const [tier, interval, id] of [
+    ["pro", "month", "price_pro_now"], ["pro_plus", "month", "price_pro_plus_now"],
+    ["pro", "year", "price_pro_year_now"], ["pro_plus", "year", "price_pro_plus_year_now"],
+  ] as const) {
+    user = fresh();
+    assert.equal(priceIdToTier(id), tier);
+    assert.equal((await checkout(new NextRequest("https://fixture.invalid/api/stripe/checkout", {
+      method: "POST", body: JSON.stringify({ tier, interval }),
+    }))).status, 200);
+    assert.equal(checkoutPayload.line_items[0].price, id);
+  }
+  user = fresh(); checkoutPayload = undefined;
+  priceOverride = { unit_amount: 1999 };
+  assert.equal((await checkout(request())).status, 503);
+  assert.equal(checkoutPayload, undefined, "A stale catalog price cannot create a session");
+  assert.equal(user.stripeCustomerId, null, "Reject wrong prices before customer creation");
+  priceOverride = {};
+  user = initialCheckoutUser;
   assert.equal(createdCheckout.payment_method_collection, "always");
   assert.deepEqual(Array.from(createdCheckout.payment_method_types), ["card"]);
   assert.equal(createdCheckout.subscription_data.metadata.cardRequired, card.CARD_REQUIRED_CHECKOUT);
@@ -300,6 +345,22 @@ async function main() {
   const usedAt = (user as any).proTrialUsedAt;
   await sendEvent("customer.subscription.updated", sub);
   assert.equal((user as any).proTrialUsedAt, usedAt, "Duplicate events retain first-used time");
+
+  // Signed subscription updates after a price cutover keep old paid access.
+  sub.status = "active";
+  sub.default_payment_method = { id: "pm_fixture", type: "card", customer: "cus_fixture" };
+  for (const [id, tier] of [
+    ["price_pro_old", "pro"], ["price_pro_year_old", "pro"],
+    ["price_pro_plus_old", "pro_plus"], ["price_pro_plus_year_old", "pro_plus"],
+  ] as const) {
+    user = { ...fresh(), tier, stripeCustomerId: "cus_fixture", stripeSubscriptionId: sub.id, subscriptionStatus: "active" };
+    sub.items.data[0].price.id = id;
+    assert.equal((await sendEvent("customer.subscription.updated", sub)).status, 200);
+    assert.equal(user.tier, tier);
+    assert.equal(user.subscriptionStatus, "active");
+    assert.equal((user as any).stripePriceId, id);
+  }
+  sub.items.data[0].price.id = "price_pro_old";
 
   // Old deletion, failure and live-checkout replays must not replace a newer entitlement.
   user = { ...fresh(), tier: "pro", stripeCustomerId: "cus_fixture", stripeSubscriptionId: "sub_newer", subscriptionStatus: "active" };

@@ -190,7 +190,7 @@ const COPY = {
   cold: {
     title: (_used: number, _cap: number) =>
       "Più candidature su misura, sotto il tuo controllo",
-    body: "Prova Pro: 7 giorni dalla registrazione, fino a 5 candidature al giorno, con carta richiesta. Poi 50 candidature/mese, priorità sui portali supportati e cover letter personalizzata a €19,99/mese. Disdici quando vuoi.",
+    body: "Prova Pro: 7 giorni dalla registrazione, fino a 5 candidature al giorno, con carta richiesta. Poi 50 candidature/mese, priorità sui portali supportati e cover letter personalizzata a €29,99/mese. Disdici quando vuoi.",
     cta: "Prova Pro gratis",
   },
   warning: {
@@ -201,12 +201,12 @@ const COPY = {
   },
   viewOnly: {
     title: (_used: number, _cap: number) => "Free trial expired",
-    body: `La prova è terminata: LavorAI continua con ${freeWeeklyApplyQuota()} candidature gratuite ogni 7 giorni. Attiva Pro a €19,99/mese per riattivare tutte le funzionalità.`,
+    body: `La prova è terminata: LavorAI continua con ${freeWeeklyApplyQuota()} candidature gratuite ogni 7 giorni. Attiva Pro a €29,99/mese per riattivare tutte le funzionalità.`,
     cta: "Attiva Pro",
   },
   trialEnded: {
     title: (_used: number, _cap: number) => `La prova Pro è finita: ora hai ${freeWeeklyApplyQuota()} candidature gratuite ogni 7 giorni`,
-    body: "Attiva Pro per tornare a 50 candidature al mese e a tutte le funzionalità: €19,99/mese, disdici quando vuoi.",
+    body: "Attiva Pro per tornare a 50 candidature al mese e a tutte le funzionalità: €29,99/mese, disdici quando vuoi.",
     cta: "Riparti con Pro",
   },
   blocked: {

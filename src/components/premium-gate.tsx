@@ -25,7 +25,7 @@ export function PremiumGate({
 }) {
   const meta = FEATURE_LABELS[feature];
   const tier = TIERS.pro_plus;
-  // Italian formatting: "€39,99/mese" (catalog stores "€39.99" + "/ mese").
+  // Italian formatting: "€49,99/mese" (catalog stores "€49.99" + "/ mese").
   const price = `${tier.priceDisplay.replace(/(\d)\.(\d{2})\b/, "$1,$2")}${tier.priceSuffix.replace(/\/\s+/, "/")}`;
   return (
     <section className={`pm-card pm-gate${compact ? " is-compact" : ""}`} aria-labelledby={`gate-${feature}`}>

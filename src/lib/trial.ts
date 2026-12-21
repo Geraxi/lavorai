@@ -149,8 +149,8 @@ export async function runTrialNudges(opts?: { dryRun?: boolean }): Promise<Trial
           title: en ? "Your Pro trial is nearly over" : "La tua prova Pro sta per finire",
           greeting: f ? (en ? `Hi ${f},` : `Ciao ${f},`) : undefined,
           paragraphs: en
-            ? [`On <strong>${fmt(u.trialEndsAt, en)}</strong> your trial expires and platform features are locked until you subscribe.`, sent > 0 ? `So far LavorAI has sent <strong>${sent} ${sent === 1 ? "application" : "applications"}</strong> on your behalf. Keeping that running is €19.99 a month, cancel any time.` : "Keeping the engine running is €19.99 a month, cancel any time from Settings."]
-            : [`Il <strong>${fmt(u.trialEndsAt, en)}</strong> la prova scade e le funzionalità vengono bloccate finché non attivi un abbonamento.`, sent > 0 ? `Finora LavorAI ha inviato <strong>${sent} ${sent === 1 ? "candidatura" : "candidature"}</strong> a tuo nome. Continuare costa €19,99 al mese, disdici quando vuoi.` : "Continuare costa €19,99 al mese, disdici quando vuoi dalle Impostazioni."],
+            ? [`On <strong>${fmt(u.trialEndsAt, en)}</strong> your trial expires and platform features are locked until you subscribe.`, sent > 0 ? `So far LavorAI has sent <strong>${sent} ${sent === 1 ? "application" : "applications"}</strong> on your behalf. Keeping that running is €29.99 a month, cancel any time.` : "Keeping the engine running is €29.99 a month, cancel any time from Settings."]
+            : [`Il <strong>${fmt(u.trialEndsAt, en)}</strong> la prova scade e le funzionalità vengono bloccate finché non attivi un abbonamento.`, sent > 0 ? `Finora LavorAI ha inviato <strong>${sent} ${sent === 1 ? "candidatura" : "candidature"}</strong> a tuo nome. Continuare costa €29,99 al mese, disdici quando vuoi.` : "Continuare costa €29,99 al mese, disdici quando vuoi dalle Impostazioni."],
           cta: { label: en ? "Continue with Pro" : "Continua con Pro", url: pricing },
           secondary: { label: en ? "See what was sent" : "Vedi cosa è stato inviato", url: `${site()}/inbox` },
         })
@@ -164,7 +164,7 @@ export async function runTrialNudges(opts?: { dryRun?: boolean }): Promise<Trial
             ? ["Your free trial has expired. Subscribe to resume using LavorAI.", sent > 0 ? `During the trial LavorAI sent <strong>${sent} ${sent === 1 ? "application" : "applications"}</strong> for you. Pro picks up exactly where it left off.` : "Pro picks up exactly where the trial left off: 50 applications a month, CV and cover letter tailored to each one."]
             : ["La tua prova gratuita è scaduta. Attiva un abbonamento per tornare a utilizzare LavorAI.", sent > 0 ? `Durante la prova LavorAI ha inviato <strong>${sent} ${sent === 1 ? "candidatura" : "candidature"}</strong> per te. Con Pro riparte esattamente da dove si è fermato.` : "Con Pro riparte esattamente da dove si è fermato: 50 candidature al mese, CV e lettera su misura per ognuna."],
           highlights: [
-            { label: "Pro", value: en ? "€19.99 / month" : "€19,99 / mese" },
+            { label: "Pro", value: en ? "€29.99 / month" : "€29,99 / mese" },
             { label: en ? "Cancel" : "Disdetta", value: en ? "Any time, one click" : "Quando vuoi, un clic" },
           ],
           cta: { label: en ? "Restart with Pro" : "Riparti con Pro", url: pricing },

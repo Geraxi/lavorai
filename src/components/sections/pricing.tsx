@@ -266,7 +266,7 @@ function TierCard({ tier, interval, isEn }: { tier: TierConfig; interval: Billin
                 tier.highlight ? "text-foreground" : "text-foreground",
               )}
             >
-              {annual ? annual.priceDisplay : tier.priceDisplay}
+              {annual ? annual.priceDisplay : isEn ? tier.priceDisplay : tier.priceDisplay.replace(".", ",")}
             </span>
             {(annual || tier.priceSuffix) && (
               <span

@@ -274,10 +274,10 @@ async function main() {
     const it = trialExtensionBannerCopy({ locale: "it", endsLabel: "mercoledì 25 novembre", needsCv: true, needsAutoApply: false, needsConsent: true });
     assert.equal(it.title, "Hai un’altra settimana gratis");
     assert.equal(it.cta, "Attiva la settimana gratuita");
-    assert.match(it.card, /serve una carta/); assert.match(it.card, /€19,99\/mese/); assert.match(it.card, /si rinnova automaticamente con addebito/);
+    assert.match(it.card, /serve una carta/); assert.match(it.card, /€29,99\/mese/); assert.match(it.card, /si rinnova automaticamente con addebito/);
     assert.deepEqual(it.checklist.length, 2);
     const en = trialExtensionBannerCopy({ locale: "en", endsLabel: "Wednesday 25 November", needsCv: false, needsAutoApply: false, needsConsent: false });
-    assert.equal(en.title, "You have another free week"); assert.equal(en.checklist.length, 0); assert.match(en.card, /€19\.99\/month/);
+    assert.equal(en.title, "You have another free week"); assert.equal(en.checklist.length, 0); assert.match(en.card, /€29\.99\/month/);
   }
   console.log("trial-extension: ok");
 }

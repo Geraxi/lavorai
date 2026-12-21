@@ -139,8 +139,10 @@ export default function TerminiPage() {
               La finestra di prova Pro termina 7 giorni dopo la creazione dell&apos;account.
               Per accedere alla prova e completare il profilo è obbligatorio aggiungere una carta tramite Stripe.
               La configurazione del pagamento non riavvia né prolunga la finestra di prova.
-              Alla scadenza si rinnova il piano scelto, salvo disdetta: Pro (€19,99/mese,
-              50 candidature) o Pro+ (€39,99/mese, candidature illimitate).
+              Alla scadenza si rinnova il piano scelto, salvo disdetta. Per i nuovi abbonamenti,
+              Pro costa €29,99 al mese o €299 all&apos;anno (50 candidature al mese);
+              Pro+ costa €49,99 al mese o €499 all&apos;anno (candidature illimitate).
+              Le tariffe degli abbonamenti già attivi non cambiano.
               Stripe mostra prezzo, scadenza e condizioni prima della conferma;
               puoi gestire o cancellare l&apos;abbonamento dal portale Stripe.
             </p>

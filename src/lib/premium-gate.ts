@@ -30,7 +30,7 @@ export async function guardPremiumAPI(feature: PremiumFeature) {
           error: "payment_required",
           feature,
           message:
-            "Questa funzionalità è inclusa nel piano Pro+ (€39.99/mese). Vai a /pricing per attivarla.",
+            "Questa funzionalità è inclusa nel piano Pro+ (€49,99/mese). Vai a /pricing per attivarla.",
           upgradeUrl: "/pricing",
         },
         { status: 402 },

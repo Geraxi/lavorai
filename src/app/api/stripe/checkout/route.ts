@@ -82,6 +82,22 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Refuse to open checkout if a partial rollout points to a different
+    // price than the one the customer saw. Existing subscribers still go
+    // straight to the portal and never depend on the new price.
+    const checkoutValueCents = interval === "year"
+      ? ANNUAL_PRICING[tier === "pro_plus" ? "pro_plus" : "pro"].price * 100
+      : Math.round(TIERS[tier].price * 100);
+    const price = await s.prices.retrieve(priceId);
+    if (!price.active || price.currency !== "eur" || price.unit_amount !== checkoutValueCents
+      || price.recurring?.interval !== interval || price.recurring?.interval_count !== 1) {
+      console.error("[stripe/checkout] Checkout price does not match the catalog.", { tier, interval });
+      return NextResponse.json({
+        error: "pricing_mismatch",
+        message: "Il checkout è temporaneamente non disponibile. Riprova tra qualche minuto o scrivici.",
+      }, { status: 503 });
+    }
+
     // Ottieni (o crea) customer Stripe
     let customerId = user.stripeCustomerId;
     if (!customerId) {
@@ -139,10 +155,6 @@ export async function POST(request: NextRequest) {
       locale: "it",
     });
 
-    // Valore reale del prezzo scelto (mensile o annuale), non il listino mensile.
-    const checkoutValueCents = interval === "year"
-      ? ANNUAL_PRICING[tier === "pro_plus" ? "pro_plus" : "pro"].price * 100
-      : Math.round(TIERS[tier].price * 100);
     await recordConversionEvent(AnalyticsEvent.CHECKOUT_STARTED, {
       userId: user.id,
       plan: tier,

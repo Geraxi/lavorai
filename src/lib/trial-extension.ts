@@ -162,7 +162,7 @@ export function renderTrialExtensionEmail(c: ExtensionCandidate, endsAt: Date, e
         active
           ? `You activated your extra free week in the app: it runs <strong>until ${ends}</strong>.`
           : `Your free trial had ended, so we have reopened it for <strong>7 more days, until ${ends}</strong>.`,
-        "As with every LavorAI trial, a card is required: add it through Stripe to use the week. Nothing is charged during the 7 days. When the week ends, the plan you chose renews automatically and is charged (Pro is €19.99/month) unless you cancel before then. Stripe shows the exact date and price before you confirm.",
+        "As with every LavorAI trial, a card is required: add it through Stripe to use the week. Nothing is charged during the 7 days. When the week ends, the plan you chose renews automatically and is charged (Pro is €29.99/month) unless you cancel before then. Stripe shows the exact date and price before you confirm.",
         "Once it is active, LavorAI can look again for roles that match your profile and send applications for you (up to 5 a day).",
         todo.length ? "To get started:" : "Your profile is ready: applications can start on the next run.",
       ]
@@ -170,7 +170,7 @@ export function renderTrialExtensionEmail(c: ExtensionCandidate, endsAt: Date, e
         active
           ? `Hai attivato dall’app la tua settimana gratuita extra: è valida <strong>fino a ${ends}</strong>.`
           : `La tua prova gratuita era terminata: l’abbiamo riaperta per altri <strong>7 giorni, fino a ${ends}</strong>.`,
-        "Come per ogni prova LavorAI, serve una carta: aggiungila tramite Stripe per usare la settimana. Nei 7 giorni non ti addebitiamo nulla. Alla fine della settimana il piano scelto si rinnova automaticamente con addebito (Pro costa €19,99/mese), salvo disdetta prima della scadenza. Stripe ti mostra data e prezzo esatti prima della conferma.",
+        "Come per ogni prova LavorAI, serve una carta: aggiungila tramite Stripe per usare la settimana. Nei 7 giorni non ti addebitiamo nulla. Alla fine della settimana il piano scelto si rinnova automaticamente con addebito (Pro costa €29,99/mese), salvo disdetta prima della scadenza. Stripe ti mostra data e prezzo esatti prima della conferma.",
         "Una volta attivata, LavorAI può tornare a cercare offerte in linea con il tuo profilo e inviare candidature per te (fino a 5 al giorno).",
         todo.length ? "Per iniziare:" : "Il tuo profilo è pronto: le candidature possono partire dal prossimo giro.",
       ];

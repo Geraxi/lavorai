@@ -65,7 +65,7 @@ export default async function TrialExpiredPage({ searchParams }: { searchParams:
           </div>
           <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/5 px-5 py-4 text-left sm:min-w-48">
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Pro</p>
-            <p className="mt-1 text-2xl font-bold">€19,99<span className="text-sm font-normal text-muted-foreground">/mese</span></p>
+            <p className="mt-1 text-2xl font-bold">€29,99<span className="text-sm font-normal text-muted-foreground">/mese</span></p>
             <p className="mt-1 text-xs text-muted-foreground">Pagamento sicuro con Stripe</p>
           </div>
         </div>

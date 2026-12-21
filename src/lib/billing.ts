@@ -68,8 +68,8 @@ export const TIERS: Record<Tier, TierConfig> = {
   pro: {
     id: "pro",
     name: "Pro",
-    price: 19.99,
-    priceDisplay: "€19.99",
+    price: 29.99,
+    priceDisplay: "€29.99",
     priceSuffix: "/ mese",
     tagline: "50 candidature al mese con CV e lettera su misura.",
     monthlyApplications: 50,
@@ -94,8 +94,8 @@ export const TIERS: Record<Tier, TierConfig> = {
   pro_plus: {
     id: "pro_plus",
     name: "Pro+",
-    price: 39.99,
-    priceDisplay: "€39.99",
+    price: 49.99,
+    priceDisplay: "€49.99",
     priceSuffix: "/ mese",
     tagline: "Candidature senza limite, tutti i portali supportati e Founder Coach. Disdici quando vuoi.",
     monthlyApplications: "unlimited",
@@ -399,8 +399,8 @@ export type BillingInterval = "month" | "year";
 
 /** Prezzi annuali (EUR/anno). Nessuno sconto dichiarato: solo equivalente mensile. */
 export const ANNUAL_PRICING = {
-  pro: { price: 199, priceDisplay: "€199", monthlyEquivalentDisplay: { it: "€16,58", en: "€16.58" } },
-  pro_plus: { price: 399, priceDisplay: "€399", monthlyEquivalentDisplay: { it: "€33,25", en: "€33.25" } },
+  pro: { price: 299, priceDisplay: "€299", monthlyEquivalentDisplay: { it: "€24,92", en: "€24.92" } },
+  pro_plus: { price: 499, priceDisplay: "€499", monthlyEquivalentDisplay: { it: "€41,58", en: "€41.58" } },
 } as const;
 
 /** Qualsiasi valore diverso da "year" torna al mensile. */
