@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback, type FormEvent } from "react";
+import { useState, useRef, useEffect, type FormEvent, type CSSProperties } from "react";
 import { Icon } from "@/components/design/icon";
 
 interface Msg {
@@ -20,7 +20,7 @@ const SUGGESTIONS = [
 /**
  * Sidebar assistente AI per la dashboard admin. Chat con OpenAI che
  * riceve solo uno snapshot live aggregato della piattaforma (via /api/admin/
- * assistant). Pannello a destra, accessibile dal bordo della pagina.
+ * assistant). Floating panel a destra, toggle con bottone fisso.
  */
 export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}) {
   const [open, setOpen] = useState(false);
@@ -28,23 +28,6 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
-  const railTriggerRef = useRef<HTMLButtonElement>(null);
-  const openFromRail = () => {
-    openerRef.current = null;
-    setOpen(true);
-  };
-  const panelInputRef = useRef<HTMLInputElement>(null);
-  const close = useCallback(() => {
-    setOpen(false);
-    requestAnimationFrame(() => {
-      const opener = openerRef.current;
-      const railTrigger = railTriggerRef.current;
-      if (opener?.isConnected && opener.getClientRects().length) opener.focus();
-      else if (railTrigger?.getClientRects().length) railTrigger.focus();
-      else document.querySelector<HTMLElement>(".lavorai-mobile-topbar .lavorai-menu-btn")?.focus();
-    });
-  }, []);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -52,29 +35,12 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
 
   // Apertura dalla voce "Assistente AI" della sidebar (evento globale) + Esc per chiudere.
   useEffect(() => {
-    if (embedded) return;
-    const onOpen = (event: Event) => {
-      const opener = (event as CustomEvent<{ opener?: HTMLElement }>).detail?.opener;
-      openerRef.current = opener ?? null;
-      setOpen(true);
-    };
+    const onOpen = () => setOpen(true);
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     window.addEventListener("lavorai:admin-assistant", onOpen);
-    return () => window.removeEventListener("lavorai:admin-assistant", onOpen);
-  }, [embedded]);
-
-  useEffect(() => {
-    if (!open || embedded) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && event.target instanceof Element && event.target.closest("#admin-ai-panel")) close();
-    };
-    const focusFrame = requestAnimationFrame(() => {
-      const input = panelInputRef.current;
-      if (input && !input.disabled) input.focus({ preventScroll: true });
-      else document.querySelector<HTMLElement>("#admin-ai-panel button[aria-label]")?.focus({ preventScroll: true });
-    });
     window.addEventListener("keydown", onKey);
-    return () => { cancelAnimationFrame(focusFrame); window.removeEventListener("keydown", onKey); };
-  }, [close, embedded, open]);
+    return () => { window.removeEventListener("lavorai:admin-assistant", onOpen); window.removeEventListener("keydown", onKey); };
+  }, []);
 
   async function send(text: string) {
     const q = text.trim();
@@ -145,15 +111,10 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
 
   return (
     <>
-      <div className="admin-ai-rail" hidden={open}>
-        <button ref={railTriggerRef} type="button" className="admin-ai-rail-trigger" onClick={openFromRail}
-          aria-label="Apri assistente AI" aria-controls="admin-ai-panel" aria-expanded={open}>
-          <span className="admin-ai-rail-icon" aria-hidden="true"><Icon name="sparkles" size={20} /></span>
-          <span className="admin-ai-rail-label">Assistente AI</span>
-        </button>
-      </div>
+      <AssistantOrb onClick={() => setOpen(true)} />
+
       {open && (
-        <aside id="admin-ai-panel" className="admin-ai-panel" aria-label="Assistente AI">
+        <div className="admin-ai-panel">
           {/* Header */}
           <div className="admin-ai-head">
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -173,8 +134,8 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
               )}
               <button
                 type="button"
-                onClick={close}
-                aria-label="Chiudi assistente AI"
+                onClick={() => setOpen(false)}
+                aria-label="Chiudi"
                 className="admin-ai-iconbtn"
               >
                 <Icon name="x" size={14} />
@@ -234,10 +195,9 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              aria-label="Scrivi all’assistente AI"
               placeholder="Chiedi qualcosa..."
               disabled={loading}
-              ref={panelInputRef}
+              autoFocus
             />
             <button type="submit" disabled={loading || !input.trim()} aria-label="Invia">
               <Icon name="arrow-up-right" size={15} />
@@ -246,39 +206,54 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
           <div className="admin-ai-privacy">
             Solo dati aggregati. Non inserire informazioni personali, CV o contenuti delle candidature.
           </div>
-        </aside>
+        </div>
       )}
 
       <style>{`
-        .admin-ai-rail {
-          grid-area: 1 / 2;
-          display: grid; align-items: center; justify-items: end;
-          min-inline-size: 0; z-index: 1; pointer-events: none;
-          padding-inline-end: env(safe-area-inset-right, 0px);
+        /* Assistant orb: the reference render itself, used as the orb texture
+           and framed to a circle, with a soft green outer glow. Motion
+           (the glow breathe) respects prefers-reduced-motion. */
+        .admin-ai-fab {
+          position: fixed; bottom: 24px; right: 24px; z-index: 70;
+          width: 60px; height: 60px; padding: 0; border: 0; border-radius: 50%;
+          overflow: hidden; isolation: isolate;
+          background: #02060e;
+          cursor: pointer;
+          box-shadow: 0 16px 36px -12px rgba(8,120,78,0.58), 0 0 40px -10px rgba(16,185,129,0.52);
+          transition: transform .22s cubic-bezier(.23,1,.32,1), box-shadow .22s;
+          animation: admin-orb-breathe 5s ease-in-out infinite;
         }
-        .admin-ai-rail[hidden] { display: none; }
-        .admin-ai-rail-trigger {
-          display: flex; flex-direction: column; align-items: center; justify-content: center;
-          gap: 9px;
-          width: 40px; min-height: 154px; padding: 14px 0;
-          border: 0; border-radius: 12px 0 0 12px;
-          color: var(--primary-fg-ds); background: var(--primary-ds);
-          font-size: 13px; font-weight: 650; line-height: 1.15;
-          cursor: pointer; pointer-events: auto;
+        .admin-ai-fab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+        /* animated orb loop (LIA-Loop), framed so the sphere fills the circle */
+        .admin-ai-orb-video { position: absolute; left: 50%; top: 46%; width: 142%; height: 142%; transform: translate(-50%, -50%); object-fit: cover; pointer-events: none; z-index: 1; }
+        @keyframes admin-orb-breathe {
+          0%, 100% { box-shadow: 0 16px 34px -12px rgba(8,120,78,0.48), 0 0 34px -14px rgba(16,185,129,0.42); }
+          50%      { box-shadow: 0 18px 44px -12px rgba(8,120,78,0.62), 0 0 56px -8px rgba(16,185,129,0.64); }
         }
-        .admin-ai-rail-icon { display: flex; }
-        .admin-ai-rail-label { writing-mode: vertical-rl; white-space: nowrap; }
-        .admin-ai-rail-trigger:hover { background: color-mix(in srgb, var(--primary-ds) 88%, var(--primary-fg-ds)); }
-        .admin-ai-rail-trigger:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+        @media (hover: hover) and (pointer: fine) {
+          .admin-ai-fab:hover { transform: translateY(-2px) scale(1.06); }
+        }
+        .admin-ai-fab:active { transform: translateY(0) scale(.98); }
+        .admin-ai-fab:focus-visible { outline: 2px solid #00efa0; outline-offset: 3px; }
+        /* Mobile: above the bottom nav, a touch smaller. */
         @media (max-width: 1023px) {
-          .admin-ai-rail { display: none; }
+          .admin-ai-fab {
+            bottom: calc(88px + env(safe-area-inset-bottom)); right: max(14px, env(safe-area-inset-right));
+            width: 54px; height: 54px;
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .admin-ai-fab { animation: none; }
         }
         .admin-ai-panel {
-          grid-column: 3; grid-row: 1;
-          min-width: 0; min-height: 0;
-          background: var(--bg-elev); border-inline-start: 1px solid var(--border-ds);
+          position: fixed; top: 0; right: 0; bottom: 0; z-index: 71;
+          width: 400px; max-width: 92vw;
+          background: var(--bg); border-left: 1px solid var(--border-ds);
+          box-shadow: -20px 0 50px rgba(0,0,0,0.4);
           display: flex; flex-direction: column;
+          animation: admin-ai-slide 0.22s cubic-bezier(0.2,0.8,0.3,1);
         }
+        @keyframes admin-ai-slide { from { transform: translateX(100%); } to { transform: translateX(0); } }
         .admin-ai-head {
           display: flex; align-items: center; justify-content: space-between;
           padding: 14px 16px; border-bottom: 1px solid var(--border-ds); flex-shrink: 0;
@@ -289,7 +264,7 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
           display: inline-flex; align-items: center; justify-content: center;
         }
         .admin-ai-body {
-          flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; padding: 14px 16px;
+          flex: 1; overflow-y: auto; padding: 14px 16px;
           display: flex; flex-direction: column; gap: 10px;
         }
         .admin-ai-suggestion {
@@ -303,7 +278,7 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
           border-top: 1px solid var(--border-ds); flex-shrink: 0;
         }
         .admin-ai-input input {
-          flex: 1; min-width: 0; padding: 10px 12px; border-radius: 9px;
+          flex: 1; padding: 10px 12px; border-radius: 9px;
           background: var(--bg-elev); border: 1px solid var(--border-ds);
           color: var(--fg); font-size: 13px; outline: none;
         }
@@ -314,11 +289,66 @@ export function AdminAssistant({ embedded = false }: { embedded?: boolean } = {}
           display: inline-flex; align-items: center; justify-content: center;
         }
         .admin-ai-privacy {
-          padding: 0 14px max(12px, env(safe-area-inset-bottom)); font-size: 11px; line-height: 1.4;
+          padding: 0 14px 12px; font-size: 11px; line-height: 1.4;
           color: var(--fg-subtle); border-top: 0;
         }
         .admin-ai-input button:disabled { opacity: 0.4; cursor: not-allowed; }
       `}</style>
     </>
+  );
+}
+
+/**
+ * Orb flottante dell'assistente: il loop video fornito (LIA-Loop) con le
+ * particelle smeraldo in movimento, ritagliato a cerchio. Il poster .webp
+ * copre il primo paint e fa da fallback per prefers-reduced-motion
+ * (niente autoplay → resta il fotogramma statico).
+ */
+export function AssistantOrb({
+  onClick,
+  style,
+}: {
+  onClick?: () => void;
+  style?: CSSProperties;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = true;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (reduce) {
+      video.pause();
+      return;
+    }
+    const play = () => { void video.play().catch(() => {}); };
+    if (video.readyState >= 2) play();
+    else video.addEventListener("canplay", play, { once: true });
+    return () => video.removeEventListener("canplay", play);
+  }, []);
+
+  return (
+    <button
+      type="button"
+      className="admin-ai-fab"
+      onClick={onClick}
+      aria-label="Apri Admin AI"
+      style={style}
+    >
+      <video
+        ref={videoRef}
+        className="admin-ai-orb-video"
+        poster="/assistant-orb.webp"
+        muted
+        loop
+        playsInline
+        preload="auto"
+        aria-hidden="true"
+      >
+        <source src="/assistant-orb.mp4" type="video/mp4" />
+      </video>
+      <span className="admin-ai-fab-label">Admin AI</span>
+    </button>
   );
 }

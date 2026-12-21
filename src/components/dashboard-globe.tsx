@@ -28,6 +28,12 @@ export interface GlobeFocus { key: string; lat: number; lng: number; altitude: n
 
 export function DashboardGlobe({
   markers, filter, selectedKey, onSelect, onMore, focus, compact = false,
+  globeImageUrl = "/textures/earth-blue-marble.jpg",
+  atmosphereColor = "#7fc3ff",
+  initialPov = { lat: 18, lng: -4, altitude: 1.33 },
+  autoRotate = true,
+  ambient = 1.35,
+  keyLight = 1.6,
 }: {
   compact?: boolean;
   markers: CityMarker[];
@@ -37,6 +43,15 @@ export function DashboardGlobe({
   onMore: (pin: GlobePin) => void;
   /** Zona a fuoco (regione/paese/area): il globo ci zooma sopra. */
   focus?: GlobeFocus | null;
+  /** Texture del globo. Default: blue marble (giorno). Home redesign: night. */
+  globeImageUrl?: string;
+  atmosphereColor?: string;
+  /** Punto di vista iniziale. Default: vista mondo; Home: Italia. */
+  initialPov?: { lat: number; lng: number; altitude: number };
+  autoRotate?: boolean;
+  /** Intensità luci (night = ambiente alto, chiave bassa → luci città piatte). */
+  ambient?: number;
+  keyLight?: number;
 }) {
   const locale = useLocale();
   const ref = useRef<HTMLDivElement>(null);
@@ -61,23 +76,23 @@ export function DashboardGlobe({
     const g = globeRef.current;
     if (!g || !height) return;
     const c = g.controls();
-    c.autoRotate = !reducedMotion;
+    c.autoRotate = !reducedMotion && autoRotate;
     c.autoRotateSpeed = 0.3;
     c.enableZoom = true;
     c.enablePan = false;
     c.zoomSpeed = 0.5;
     // Il globo riempie l'hero: raggio ≈ 46% dell'altezza; zoom tra 42% e 52%.
     const portrait = width < height;
-    const alt = portrait ? Math.min(3.2, 1.33 * (height / width) * 1.15) : 1.33;
+    const alt = portrait ? Math.min(3.2, initialPov.altitude * (height / width) * 1.15) : initialPov.altitude;
     // Zoom manuale fino al livello città (min 128) e mai oltre la vista intera.
     c.minDistance = 128;
     c.maxDistance = portrait ? 100 * (1 + alt) + 60 : 260;
-    g.pointOfView({ lat: 18, lng: -4, altitude: alt }, 0);
+    g.pointOfView({ lat: initialPov.lat, lng: initialPov.lng, altitude: alt }, 0);
 
-    // Luci cinematiche: ambiente pieno (niente lato notte) + chiave in alto a destra.
-    const key = new DirectionalLight(0xffffff, 1.6);
+    // Luci: ambiente pieno (niente lato notte) + chiave in alto a destra.
+    const key = new DirectionalLight(0xffffff, keyLight);
     key.position.set(1.2, 0.9, 1.4);
-    g.lights([new AmbientLight(0xffffff, 1.35), key]);
+    g.lights([new AmbientLight(0xffffff, ambient), key]);
 
     // Strato nuvole in lenta deriva.
     let clouds: Mesh | null = null;
@@ -91,7 +106,7 @@ export function DashboardGlobe({
 
     let resume: ReturnType<typeof setTimeout> | undefined;
     const stop = () => { c.autoRotate = false; if (resume) clearTimeout(resume); };
-    const end = () => { setView((v) => v + 1); if (resume) clearTimeout(resume); if (!reducedMotion) resume = setTimeout(() => { c.autoRotate = true; }, 8000); };
+    const end = () => { setView((v) => v + 1); if (resume) clearTimeout(resume); if (!reducedMotion && autoRotate) resume = setTimeout(() => { c.autoRotate = true; }, 8000); };
     c.addEventListener("start", stop);
     c.addEventListener("end", end);
 
@@ -128,14 +143,14 @@ export function DashboardGlobe({
   }, [width, height, reducedMotion]);
 
   // Zoom animato sulla zona scelta dal pannello regioni; reset = vista intera.
-  const defaultPov = useRef({ lat: 18, lng: -4, altitude: 1.33 });
+  const defaultPov = useRef(initialPov);
   useEffect(() => {
     const g = globeRef.current;
     if (!g || !height) return;
     const c = g.controls();
     c.autoRotate = false;
     if (focus) g.pointOfView({ lat: focus.lat, lng: focus.lng, altitude: focus.altitude }, 900);
-    else { g.pointOfView(defaultPov.current, 900); if (!reducedMotion) setTimeout(() => { c.autoRotate = true; }, 1000); }
+    else { g.pointOfView(defaultPov.current, 900); if (!reducedMotion && autoRotate) setTimeout(() => { c.autoRotate = true; }, 1000); }
     const t = setTimeout(() => setView((v) => v + 1), 950);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -218,9 +233,9 @@ export function DashboardGlobe({
           height={height}
           backgroundColor="rgba(0,0,0,0)"
           showAtmosphere
-          atmosphereColor="#7fc3ff"
+          atmosphereColor={atmosphereColor}
           atmosphereAltitude={0.2}
-          globeImageUrl="/textures/earth-blue-marble.jpg"
+          globeImageUrl={globeImageUrl}
           bumpImageUrl="/textures/earth-topology.png"
           htmlElementsData={items}
           htmlLat={(d: object) => (d as Item).lat}
