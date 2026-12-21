@@ -235,18 +235,21 @@ export function InboxMessageTranslation({ body, subject, en }: {
         <Languages size={14} aria-hidden="true" />
         {showTranslation && translation ? tr("Show original", "Mostra originale") : tr("Translate", "Traduci")}
       </button>
-      <label className="mail-translation-target">
-        <span className="sr-only">{tr("Translate to", "Traduci in")}</span>
-        <select
-          value={target}
-          disabled={busy}
-          onChange={(event) => chooseTarget(event.target.value as Target)}
-          aria-label={tr("Translate to", "Traduci in")}
-        >
-          <option value="en">{tr("English", "Inglese")}</option>
-          <option value="it">{tr("Italian", "Italiano")}</option>
-        </select>
-      </label>
+      <div className="mail-translation-target" role="group" aria-label={tr("Translate to", "Traduci in")}>
+        {(["en", "it"] as const).map((code) => (
+          <button
+            key={code}
+            type="button"
+            className={target === code ? "is-active" : ""}
+            aria-pressed={target === code}
+            aria-label={code === "en" ? tr("English", "Inglese") : tr("Italian", "Italiano")}
+            disabled={busy}
+            onClick={() => chooseTarget(code)}
+          >
+            {code === "en" ? "EN" : "IT"}
+          </button>
+        ))}
+      </div>
       <button type="button" className="mail-text-button" disabled={busy} onClick={() => void copy()}>
         {tr("Copy original", "Copia originale")}
       </button>

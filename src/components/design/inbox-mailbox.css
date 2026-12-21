@@ -201,9 +201,10 @@
 
 .mail-translation-actions { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:center; margin:0 0 4px; }
 .mail-translation-actions .mail-text-button { display:inline-flex; align-items:center; gap:5px; text-decoration:underline; text-underline-offset:3px; }
-.mail-translation-target { position:relative; display:inline-flex; align-items:center; }
-.mail-translation-target select { appearance:none; -webkit-appearance:none; border:1px solid var(--border-ds); border-radius:6px; background:transparent; color:var(--fg-muted); font-family:inherit; font-size:11px; line-height:1; padding:5px 22px 5px 9px; cursor:pointer; }
-.mail-translation-target::after { content:""; position:absolute; right:9px; top:50%; width:6px; height:6px; margin-top:-4px; border-right:1.5px solid var(--fg-muted); border-bottom:1.5px solid var(--fg-muted); transform:rotate(45deg); pointer-events:none; }
-.mail-translation-target select:focus-visible { outline:2px solid var(--primary-ds); outline-offset:1px; }
-.mail-translation-target select:disabled { opacity:.55; cursor:default; }
+.mail-translation-target { display:inline-flex; align-items:center; gap:2px; padding:2px; border:1px solid var(--border-ds); border-radius:7px; }
+.mail-translation-target button { min-width:30px; border:0; border-radius:5px; background:transparent; color:var(--fg-muted); font-family:inherit; font-size:11px; font-weight:600; line-height:1; padding:4px 8px; cursor:pointer; }
+.mail-translation-target button:hover:not(:disabled) { color:var(--fg); }
+.mail-translation-target button.is-active { background:var(--primary-ds); color:var(--primary-fg-ds); }
+.mail-translation-target button:focus-visible { outline:2px solid var(--primary-ds); outline-offset:1px; }
+.mail-translation-target button:disabled { opacity:.55; cursor:default; }
 .mail-translation-subject { display:block; overflow-wrap:anywhere; margin-bottom:6px; }
