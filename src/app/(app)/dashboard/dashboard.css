@@ -19,7 +19,7 @@
   display: grid;
   --dash-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   --dash-gap: 12px;
-  --dash-radius: 14px;
+  --dash-radius: 18px;
   --dash-border: var(--pm-line-strong);
   --dash-surface: var(--pm-card);
   gap: var(--dash-gap);
@@ -56,6 +56,8 @@
   border-radius: var(--dash-radius);
   background: var(--dash-surface);
   box-shadow: var(--pm-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(135%);
 }
 .dash-stat-period { white-space: normal; }
 
@@ -548,11 +550,8 @@
   --pm-sidebar-active-indicator: #00efa0;
 }
 :root:not([data-theme="light"]) .lavorai-app-shell .lavorai-main:has(> .dash) {
-  background:
-    radial-gradient(70% 55% at 100% -5%, rgba(0, 239, 160, 0.14), transparent 70%),
-    radial-gradient(80% 60% at 0% 10%, rgba(40, 60, 70, 0.28), transparent 72%),
-    radial-gradient(50% 40% at 50% 100%, rgba(0, 40, 30, 0.18), transparent 65%),
-    var(--dash-ink) !important;
+  /* Let the shell's Mo-glass canvas show through (see shell.css). */
+  background: transparent !important;
 }
 :root:not([data-theme="light"]) .lavorai-main:has(.dash) .workspace-topbar,
 :root:not([data-theme="light"]) .lavorai-main:has(.dash) .pm-topbar {
@@ -560,25 +559,14 @@
   border-bottom-color: rgba(0, 239, 160, 0.1) !important;
   backdrop-filter: blur(10px);
 }
+/* Dashboard inherits the Mo-glass --pm-* tokens (premium.css); only the
+   green accent is set here. See DESIGN.mo-glass.md. */
 :root:not([data-theme="light"]) .dash {
-  --pm-fg: #f2f7f4;
-  --pm-fg-2: #c5d0cc;
-  --pm-muted: #95a39e;
-  --pm-card: #12181a;
-  --pm-inset: #0b1012;
-  --pm-green: #00efa0;
-  --pm-line: rgba(200, 245, 225, 0.1);
-  --pm-line-strong: rgba(200, 245, 225, 0.18);
-  --pm-highlight: inset 0 1px 0 rgba(240, 255, 244, 0.04);
-  --dash-border: rgba(200, 245, 225, 0.16);
-  --dash-surface: color-mix(in srgb, var(--pm-card) 97%, var(--pm-fg));
+  --pm-green: #3ecf8e;
 }
 [data-theme="light"] .lavorai-app-shell .lavorai-main:has(> .dash) {
-  background:
-    radial-gradient(75% 55% at 100% -5%, rgba(15, 159, 99, 0.12), transparent 68%),
-    radial-gradient(70% 50% at 0% 15%, rgba(40, 80, 100, 0.07), transparent 70%),
-    radial-gradient(55% 40% at 50% 100%, rgba(15, 100, 70, 0.06), transparent 65%),
-    linear-gradient(180deg, #eef5f1 0%, #f4f7f5 40%, #e8f0eb 100%) !important;
+  /* Let the shell's Mo-glass canvas show through (see shell.css). */
+  background: transparent !important;
 }
 [data-theme="light"] .lavorai-main:has(.dash) .workspace-topbar,
 [data-theme="light"] .lavorai-main:has(.dash) .pm-topbar {
@@ -586,24 +574,34 @@
   border-bottom-color: rgba(15, 80, 50, 0.1) !important;
   backdrop-filter: blur(10px);
 }
+/* Dashboard inherits the Mo-glass --pm-* tokens (premium.css); only the
+   green accent is set here. See DESIGN.mo-glass.md. */
 [data-theme="light"] .dash {
-  --dash-surface: linear-gradient(155deg, #ffffff, #f4faf6);
-  --pm-highlight: 0 1px 2px rgba(15, 50, 35, 0.06);
-  --dash-border: rgba(15, 50, 35, 0.14);
   --pm-green: #0f9f63;
-  --pm-card: #ffffff;
-  --pm-inset: #e8f0eb;
 }
 
 
 /* Geometry from the approved overview screenshot, in either existing theme. */
 .dash {
-  --dash-radius: 14px;
+  --dash-radius: 18px;
 }
 .dash :is(.dash-panel, .dash-command-next, .dash-command-jobs) {
   border-radius: var(--dash-radius);
 }
-.dash .dash-panel { background: var(--dash-surface); }
+.dash .dash-panel {
+  background: var(--dash-surface);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+}
+/* KPI tiles use container queries (container-type blocks backdrop-filter),
+   so they take a more opaque glass surface instead of blur. Main drives the
+   tile surface via --peak-surface; this wins by specificity on the dashboard. */
+.dash .dash-stat {
+  background: var(--glass-surface-2);
+  border-color: var(--dash-border);
+  box-shadow: var(--pm-highlight);
+}
+.dash .dash-stat .peak-kpi-plot::before { opacity: .1; }
 .dash .dash-cv-action {
   justify-self: start;
   border-radius: 999px;
@@ -740,4 +738,93 @@
   .dash .dash-stat.is-static:last-child .peak-kpi-main { grid-area: 1 / 2 / span 2; align-self: center; }
   .dash .dash-stat.is-static:last-child .peak-kpi-reading { justify-items: end; }
   .dash .dash-stat.is-static:last-child .peak-kpi-footer { grid-area: 2 / 1; padding-block-start: 0; border-block-start: 0; }
+}
+
+/* Fill the viewport on desktop. The signed-in canvas is tall; before this the
+   fixed-height panels left a dead band below the fold (the "empty space below"
+   report). Here .dash grows to the main's full height and the panel grid
+   absorbs the slack — the trend chart and activity feed breathe into it — so
+   the overview reads as full. Taller content still scrolls; <=1100px keeps its
+   natural single-column flow. */
+@media (min-width: 1101px) {
+  .lavorai-main:has(> .dash) { min-block-size: 0; }
+  .dash {
+    display: flex;
+    flex-direction: column;
+    /* Shrinkable so a short viewport (≈900px laptop) fits without a sliver of
+       page scroll; on taller viewports flex-grow still fills to the bottom. */
+    flex: 1 1 auto;
+    min-block-size: 0;
+  }
+  .dash > .dash-grid {
+    flex: 1 1 auto; min-block-size: 0;
+    /* Share the gained height across BOTH rows so the bottom cards grow too,
+       instead of the chart row swallowing all of it. */
+    grid-template-rows: minmax(220px, 1.08fr) minmax(210px, 1fr);
+  }
+  /* Let the first-row panels use the gained height instead of pinning to a
+     short min; the chart column already flexes its bars to fill. */
+  .dash-grid > .dash-trend { min-block-size: 0; }
+
+  /* ── Bottom row fills too ───────────────────────────────────────────────
+     Recent applications: the list breathes into the taller card (and scrolls
+     only if the extra rows exceed it on a short viewport). Your CV: the
+     summary stretches and centres so the card reads as full. */
+  .dash-grid > :is(.dash-activity, .dash-cv-panel) { align-self: stretch; display: flex; flex-direction: column; }
+  .dash-activity > .pm-list {
+    flex: 1 1 auto; min-block-size: 0;
+    display: flex; flex-direction: column; justify-content: space-between;
+    overflow-y: auto;
+  }
+  .dash-cv-panel > .dash-cv-summary-card { flex: 1 1 auto; display: flex; min-block-size: 0; }
+  /* The CV card becomes a centred document preview that fills the taller panel:
+     a large A4-proportioned thumbnail (flex-sized so it scales with the card,
+     from a short laptop to a tall monitor) with the identity and action under it. */
+  .dash .dash-cv-panel .dash-cv-trigger {
+    flex: 1 1 auto; min-block-size: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: clamp(10px, 2vh, 18px); text-align: center; padding: 16px;
+  }
+  .dash .dash-cv-panel .dash-cv-summary-layout {
+    flex: 1 1 auto; min-block-size: 0; inline-size: auto;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  }
+  /* Explicit height drives the width via aspect-ratio (reliable, unlike a
+     flex-grown height); height tiers below enlarge it on taller viewports. */
+  .dash .dash-cv-panel .dash-cv-thumb {
+    flex: none; inline-size: auto; block-size: 112px; aspect-ratio: 1 / 1.32;
+  }
+  .dash .dash-cv-panel .dash-cv-thumb-paper { padding: 14px 13px; gap: 5px; }
+  .dash .dash-cv-panel .dash-cv-thumb-name { font-size: 14px; }
+  .dash .dash-cv-panel .dash-cv-thumb-role { font-size: 10.5px; }
+  .dash .dash-cv-panel .dash-cv-thumb-line {
+    font-size: 8.5px; margin-block-start: 6px; padding-block-start: 6px; -webkit-line-clamp: 7;
+  }
+  .dash .dash-cv-panel .dash-cv-identity-text { flex: none; justify-items: center; text-align: center; gap: 3px; }
+  .dash .dash-cv-panel .dash-cv-identity-text strong { font-size: 16px; }
+  .dash .dash-cv-panel .dash-cv-identity-text span,
+  .dash .dash-cv-panel .dash-cv-identity-text .dash-cv-count { font-size: 12.5px; }
+  /* Activity feed shares row 1 with the (flexing) chart, so it also stretches.
+     Make it fill its card: the list breathes into the height and the pager
+     settles at the bottom, so the card reads as full rather than gapped. */
+  .dash-feed, .dash-feed > .pm-activity { block-size: 100%; }
+  .dash-feed > .pm-activity { display: flex; flex-direction: column; }
+  /* Body grows to fill; the list stays a coherent group at the top and the
+     pager settles at the card's bottom edge (a standard card-with-footer),
+     so the card fills gracefully at any viewport height without flinging the
+     rows apart. */
+  .dash-feed .pm-activity-body { flex: 1 1 auto; }
+  .dash-feed .pm-activity-pagination { margin-block-start: auto; }
+}
+
+/* Taller viewports: enlarge the CV document preview so it fills the roomier
+   card, while the compact base above keeps short laptops clip-free. */
+@media (min-width: 1101px) and (min-height: 980px) {
+  .dash .dash-cv-panel .dash-cv-thumb { block-size: 166px; }
+  .dash .dash-cv-panel .dash-cv-thumb-name { font-size: 16px; }
+  .dash .dash-cv-panel .dash-cv-thumb-role { font-size: 12px; }
+  .dash .dash-cv-panel .dash-cv-thumb-line { font-size: 9.5px; -webkit-line-clamp: 9; }
+}
+@media (min-width: 1101px) and (min-height: 1140px) {
+  .dash .dash-cv-panel .dash-cv-thumb { block-size: 200px; }
 }

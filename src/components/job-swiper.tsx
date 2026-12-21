@@ -12,6 +12,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/design/icon";
 import { CompanyLogo, companyColor } from "@/components/design/company-logo";
+import { SectionHeader, InfoNote, ScoreMeter } from "@/components/ui-premium/primitives";
 import { PaywallDialog } from "@/components/paywall-dialog";
 import { cleanHtmlText } from "@/lib/scrapers/html-clean";
 import type { JobRow } from "@/components/jobs-list";
@@ -266,29 +267,38 @@ export function JobSwiper({ jobs, total = jobs.length }: { jobs: DiscoverJob[]; 
           <p className="pm-muted discover-hint">{tr("← esclude questo annuncio · → candidati · esclusioni ripristinabili", "← dismisses this listing · → apply · dismissals can be restored")}</p>
         </div>
         <aside className="workspace-stack">
-          {validMatch && <section className="workspace-panel discover-affinity" aria-labelledby="discover-match-title">
-            <h2 id="discover-match-title">{tr("Affinità con il CV", "CV match")} <strong>{match}%</strong></h2>
-            <progress value={match} max={100} aria-labelledby="discover-match-title" />
-            {!currentJob.explanation && <p className="workspace-muted">{tr("Stima basata sul testo dell’annuncio, non una valutazione del recruiter.", "Estimate based on the listing text, not a recruiter assessment.")}</p>}
+          {validMatch && <section className="workspace-panel discover-affinity">
+            <ScoreMeter value={match ?? 0} tone="mint" label={tr("Affinità con il CV", "CV match")}
+              caption={!currentJob.explanation ? tr("Stima dal testo dell’annuncio, non una valutazione del recruiter.", "Estimate from the listing text, not a recruiter assessment.") : undefined} />
           </section>}
           {currentJob.explanation && <MatchExplanation explanation={currentJob.explanation} en={en} />}
           <section className="workspace-panel">
-            <h2>{tr("Coda di riserva", "Up next")} <span className="workspace-chip">{Math.min(queue.length - 1, 3)}</span></h2>
-            {queue.slice(1, 4).map(job => <button key={job.id} type="button" className="discover-queue" onClick={() => setDetailJob(job)}>
-              <div className="discover-queue-heading"><strong>{job.title}</strong>{job.matchScore != null && <span className="workspace-chip" title={tr("Match stimato dal CV", "Estimated CV match")}>{job.matchScore}%</span>}</div><small>{job.company ?? "—"} · {job.location ?? tr("Sede non indicata", "Location not specified")}</small>
-              {(job.salaryMin || job.salaryMax) ? <small>{formatSalary(job.salaryMin, job.salaryMax)}</small> : null}
-            </button>)}
-            {queue.length === 1 && <p className="workspace-muted">{tr("È l'ultimo annuncio della selezione.", "This is the last job in this selection.")}</p>}
+            <SectionHeader tone="sky" icon="briefcase" eyebrow={tr("In coda", "Queued")} title={tr("Coda di riserva", "Up next")}
+              action={<span className="workspace-chip">{Math.min(queue.length - 1, 3)}</span>} />
+            {queue.length > 1 ? <div className="discover-queue-list">
+              {queue.slice(1, 4).map(job => <button key={job.id} type="button" className="discover-queue" onClick={() => setDetailJob(job)}>
+                <CompanyLogo company={job.company ?? job.title} color={companyColor(job.company ?? "")} url={job.url} size={34} rounded={10} />
+                <span className="discover-queue-body">
+                  <span className="discover-queue-heading"><strong>{job.title}</strong>{job.matchScore != null && <span className="workspace-chip" title={tr("Match stimato dal CV", "Estimated CV match")}>{job.matchScore}%</span>}</span>
+                  <small>{job.company ?? "—"} · {job.location ?? tr("Sede non indicata", "Location not specified")}</small>
+                  {(job.salaryMin || job.salaryMax) ? <small>{formatSalary(job.salaryMin, job.salaryMax)}</small> : null}
+                </span>
+                <Icon name="chevron-right" size={16} aria-hidden className="discover-queue-caret" />
+              </button>)}
+            </div> : <InfoNote icon="circle">{tr("È l'ultimo annuncio della selezione.", "This is the last job in this selection.")}</InfoNote>}
+            <a className="fit-link discover-dismissed-link" href="/discover?dismissed=1"><Icon name="refresh" size={13} aria-hidden />{tr("Annunci esclusi · ripristina", "Dismissed listings · restore")}</a>
           </section>
-          <a className="fit-link" href="/discover?dismissed=1">{tr("Annunci esclusi · ripristina", "Dismissed listings · restore")}</a>
           <section className="workspace-panel">
-            <h2>{tr("Affina la ricerca", "Refine your search")}</h2><p className="workspace-muted">{tr("Non pertinente esclude solo questo annuncio dai suggerimenti. Non modifica ruoli, aziende o dati personali. Per escludere altri ruoli, modifica le preferenze.", "Not relevant excludes only this listing from suggestions. It does not change roles, companies or personal data. Edit preferences to exclude other roles.")}</p>
-            <p className="workspace-muted">{tr("Il match è una stima dal CV, non una valutazione del recruiter. Rivedi località e retribuzione nelle preferenze.", "Match is a CV-based estimate, not a recruiter assessment. Review location and salary in your preferences.")}</p>
-            <a className="ds-btn" href="/preferences" style={{ marginTop: 12 }}>{tr("Modifica preferenze", "Edit preferences")}</a>
+            <SectionHeader tone="violet" icon="filter" eyebrow={tr("Controllo", "Control")} title={tr("Affina la ricerca", "Refine your search")} />
+            <div className="ui-stack">
+              <InfoNote icon="circle">{tr("«Non pertinente» esclude solo questo annuncio. Non modifica ruoli, aziende o dati personali.", "“Not relevant” excludes only this listing. It doesn't change roles, companies or personal data.")}</InfoNote>
+              <InfoNote icon="target">{tr("Il match è una stima dal CV. Rivedi località e retribuzione nelle preferenze.", "Match is a CV-based estimate. Review location and salary in your preferences.")}</InfoNote>
+              <a className="ds-btn discover-prefs-btn" href="/preferences"><Icon name="settings" size={15} aria-hidden />{tr("Modifica preferenze", "Edit preferences")}</a>
+            </div>
           </section>
           <section className="workspace-panel">
-            <h2>{tr("Prima di candidarti", "Before you apply")}</h2>
-            <p className="workspace-muted">{tr("Leggi l'annuncio completo e controlla i requisiti. La candidatura segue i controlli e i limiti del tuo account; nessun invio è garantito.", "Read the full description and check the requirements. Applications follow your account controls and limits; submission is not guaranteed.")}</p>
+            <SectionHeader tone="amber" icon="alert-circle" eyebrow={tr("Nota", "Heads up")} title={tr("Prima di candidarti", "Before you apply")} />
+            <InfoNote icon="check">{tr("Leggi l'annuncio completo e controlla i requisiti. La candidatura segue i controlli e i limiti del tuo account; nessun invio è garantito.", "Read the full description and check the requirements. Applications follow your account controls and limits; submission is not guaranteed.")}</InfoNote>
           </section>
         </aside>
       </div>

@@ -1,0 +1,245 @@
+/* ============================================================================
+   Regia skin — GecOS "Regia operativa" desktop-OS look, scoped to LavorAI's
+   client (/dashboard) and admin (/admin/*) dashboards.
+
+   Applied via the `.regia-skin` class on the app shell root (see app-shell.tsx,
+   gated to those routes). Pure token + surface overrides — NO markup/logic
+   changes. Reference + tokens: src/app/(app)/DESIGN.md.
+
+   Imported LAST in app-shell.tsx so equal-specificity ties resolve here.
+   ============================================================================ */
+
+/* Token block is triple-classed (.regia-skin.regia-skin.regia-skin → specificity
+   0,3,0) so it beats `[data-theme="light"] .product-workspace` (0,2,0), which sits
+   on this same app-shell element and otherwise keeps --primary/--primary-weak/
+   --primary-ds green. Without this, every hsl(var(--primary)) stays LavorAI green. */
+.regia-skin.regia-skin.regia-skin {
+  color-scheme: light;
+
+  /* --- GecOS Regia palette (light) --- */
+  --bg: #e9ede8;                       /* warm off-white page */
+  --bg-elev: #ffffff;
+  --bg-surface: #ffffff;
+  --fg: #12283f;                       /* navy ink */
+  --fg-muted: #505a55;                 /* sage quiet */
+  --fg-subtle: #7b847e;
+  --border-ds: #d7dcd5;                /* warm hairline */
+  --border-strong: #c3cac2;
+  --bg-sunken: rgba(18, 40, 63, 0.055); /* navy-tint recess (was green) — funnel tracks, donut rings, chips */
+
+  /* GecOS panel vars */
+  --heading-ink: #12283f;
+  --quiet: #505a55;
+  --panel-radius: 23px;
+  --inset-radius: 16px;
+  --panel-glass: linear-gradient(135deg, #fffffff0, #f4f6f2c4 70%, #f0f3efb8);
+  --panel-edge: #ffffffdc;
+  --panel-shadow: inset 0 1px 1px #ffffff90, 0 4px 15px #303a320b;
+
+  /* Accent repaint: evidence-green → navy; data accent → gold */
+  --primary-ds: #1b3a53;
+  --green-bg: #e7edf3;
+  --green-card: #d6e0ea;
+  --green-icon: #1b3a53;
+  --green-deep: #12283f;
+  --green-edge: #ffffff14;
+  --primary-weak: rgba(18, 40, 63, 0.10);
+
+  /* Premium "evidence green" accent → navy. Drives .is-active tabs, .dash-cv-trigger,
+     peak-kpi mint accent/hover — the client-dash greens color-mix() off this. */
+  --pm-green: #1b3a53;
+
+  /* shadcn bridge (HSL triples) */
+  --background: 120 10% 93%;
+  --foreground: 211 56% 16%;
+  --card: 0 0% 100%;
+  --card-foreground: 211 56% 16%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 211 56% 16%;
+  --primary: 211 56% 16%;              /* navy #12283f */
+  --primary-foreground: 0 0% 100%;
+  --secondary: 150 8% 92%;
+  --secondary-foreground: 211 40% 18%;
+  --muted: 150 7% 93%;
+  --muted-foreground: 158 7% 33%;
+  --accent: 39 45% 91%;                /* gold-soft wash */
+  --accent-foreground: 36 61% 24%;
+  --destructive: 0 62% 46%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 145 8% 84%;
+  --input: 145 8% 84%;
+  --ring: 38 63% 34%;                  /* gold ring */
+  --radius: 14px;
+
+  /* brand → gold/ochre */
+  --brand: 36 61% 32%;
+  --brand-soft: 39 45% 91%;
+  --brand-foreground: 0 0% 100%;
+
+  /* sidebar tokens (consumed by shell.css where present) */
+  --pm-sidebar-fg: #242d29;
+  --pm-sidebar-fg-muted: #505a55;
+
+  background: var(--bg) !important;
+  color: var(--fg);
+}
+
+/* Turn off the aurora shader behind the shell (direct fixed child of root) */
+.regia-skin > .fixed.inset-0 { display: none !important; }
+
+/* Warm metallic wallpaper + soft vignette instead of the aurora */
+.regia-skin {
+  background:
+    radial-gradient(130% 100% at 50% -10%, #f4f6f2 0%, #e7ebe6 45%, #dde2db 100%) !important;
+}
+.regia-skin .lavorai-main { background: transparent; }
+
+/* ------------------------------------------------------------------ Sidebar */
+.lavorai-app-shell.regia-skin .pm-sidebar {
+  background: linear-gradient(160deg, #ffffffde, #dfe4df 55%, #eef1ec) !important;
+  color: #242d29 !important;
+  border-right: 1px solid #ffffffcc !important;
+}
+.lavorai-app-shell.regia-skin .pm-sidebar-brand { color: #12283f; }
+.lavorai-app-shell.regia-skin .pm-nav-section {
+  color: #48564e !important;
+  font-weight: 650;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+.lavorai-app-shell.regia-skin .pm-nav-item {
+  color: #26302b !important;
+  border-radius: 14px;
+  font-weight: 520;
+}
+.lavorai-app-shell.regia-skin .pm-nav-item svg { color: #5c6b60; opacity: 1; }
+.lavorai-app-shell.regia-skin .pm-nav-item:hover {
+  color: #17231c !important;
+  background: #ffffff8c !important;
+}
+.lavorai-app-shell.regia-skin .pm-sidebar .pm-nav-item[aria-current="page"],
+.lavorai-app-shell.regia-skin .pm-sidebar .pm-nav-item.active {
+  color: #ffffff !important;
+  background: linear-gradient(125deg, #20394e, #12283f) !important;
+  box-shadow: inset 0 1px 1px #ffffff40, 0 3px 8px #1b242022 !important;
+}
+.lavorai-app-shell.regia-skin .pm-sidebar .pm-nav-item[aria-current="page"] svg,
+.lavorai-app-shell.regia-skin .pm-sidebar .pm-nav-item.active svg {
+  color: #e7bd7a !important;
+  opacity: 1;
+}
+.lavorai-app-shell.regia-skin .pm-nav-count {
+  background: #ffffffa8;
+  color: #3a463f;
+  border-radius: 999px;
+}
+.lavorai-app-shell.regia-skin .pm-nav-item[aria-current="page"] .pm-nav-count {
+  background: #ffffff2e;
+  color: #eef3ef;
+}
+.lavorai-app-shell.regia-skin .pm-sidebar-foot { border-top: 1px solid #87938940; }
+.lavorai-app-shell.regia-skin .pm-sidebar-user strong { color: #242d29; }
+.lavorai-app-shell.regia-skin .pm-sidebar-user small { color: #505a55; }
+.lavorai-app-shell.regia-skin .pm-avatar {
+  background: #303934 !important;
+  color: #fff !important;
+}
+
+/* -------------------------------------------------------------- Panels/cards */
+.regia-skin .pm-card,
+.regia-skin .dash-panel,
+.regia-skin .regia-panel,
+.regia-skin .regia-metric {
+  background: var(--panel-glass) !important;
+  border: 1px solid var(--panel-edge) !important;
+  border-radius: var(--panel-radius) !important;
+  box-shadow: var(--panel-shadow) !important;
+  backdrop-filter: none;
+}
+.regia-skin .pm-card-head h2,
+.regia-skin .dash-greeting h1,
+.regia-skin .regia-heading h1 {
+  color: var(--heading-ink);
+}
+.regia-skin .pm-eyebrow {
+  color: #9a7026;                      /* gold eyebrow */
+  letter-spacing: 0.06em;
+}
+.regia-skin .pm-link { color: #9a7026; }
+.regia-skin .pm-link:hover { color: #7c5a1d; }
+.regia-skin .pm-card-head h2 svg { color: #b8862f; }
+
+/* -------------------------------------------------------------- Buttons/pills */
+.regia-skin .pm-btn-primary {
+  background: linear-gradient(125deg, #20394e, #12283f) !important;
+  color: #ffffff !important;
+  border: 1px solid #12283f !important;
+  border-radius: 999px !important;
+  box-shadow: inset 0 1px 1px #ffffff2e, 0 3px 10px #12283f26;
+}
+.regia-skin .pm-btn-primary:hover { filter: brightness(1.08); }
+.regia-skin .pm-btn-ghost {
+  border-radius: 999px !important;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--card) / 0.65);
+  color: var(--heading-ink);
+}
+
+/* "Next step" command band + matching-roles tile */
+.regia-skin .dash-command-next { color: var(--heading-ink); }
+.regia-skin .dash-command-jobs strong { color: var(--heading-ink); }
+.regia-skin .dash-command-icon { background: #12283f; color: #f7dbab; }
+
+/* KPI stat tiles (peak-kpi): glass shell, navy numbers, de-greened accents.
+   Admin KPIs pass an inline --peak-color (data hue) that still wins over this. */
+.regia-skin .peak-kpi-card {
+  background: linear-gradient(135deg, #ffffffee, #f3f6f1cc) !important;
+  border: 1px solid var(--panel-edge) !important;
+  border-radius: var(--inset-radius) !important;
+  box-shadow: var(--panel-shadow) !important;
+  --peak-ink: #12283f;        /* value ink → navy */
+  --peak-muted: #5c6b60;      /* labels/captions → sage */
+  --pm-green: #1b3a53;        /* de-green hover border, focus ring, field glow */
+}
+.regia-skin .dash-kpis strong,
+.regia-skin .peak-kpi-value { color: var(--heading-ink) !important; }
+
+/* ---------------------------------------------------------------- Admin (/admin) */
+/* Overview panels → Regia glass. Class rule (0,2,0) beats the base .adm-card
+   and the inline var(--bg-elev)/var(--border-ds) surface. Inline-styled panels
+   on other admin pages instead pick up the token overrides above (white card,
+   warm hairline, navy ink). */
+.regia-skin .adm-card {
+  background: var(--panel-glass) !important;
+  border: 1px solid var(--panel-edge) !important;
+  border-radius: var(--panel-radius) !important;
+  box-shadow: var(--panel-shadow) !important;
+}
+.regia-skin .adm-card-title { color: var(--heading-ink) !important; }
+.regia-skin .adm-card-sub { color: var(--fg-subtle) !important; }
+
+/* Sub-page panels (Panel/ChartCard/ActionCard/SectionCard) are inline-styled
+   with NO !important, so these !important rules upgrade them to Regia glass to
+   match the overview. Scoped to .adm-root (never the client dashboard) and
+   matched by the panels' 14/16px radius so the 10px chart-hover tooltip is
+   left alone. */
+.regia-skin .adm-root .admin-section-card,
+.regia-skin .adm-root [style*="border-radius: 16px"][style*="var(--bg-elev)"],
+.regia-skin .adm-root [style*="border-radius: 14px"][style*="var(--bg-elev)"] {
+  background: var(--panel-glass) !important;
+  border: 1px solid var(--panel-edge) !important;
+  border-radius: var(--inset-radius) !important;
+  box-shadow: var(--panel-shadow) !important;
+}
+
+/* Primary action button → navy pill-gradient. Base sets near-black text that
+   was legible on the old green primary but fails on navy; repaint to white. */
+.regia-skin .adm-btn.primary {
+  background: linear-gradient(125deg, #20394e, #12283f) !important;
+  color: #ffffff !important;
+  border-color: #12283f !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .regia-skin * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}

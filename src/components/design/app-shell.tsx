@@ -10,7 +10,6 @@ import { Menu, UserRound, X } from "lucide-react";
 import { navIcon } from "@/components/ui-premium/nav-icons";
 import { workspaceNavigation, isWorkspaceRouteActive } from "@/lib/workspace-navigation";
 import { useModalFocus } from "./use-modal-focus";
-import { ShaderAuroraVeil } from "@/components/ui/shader-aurora-veil";
 import "./user-workspace.css";
 import "./product-workspace.css";
 import "./cohesive-workspace.css";
@@ -18,6 +17,7 @@ import "./workspace-finish.css";
 import "@/components/ui-premium/premium.css";
 import "@/components/ui-premium/shell.css";
 import "@/components/ui-premium/legacy.css";
+import "@/components/ui-premium/primitives.css";
 
 /**
  * Responsive app shell.
@@ -65,14 +65,12 @@ export function AppShell({
     <div
       className={`font-sans lavorai-app-shell product-workspace cohesive-workspace${["/dashboard", "/discover", "/applications", "/inbox", "/posta", "/materiali", "/feedback", "/questions", "/admin/users"].includes(pathname) ? " reference-workspace" : ""}`}
       style={{
-        background: "var(--bg)",
         color: "var(--fg)",
         fontSize: 14,
         position: "relative",
       }}
     >
-      {/* Aurora veil shader background */}
-      <ShaderAuroraVeil intensity={0.7} />
+      {/* Background is the Mo-glass pastel canvas (shell `background` above). */}
 
       {/* Desktop sidebar */}
       <div className="lavorai-sidebar-desktop">
@@ -168,7 +166,7 @@ export function AppShell({
         .lavorai-main {
           min-width: 0;
           overflow: auto;
-          background: var(--bg);
+          background: transparent;
           display: flex;
           flex-direction: column;
         }

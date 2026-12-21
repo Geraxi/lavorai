@@ -1,0 +1,297 @@
+/* ============================================================
+   Home redesign (globe + glass shell). Premium dark surface:
+   the globe fills the viewport; the chrome floats over it as
+   glass. Chrome colours are hardcoded dark (it always sits over
+   the night globe), so it is theme-independent. Accent = mint.
+   ============================================================ */
+
+.hv2-root {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  color: #F7F8FA;
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(62% 56% at 50% 44%, rgba(50,110,255,0.10), transparent 70%),
+    radial-gradient(1px 1px at 18% 26%, rgba(255,255,255,0.40), transparent 100%),
+    radial-gradient(1px 1px at 82% 18%, rgba(255,255,255,0.32), transparent 100%),
+    radial-gradient(1px 1px at 68% 78%, rgba(255,255,255,0.26), transparent 100%),
+    radial-gradient(1.4px 1.4px at 30% 72%, rgba(255,255,255,0.30), transparent 100%),
+    radial-gradient(1px 1px at 92% 58%, rgba(255,255,255,0.28), transparent 100%),
+    radial-gradient(1px 1px at 46% 12%, rgba(255,255,255,0.22), transparent 100%),
+    #02060e;
+}
+
+/* Full-bleed content region (globe or a page), behind the glass chrome. */
+.hv2-main { position: absolute; inset: 0; z-index: 1; }
+
+.hv2-globe-wrap { position: absolute; inset: 0; }
+.hv2-stage { position: absolute; inset: 0; }
+/* The globe component ships shifted right (old left-greeting layout); centre it. */
+.hv2-stage .dg-globe { position: absolute; inset: 0; left: 0; width: 100%; }
+
+/* Globe data layer (pins + floating job cards) inside the Home shell.
+   The old dashboard hides the anchored cards under 768px and swaps in a mobile
+   scroller; Home renders the globe full-bleed at every width and keeps the
+   floating cards (as in the mockup), so re-enable them and guard the 270px
+   card against overflowing a very narrow viewport. */
+.hv2-stage .dg-pin .dg-card-anchor { display: block; }
+.hv2-stage .dg-card { max-width: calc(100vw - 32px); }
+
+.hv2-globe-loading { position: absolute; inset: 0; display: grid; place-items: center; }
+.hv2-globe-loading span {
+  width: 42vmin; height: 42vmin; border-radius: 50%;
+  background: radial-gradient(circle at 36% 34%, #15325f, #081634 58%, #040c20 100%);
+  box-shadow: 0 0 80px rgba(80,150,255,0.30), inset -18px -22px 70px rgba(0,0,0,0.65);
+  animation: hv2-breathe 3.2s ease-in-out infinite;
+}
+@keyframes hv2-breathe { 0%,100% { transform: scale(1); opacity: .9; } 50% { transform: scale(1.025); opacity: 1; } }
+
+/* ---------- Top bar ---------- */
+.hv2-topbar {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 14px 20px; padding-top: max(14px, env(safe-area-inset-top));
+  background: linear-gradient(180deg, rgba(2,6,14,0.60), rgba(2,6,14,0.0));
+  pointer-events: none;
+}
+.hv2-topbar > * { pointer-events: auto; }
+.hv2-brand {
+  font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: #fff;
+  text-decoration: none; text-shadow: 0 1px 18px rgba(0,0,0,0.5);
+}
+.hv2-brand i { font-style: normal; color: #00efa0; }
+.hv2-top-right { display: flex; align-items: center; gap: 10px; }
+.hv2-chip {
+  display: inline-flex; align-items: center; height: 28px; padding: 0 12px;
+  border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: -0.01em;
+  color: rgba(231,237,245,0.92);
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.14);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.hv2-avatar {
+  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  font-size: 13px; font-weight: 700; color: #eafff6;
+  background: linear-gradient(180deg, rgba(0,239,160,0.26), rgba(0,239,160,0.10));
+  border: 1px solid rgba(0,239,160,0.45);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.25);
+}
+
+/* ---------- Hero copy (top-left, over the globe) ---------- */
+/* Hero copy now lives inside the left rail (see .hv2-rail-left); the rail owns
+   its position. Text stays click-through so the globe drags behind it. */
+.hv2-hero-copy { max-width: none; pointer-events: none; }
+.hv2-hero-copy h1 {
+  margin: 0; font-size: clamp(27px, 3.4vw, 38px); font-weight: 600;
+  letter-spacing: -0.03em; line-height: 1.04; color: #fff; text-wrap: balance;
+  text-shadow: 0 2px 30px rgba(0,0,0,0.55);
+}
+.hv2-hero-copy p {
+  margin: 12px 0 0; font-size: 14.5px; line-height: 1.5;
+  color: rgba(226,233,243,0.78); max-width: 340px;
+  text-shadow: 0 1px 16px rgba(0,0,0,0.5);
+}
+.hv2-hero-btn {
+  pointer-events: auto; margin-top: 18px;
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 40px; padding: 0 16px; border-radius: 13px;
+  font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; color: #fff; text-decoration: none;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.16);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px -14px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.14);
+  transition: background-color .18s, border-color .18s, transform .18s cubic-bezier(.23,1,.32,1);
+}
+.hv2-hero-btn span { transition: transform .18s cubic-bezier(.23,1,.32,1); }
+.hv2-hero-btn:active { transform: translateY(1px); }
+.hv2-hero-btn:focus-visible { outline: 2px solid #00efa0; outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .hv2-hero-btn:hover { background: rgba(255,255,255,0.13); border-color: rgba(255,255,255,0.24); transform: translateY(-1px); }
+  .hv2-hero-btn:hover span { transform: translateX(2px); }
+}
+
+/* ---------- Home rails (dashboard cards floating on the globe's sides) ---------- */
+.hv2-rail {
+  position: absolute; z-index: 5; top: 82px;
+  display: flex; flex-direction: column; gap: 14px;
+  pointer-events: none;
+}
+.hv2-rail > * { pointer-events: auto; }
+.hv2-rail .hv2-hero-copy { pointer-events: none; }
+.hv2-rail-left { left: 30px; width: 340px; max-width: calc(50vw - 150px); }
+.hv2-rail-right { right: 24px; width: 326px; bottom: 120px; align-items: stretch; overflow-y: auto; }
+
+.hv2-card {
+  border-radius: 20px; padding: 15px 16px;
+  background: rgba(9,15,27,0.56); border: 1px solid rgba(255,255,255,0.12);
+  -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: 0 22px 54px -26px rgba(0,0,0,0.80), inset 0 1px 0 rgba(255,255,255,0.08);
+}
+.hv2-card-eyebrow {
+  display: block; font-size: 11.5px; font-weight: 600;
+  letter-spacing: 0.02em; text-transform: uppercase; color: rgba(226,233,243,0.48);
+}
+
+/* Next-action card */
+.hv2-next-title { display: block; margin-top: 8px; font-size: 16.5px; font-weight: 650; letter-spacing: -0.02em; color: #fff; line-height: 1.2; }
+.hv2-next-sub { margin: 5px 0 0; font-size: 13px; line-height: 1.45; color: rgba(226,233,243,0.70); }
+.hv2-next-cta {
+  display: inline-flex; align-items: center; gap: 7px; margin-top: 13px;
+  height: 36px; padding: 0 15px; border-radius: 11px;
+  font-size: 13px; font-weight: 650; letter-spacing: -0.01em; text-decoration: none;
+  color: #042317; background: linear-gradient(180deg, #00efa0, #00c98a);
+  box-shadow: 0 10px 26px -10px rgba(0,239,160,0.60);
+  transition: transform .18s cubic-bezier(.23,1,.32,1), box-shadow .18s;
+}
+.hv2-next-cta span { transition: transform .18s cubic-bezier(.23,1,.32,1); }
+.hv2-next-cta:active { transform: translateY(1px); }
+.hv2-next-cta:focus-visible { outline: 2px solid #00efa0; outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) {
+  .hv2-next-cta:hover { box-shadow: 0 14px 32px -10px rgba(0,239,160,0.78); }
+  .hv2-next-cta:hover span { transform: translateX(2px); }
+}
+
+/* KPI card */
+.hv2-kpi-grid { margin-top: 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 8px; }
+.hv2-kpi { display: flex; flex-direction: column; gap: 2px; }
+.hv2-kpi strong { font-size: 22px; font-weight: 680; letter-spacing: -0.03em; color: #fff; font-variant-numeric: tabular-nums; }
+.hv2-kpi.accent strong { color: #00efa0; }
+.hv2-kpi span { font-size: 11.5px; font-weight: 500; letter-spacing: -0.01em; color: rgba(226,233,243,0.62); }
+
+/* ---------- Bottom nav (glass bar + glass icon chips) ---------- */
+.hv2-nav {
+  position: absolute; left: 50%; z-index: 10;
+  transform: translateX(-50%);
+  bottom: max(24px, calc(env(safe-area-inset-bottom) + 16px));
+  display: flex; gap: 4px; padding: 7px;
+  border-radius: 24px;
+  background: rgba(9,15,27,0.52);
+  border: 1px solid rgba(255,255,255,0.12);
+  -webkit-backdrop-filter: blur(24px) saturate(150%); backdrop-filter: blur(24px) saturate(150%);
+  box-shadow: 0 24px 60px -20px rgba(0,0,0,0.80), inset 0 1px 0 rgba(255,255,255,0.10);
+}
+.hv2-nav-item {
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  min-width: 78px; padding: 8px 14px 7px; border-radius: 18px;
+  color: rgba(228,235,245,0.68); font-size: 11px; font-weight: 600; letter-spacing: -0.01em;
+  text-decoration: none; border: 1px solid transparent;
+  transition: color .2s, background-color .2s, transform .2s cubic-bezier(.23,1,.32,1);
+}
+.hv2-ico {
+  display: grid; place-items: center; width: 34px; height: 30px; border-radius: 12px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+  transition: background-color .2s, border-color .2s, box-shadow .2s;
+}
+.hv2-ico svg { color: currentColor; }
+.hv2-nav-item:active { transform: translateY(1px); }
+.hv2-nav-item:focus-visible { outline: 2px solid #00efa0; outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) {
+  .hv2-nav-item:hover { color: #fff; }
+  .hv2-nav-item:hover .hv2-ico { background: rgba(255,255,255,0.09); border-color: rgba(255,255,255,0.14); }
+}
+.hv2-nav-item[aria-current="page"] { color: #eafff6; }
+.hv2-nav-item[aria-current="page"] .hv2-ico {
+  color: #00efa0;
+  background: linear-gradient(180deg, rgba(0,239,160,0.30), rgba(0,239,160,0.10));
+  border-color: rgba(0,239,160,0.50);
+  box-shadow: 0 8px 20px -8px rgba(0,239,160,0.55), inset 0 1px 0 rgba(255,255,255,0.28);
+}
+.hv2-nav-item[aria-current="page"] .hv2-ico svg { filter: drop-shadow(0 0 7px rgba(0,239,160,0.55)); }
+
+/* ---------- Simple inner pages (stubs for now) ---------- */
+.hv2-page {
+  position: absolute; inset: 0; z-index: 1; overflow-y: auto;
+  padding: 78px 22px calc(120px + env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+}
+.hv2-stub { max-width: 520px; margin: 10vh auto 0; text-align: center; }
+.hv2-stub h1 { margin: 0 0 10px; font-size: 26px; font-weight: 650; letter-spacing: -0.03em; color: #fff; }
+.hv2-stub p { margin: 0; font-size: 14.5px; line-height: 1.55; color: rgba(226,233,243,0.70); }
+
+/* ---------- Profile hub (top-right avatar → full-screen) ---------- */
+/* Avatar becomes the hub entry point: interactive states + active ring. */
+.hv2-avatar { text-decoration: none; transition: transform .18s cubic-bezier(.23,1,.32,1), box-shadow .18s, border-color .18s; }
+.hv2-avatar:active { transform: translateY(1px) scale(.97); }
+.hv2-avatar:focus-visible { outline: 2px solid #00efa0; outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) {
+  .hv2-avatar:hover { border-color: rgba(0,239,160,0.70); box-shadow: 0 8px 20px -10px rgba(0,239,160,0.6), inset 0 1px 0 rgba(255,255,255,0.3); }
+}
+.hv2-avatar[aria-current="page"] { border-color: #00efa0; box-shadow: 0 8px 22px -8px rgba(0,239,160,0.6), inset 0 1px 0 rgba(255,255,255,0.35); }
+
+.hv2-hub { max-width: 560px; margin: 0 auto; }
+.hv2-hub-head { display: flex; align-items: center; gap: 14px; padding: 2px 4px 8px; }
+.hv2-hub-avatar {
+  display: grid; place-items: center; width: 56px; height: 56px; flex: none; border-radius: 50%;
+  font-size: 21px; font-weight: 700; color: #eafff6;
+  background: linear-gradient(180deg, rgba(0,239,160,0.26), rgba(0,239,160,0.10));
+  border: 1px solid rgba(0,239,160,0.45); box-shadow: inset 0 1px 0 rgba(255,255,255,0.25);
+}
+.hv2-hub-id { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hv2-hub-id strong { font-size: 19px; font-weight: 650; letter-spacing: -0.02em; color: #fff; }
+.hv2-hub-id small { font-size: 12.5px; color: rgba(226,233,243,0.62); }
+
+.hv2-hub-group { margin-top: 20px; }
+.hv2-hub-group-label {
+  margin: 0; padding: 0 6px 8px; font-size: 11.5px; font-weight: 600;
+  letter-spacing: 0.03em; text-transform: uppercase; color: rgba(226,233,243,0.45);
+}
+.hv2-hub-card {
+  border-radius: 20px; overflow: hidden;
+  background: rgba(9,15,27,0.52); border: 1px solid rgba(255,255,255,0.10);
+  -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: 0 20px 48px -26px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,255,255,0.06);
+}
+.hv2-hub-row {
+  display: flex; align-items: center; gap: 13px; width: 100%;
+  padding: 13px 14px; margin: 0; border: 0; background: transparent;
+  color: #eef2f8; text-decoration: none; text-align: left; font: inherit; cursor: pointer;
+  transition: background-color .16s;
+}
+.hv2-hub-row + .hv2-hub-row { border-top: 1px solid rgba(255,255,255,0.06); }
+.hv2-hub-row-ico {
+  display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 11px;
+  color: #bfeede; background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08); box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+}
+.hv2-hub-row-label { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 550; letter-spacing: -0.01em; }
+.hv2-hub-row-go { color: rgba(226,233,243,0.40); flex: none; }
+.hv2-hub-state {
+  flex: none; font-size: 12px; font-weight: 600; letter-spacing: -0.01em;
+  padding: 3px 10px; border-radius: 999px; color: rgba(226,233,243,0.70);
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10);
+}
+.hv2-hub-state.on { color: #0a2a1e; background: linear-gradient(180deg, #00efa0, #00c98a); border-color: transparent; }
+.hv2-hub-row:active { background: rgba(255,255,255,0.05); }
+.hv2-hub-row:focus-visible { outline: 2px solid #00efa0; outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .hv2-hub-row:hover { background: rgba(255,255,255,0.055); }
+  .hv2-hub-row:hover .hv2-hub-row-go { color: rgba(226,233,243,0.70); }
+}
+.hv2-hub-row.danger { color: #ffd9d4; }
+.hv2-hub-row.danger .hv2-hub-row-ico { color: #ffb4ab; background: rgba(255,90,70,0.10); border-color: rgba(255,90,70,0.22); }
+
+/* ---------- Responsive ---------- */
+/* Narrow: rails stop floating on the sides and stack over the globe — hero +
+   next action pinned top, KPIs pinned above the nav, globe visible between. */
+@media (max-width: 980px) {
+  .hv2-rail-left { left: 16px; right: 16px; width: auto; max-width: none; top: 64px; }
+  .hv2-rail-right { left: 16px; right: 16px; width: auto; top: auto; bottom: calc(98px + env(safe-area-inset-bottom)); overflow: visible; }
+}
+
+@media (max-width: 720px) {
+  .hv2-hero-copy { top: 72px; left: 18px; right: 18px; max-width: none; }
+  .hv2-hero-copy h1 { font-size: 26px; }
+  .hv2-hero-copy p { font-size: 13.5px; }
+  .hv2-nav { left: 16px; right: 16px; transform: none; justify-content: space-between; gap: 0; }
+  .hv2-nav-item { flex: 1; min-width: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hv2-globe-loading span { animation: none; }
+  .hv2-hero-btn, .hv2-hero-btn span, .hv2-nav-item, .hv2-ico { transition: none; }
+}

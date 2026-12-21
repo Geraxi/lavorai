@@ -27,6 +27,8 @@ export type AiTask =
   | "interview"         // interview buddy / copilot
   | "founder_coach"
   | "admin_assistant"
+  | "inbox_translate"   // traduzione email in arrivo (fallback server dell'on-device)
+  | "questions_autofill" // bozze CV-grounded per domande di candidatura a testo libero
   | "editorial";
 
 type Provider = "anthropic" | "openai";
@@ -41,6 +43,8 @@ const TASK_DEFAULTS: Record<AiTask, { primary: Provider; tier: Tier }> = {
   interview: { primary: "openai", tier: "strong" },
   founder_coach: { primary: "anthropic", tier: "strong" },
   admin_assistant: { primary: "anthropic", tier: "strong" },
+  inbox_translate: { primary: "openai", tier: "fast" },
+  questions_autofill: { primary: "openai", tier: "fast" },
   editorial: { primary: "openai", tier: "strong" },
 };
 

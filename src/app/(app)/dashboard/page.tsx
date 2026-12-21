@@ -84,7 +84,7 @@ export default async function DashboardPage() {
     // the whole dashboard — mirrors getDashboardTimeSeries above.
     prisma.user.findUnique({ where: { id: user.id }, select: { productTourSeenAt: true } }).catch(() => null),
   ]);
-  const recentApps = recent.slice(0, 3);
+  const recentApps = recent.slice(0, 5);
   const activityItems = buildDashboardActivityFeed({
     attention,
     recent,

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AtSign, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, MessageCircle } from "lucide-react";
-import { Avatar } from "@/components/ui-premium/avatar";
+import { CompanyLogo } from "@/components/design/company-logo";
 
 export type ActivityKind = "reply" | "needs_action" | "delivered";
 
@@ -13,6 +13,8 @@ export type ActivityFeedItem = {
   kind: ActivityKind;
   /** Company / known actor only — null when unknown (never invent names). */
   actor: string | null;
+  /** Job/company URL for the real-logo lookup; null → logo falls back to the name guess, then initials. */
+  url?: string | null;
   /** Role / job title when known. */
   role: string | null;
   /** Short status phrase shown under the identity line. */
@@ -121,7 +123,7 @@ export function ActivityPanel({
                   <Link href={item.href} className="pm-activity-row">
                     <span className="pm-activity-avatar">
                       {hasActor ? (
-                        <Avatar name={item.actor!} size={36} />
+                        <CompanyLogo company={item.actor!} url={item.url} size={36} rounded={999} />
                       ) : (
                         <span className="pm-activity-kind-only" aria-hidden>
                           <Icon size={16} strokeWidth={1.85} />

@@ -179,8 +179,20 @@
 /* Allow avatar-group tooltips to escape the card/lane chrome. */
 .pm-card.apps-card:has(.apps-board) { overflow: visible; }
 .apps-board .pipeline-lane {
-  background: var(--pm-inset); border: 1px solid var(--pm-line); border-radius: 12px;
+  background: var(--pm-inset); border: 1px solid var(--pm-line); border-radius: 14px;
+  box-shadow: inset 0 3px 0 color-mix(in srgb, var(--lane-accent, var(--pm-line-strong)) 90%, transparent);
   overflow: visible;
+}
+/* Pastel accent per real evidence lane (see DESIGN.mo-glass.md). */
+.apps-board [data-lane="attention"] { --lane-accent: var(--acc-peach); }
+.apps-board [data-lane="recorded"] { --lane-accent: var(--acc-sky); }
+.apps-board [data-lane="conversation"] { --lane-accent: var(--acc-mint); }
+.apps-board [data-lane="outcome"] { --lane-accent: var(--acc-violet); }
+.apps-board [data-lane] .pipeline-lane-title > span:first-child { color: var(--pm-fg); }
+.apps-board [data-lane] h2 .workspace-chip {
+  background: color-mix(in srgb, var(--lane-accent) 18%, transparent);
+  color: color-mix(in srgb, var(--lane-accent) 72%, var(--pm-fg));
+  border: 0;
 }
 .apps-board .pipeline-lane h2 {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;

@@ -6,7 +6,7 @@ import { useApplicationList } from "@/components/use-application-list";
 import { toast } from "sonner";
 import { useLocale, useTranslations } from "next-intl";
 import { AppTopbar } from "@/components/design/topbar";
-import { companyColor } from "@/components/design/company-logo";
+import { companyColor, CompanyLogo } from "@/components/design/company-logo";
 import { DetailDrawer } from "@/components/design/detail-drawer";
 import { AutoApplyToggle } from "@/components/auto-apply-toggle";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -21,7 +21,6 @@ import { STAGE_LABEL, STAGE_ROW_LABEL, type JourneyStage } from "@/lib/ui-applic
 import { Briefcase, CalendarCheck, Check, ChevronRight, CircleAlert, Download, ListTodo, Plus, Search, SearchX, Send } from "lucide-react";
 import { PeakKpiCard } from "@/components/ui-premium/peak-kpi";
 import { Pill } from "@/components/ui-premium/pill";
-import { Avatar } from "@/components/ui-premium/avatar";
 import { EmptyState } from "@/components/ui-premium/empty-state";
 import { STAGE_ORDER, STAGE_TONE } from "@/components/ui-premium/tone";
 import "./applications.css";
@@ -419,7 +418,7 @@ export default function ApplicationsPage() {
                         }}
                       >
                         <span role="cell" className="apps-cell-main">
-                          <Avatar name={a.company} />
+                          <CompanyLogo company={a.company} color={a.color} url={a.jobUrl} size={30} rounded={999} />
                           <span className="pm-row-text">
                             <strong>{a.company}</strong>
                             <small>{a.role}{a.location && a.location !== "—" ? ` · ${a.location}` : ""}</small>

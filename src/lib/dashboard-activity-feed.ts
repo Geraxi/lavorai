@@ -24,7 +24,7 @@ type RecentApp = {
   confirmedAt: Date | null;
   submittedAt: Date | null;
   emailAttempts: Array<{ status: string; providerEmailId: string | null; acceptedAt: Date | null }>;
-  job: { title: string; company: string | null };
+  job: { title: string; company: string | null; url?: string | null };
 };
 
 /**
@@ -52,6 +52,7 @@ export function buildDashboardActivityFeed(input: {
       href: item.href,
       kind,
       actor: company,
+      url: null, // attention items carry no company URL → name-guess, then initials
       role,
       action: activityStatus(kind, en),
       timeLabel: formatActivityTime(item.date, en),
@@ -69,6 +70,7 @@ export function buildDashboardActivityFeed(input: {
       href: `/applications/${app.id}`,
       kind: "delivered",
       actor: company,
+      url: app.job.url ?? null, // real company/job URL → accurate logo lookup
       role,
       action: activityStatus("delivered", en),
       timeLabel: formatActivityTime((app.confirmedAt ?? app.submittedAt)?.toISOString() ?? null, en),

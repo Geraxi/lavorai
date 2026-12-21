@@ -8,27 +8,27 @@
 
 .lavorai-app-shell,
 .pm-scope {
-  --pm-card: #0f1112;
-  --pm-card-hover: #121416;
-  --pm-inset: #0b0c0d;
-  --pm-line: rgba(255, 255, 255, 0.07);
-  --pm-line-strong: rgba(255, 255, 255, 0.13);
-  --pm-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 24px rgba(0, 0, 0, 0.18);
-  --pm-fg: #ededef;
-  --pm-fg-2: #b4b8bf;
-  --pm-muted: #8a8f98;
-  --pm-faint: #5d626b;
+  --pm-card: var(--glass-surface);
+  --pm-card-hover: var(--glass-surface-2);
+  --pm-inset: rgba(255, 255, 255, 0.03);
+  --pm-line: var(--glass-hairline);
+  --pm-line-strong: var(--glass-hairline-top);
+  --pm-highlight: var(--shadow-card);
+  --pm-fg: var(--ink);
+  --pm-fg-2: var(--ink-2);
+  --pm-muted: var(--ink-muted);
+  --pm-faint: var(--ink-faint);
   --pm-green: #3ecf8e;
   --pm-green-weak: rgba(62, 207, 142, 0.12);
   --pm-amber: #e5a54b;
   --pm-amber-weak: rgba(229, 165, 75, 0.12);
   --pm-red: #eb6f6f;
   --pm-red-weak: rgba(235, 111, 111, 0.12);
-  --pm-neutral: #8a8f98;
+  --pm-neutral: var(--ink-muted);
   --pm-neutral-weak: rgba(255, 255, 255, 0.06);
-  --pm-radius: 14px;
-  --pm-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --pm-page: #08090a;
+  --pm-radius: var(--radius-card);
+  --pm-ease: var(--ease-glass);
+  --pm-page: transparent;
   --pm-sidebar: linear-gradient(180deg, #0e2a1f 0%, #0b1f17 100%);
   --pm-sidebar-fg: #e8f2ed;
   --pm-sidebar-fg-muted: rgba(232, 242, 237, 0.72);
@@ -41,25 +41,25 @@
 
 [data-theme="light"] .lavorai-app-shell,
 [data-theme="light"] .pm-scope {
-  --pm-card: #ffffff;
-  --pm-card-hover: #ffffff;
-  --pm-inset: #f6f7f7;
-  --pm-line: rgba(15, 16, 18, 0.08);
-  --pm-line-strong: rgba(15, 16, 18, 0.16);
-  --pm-highlight: 0 1px 2px rgba(15, 16, 18, 0.04);
-  --pm-fg: #0f1012;
-  --pm-fg-2: #3c4047;
-  --pm-muted: #646a73;
-  --pm-faint: #9aa0a8;
+  --pm-card: var(--glass-surface);
+  --pm-card-hover: var(--glass-surface-2);
+  --pm-inset: rgba(17, 24, 39, 0.03);
+  --pm-line: var(--glass-hairline);
+  --pm-line-strong: rgba(17, 24, 39, 0.14);
+  --pm-highlight: var(--shadow-card);
+  --pm-fg: var(--ink);
+  --pm-fg-2: var(--ink-2);
+  --pm-muted: var(--ink-muted);
+  --pm-faint: var(--ink-faint);
   --pm-green: #0f9f63;
   --pm-green-weak: rgba(15, 159, 99, 0.1);
   --pm-amber: #b7741a;
   --pm-amber-weak: rgba(183, 116, 26, 0.1);
   --pm-red: #c84444;
   --pm-red-weak: rgba(200, 68, 68, 0.1);
-  --pm-neutral: #646a73;
+  --pm-neutral: var(--ink-muted);
   --pm-neutral-weak: rgba(15, 16, 18, 0.05);
-  --pm-page: #f7f8f8;
+  --pm-page: transparent;
   --pm-sidebar: linear-gradient(180deg, #e3f1e9 0%, #d6ecdf 100%);
   --pm-sidebar-fg: #0d3d28;
   --pm-sidebar-fg-muted: rgba(13, 61, 40, 0.68);
@@ -93,9 +93,10 @@
   border-radius: var(--pm-radius);
   box-shadow: var(--pm-highlight);
   overflow: hidden;
-  /* Slight translucency to show aurora shader behind, while keeping text readable */
-  background: color-mix(in srgb, var(--pm-card) 90%, transparent);
-  backdrop-filter: blur(0px);
+  /* Glass: translucent surface (--pm-card = --glass-surface) over the pastel
+     canvas, blurred so text stays readable. See DESIGN.mo-glass.md. */
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(135%);
 }
 
 .pm-card-head {

@@ -352,7 +352,7 @@
 .lavorai-app-shell.product-workspace .mat-detail-actions .mat-primary:hover { filter: brightness(1.06); transform: none; }
 
 .lavorai-app-shell.product-workspace .mat-summary { gap: 12px; margin-bottom: 16px; }
-.lavorai-app-shell.product-workspace .mat-summary-item { background: var(--pm-card); border: 1px solid var(--pm-line); border-radius: 14px; padding: 14px 16px; min-height: 0; box-shadow: var(--pm-highlight); }
+.lavorai-app-shell.product-workspace .mat-summary-item { background: var(--pm-card); border: 1px solid var(--pm-line); border-radius: 14px; padding: 14px 16px; min-height: 0; box-shadow: var(--pm-highlight); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%); backdrop-filter: blur(var(--glass-blur)) saturate(135%); }
 .lavorai-app-shell.product-workspace .mat-summary-item > svg { color: var(--pm-faint); width: 16px; height: 16px; }
 .lavorai-app-shell.product-workspace .mat-summary-item strong { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--pm-fg); }
 .lavorai-app-shell.product-workspace .mat-summary-update strong { font-size: 14px; }
@@ -365,11 +365,14 @@
 .lavorai-app-shell.product-workspace .mat-controls .mat-filters button.is-active { background: rgba(255,255,255,.08); color: var(--pm-fg); font-weight: 500; box-shadow: var(--pm-highlight); }
 .lavorai-app-shell.product-workspace .mat-search, .lavorai-app-shell.product-workspace .mat-select { background: var(--pm-inset); border-color: var(--pm-line); border-radius: 8px; }
 
-.lavorai-app-shell.product-workspace :is(.mat-list, .mat-detail) { background: var(--pm-card); border: 1px solid var(--pm-line); border-radius: 14px; box-shadow: var(--pm-highlight); }
+.lavorai-app-shell.product-workspace :is(.mat-list, .mat-detail) { background: var(--pm-card); border: 1px solid var(--pm-line); border-radius: 14px; box-shadow: var(--pm-highlight); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%); backdrop-filter: blur(var(--glass-blur)) saturate(135%); }
 .lavorai-app-shell.product-workspace .mat-list-heading { color: var(--pm-muted); font-weight: 500; }
 .lavorai-app-shell.product-workspace .mat-list-row { border: 1px solid transparent; border-radius: 10px; background: transparent; }
 .lavorai-app-shell.product-workspace .mat-list-row:hover { background: rgba(255,255,255,.025); }
+[data-theme="light"] .lavorai-app-shell.product-workspace .mat-list-row:hover { background: rgba(15, 16, 18, 0.03); }
 .lavorai-app-shell.product-workspace .mat-list-row.is-selected { border-color: rgba(255,255,255,.12); background: rgba(255,255,255,.04); }
+[data-theme="light"] .lavorai-app-shell.product-workspace .mat-list-row.is-selected { border-color: var(--pm-line-strong); background: rgba(15, 16, 18, 0.04); }
+[data-theme="light"] .lavorai-app-shell.product-workspace .mat-controls .mat-filters button.is-active { background: rgba(15, 16, 18, 0.05); }
 .lavorai-app-shell.product-workspace .mat-list-copy strong { font-weight: 500; color: var(--pm-fg); }
 
 /* Match as a number */

@@ -45,3 +45,49 @@ Pill `999px` for every action (hero glass buttons) · cards/panels `24px` · inn
 - UI feedback 120–250ms on named properties; `:active { transform: scale(.97) }` on pressables; hover motion only under `(hover: hover) and (pointer: fine)`.
 - Marketing moments: section reveal (opacity + 24px rise; transform/opacity only), scroll-linked timeline fill, fan carousel springs (`{duration: .5, bounce: .2}`, entrance bounce .3).
 - `prefers-reduced-motion`: no travel, no springs, no loops; values and states appear immediately.
+
+---
+
+# Home world (signed-in globe app) — surface for the dashboard re-skin
+
+Mode: **Operate**. Source of truth: `src/components/home-v2/home-v2.css`. One dark world over the
+night globe; the chrome floats as glass; accent = the brand mint. Every re-skinned screen (Home,
+Candidature, Messaggi, the Profile hub behind the avatar, and the ported profile/activity screens)
+builds against these tokens — no light sections, no second green, no ad-hoc spacing. This re-skins
+chrome and layout only; routes, data, copy, pricing, tracking and business logic are unchanged.
+
+## Colour
+| Role | Value |
+| --- | --- |
+| Field | `#02060e` + blue radial `rgba(50,110,255,.10)` + faint starfield |
+| Ink | `#F7F8FA`; `#fff` for headings |
+| Ink secondary | `rgba(226,233,243,.78)` lead · `.62` meta · `.45` group labels |
+| Accent (mint) | `#00efa0` — active state, the one glow, the wordmark "AI" |
+| Accent soft | `#bfeede` glass-icon tint |
+| Glass panel | `rgba(9,15,27,.52)` + `blur(24px) saturate(150%)`, edge `rgba(255,255,255,.12)`, inset top `rgba(255,255,255,.10)` |
+| Glass chip | fill `rgba(255,255,255,.05)`, edge `rgba(255,255,255,.08)` |
+| Danger | text `#ffd9d4`, icon `#ffb4ab` on `rgba(255,90,70,.10)` |
+
+## Type (Inter)
+- Screen title / hub name 18–26px, 600–650, tracking -0.02/-0.03em.
+- Row label 14.5px/550; body 14–14.5px / 1.5; meta 12.5px; group label 11.5px 600 uppercase +.02em.
+- Sentence case; no tracked eyebrows.
+
+## Spacing & shape
+- Scroll region `.hv2-page`: padding top 78px (clears the floating topbar), bottom `120px + safe-area`
+  (clears the glass nav); `overscroll-behavior: contain`. Content column `max 560px`, centered.
+- Radii: panel/card 20–24px · glass icon chip 11–12px · nav item 18px · pill/chip 999px.
+
+## Motion
+- Ease `cubic-bezier(.23,1,.32,1)`, 160–220ms, transform/opacity + colour only.
+- `:active { transform: translateY(1px) }` on pressables; hover only under `(hover:hover) and (pointer:fine)`.
+- Active tab: mint icon chip + downward glow `0 8px 20px -8px rgba(0,239,160,.55)`.
+- `prefers-reduced-motion`: transitions off, globe breathing off, no loops.
+
+## Navigation — keep 3 tabs + avatar hub
+- Bottom glass bar = **3 primary tabs only**: Home · Candidature · Messaggi.
+- The top-right **avatar opens `/home/profilo`**, a full-screen Profile hub holding every secondary
+  section (Il tuo CV, CV per posizione, Preferenze, Domande, Offerte, Scopri, Analisi, Colloqui,
+  Impostazioni, Feedback), the auto-apply control, plan, and logout.
+- Deep screens (interview room, job/application detail) are **nested**, reached from a card or pin
+  with a back affordance — never new tabs.
