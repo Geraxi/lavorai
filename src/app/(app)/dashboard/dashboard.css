@@ -739,3 +739,36 @@
   .dash .dash-stat.is-static:last-child .peak-kpi-reading { justify-items: end; }
   .dash .dash-stat.is-static:last-child .peak-kpi-footer { grid-area: 2 / 1; padding-block-start: 0; border-block-start: 0; }
 }
+
+/* Fill the viewport on desktop. The signed-in canvas is tall; before this the
+   fixed-height panels left a dead band below the fold (the "empty space below"
+   report). Here .dash grows to the main's full height and the panel grid
+   absorbs the slack — the trend chart and activity feed breathe into it — so
+   the overview reads as full. Taller content still scrolls; <=1100px keeps its
+   natural single-column flow. */
+@media (min-width: 1101px) {
+  .lavorai-main:has(> .dash) { min-block-size: 0; }
+  .dash {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+  }
+  .dash > .dash-grid {
+    flex: 1 1 auto;
+    grid-template-rows: minmax(240px, 1fr) auto;
+  }
+  /* Let the first-row panels use the gained height instead of pinning to a
+     short min; the chart column already flexes its bars to fill. */
+  .dash-grid > .dash-trend { min-block-size: 0; }
+  /* Activity feed shares row 1 with the (flexing) chart, so it also stretches.
+     Make it fill its card: the list breathes into the height and the pager
+     settles at the bottom, so the card reads as full rather than gapped. */
+  .dash-feed, .dash-feed > .pm-activity { block-size: 100%; }
+  .dash-feed > .pm-activity { display: flex; flex-direction: column; }
+  /* Body grows to fill; the list stays a coherent group at the top and the
+     pager settles at the card's bottom edge (a standard card-with-footer),
+     so the card fills gracefully at any viewport height without flinging the
+     rows apart. */
+  .dash-feed .pm-activity-body { flex: 1 1 auto; }
+  .dash-feed .pm-activity-pagination { margin-block-start: auto; }
+}

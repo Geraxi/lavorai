@@ -17,6 +17,7 @@ import "./workspace-finish.css";
 import "@/components/ui-premium/premium.css";
 import "@/components/ui-premium/shell.css";
 import "@/components/ui-premium/legacy.css";
+import "@/components/ui-premium/primitives.css";
 
 /**
  * Responsive app shell.

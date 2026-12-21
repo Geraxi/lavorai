@@ -125,7 +125,7 @@
      testo quasi nero, bordi e ombre tenui. */
   [data-theme="light"] {
     color-scheme: light;
-    --bg: #F5F7F6;                    /* page background: soft neutral off-white */
+    --bg: #E4EAF1;                    /* page background: cool slate canvas (deeper, so white cards lift) */
     --bg-elev: #FFFFFF;               /* elevated surfaces (cards): pure white */
     --bg-surface: #FFFFFF;
     --bg-sunken: rgba(5, 150, 105, 0.06);
@@ -134,10 +134,10 @@
     --nav-pill-bg: rgba(255, 255, 255, 0.16);
     --nav-pill-border: rgba(255, 255, 255, 0.22);
     --fg: #1A1D1B;                    /* almost black text for max readability */
-    --fg-muted: rgba(26, 29, 27, 0.65);
-    --fg-subtle: rgba(26, 29, 27, 0.42);
-    --border-ds: rgba(26, 29, 27, 0.10);     /* subtle borders */
-    --border-strong: rgba(26, 29, 27, 0.20); /* visible borders */
+    --fg-muted: rgba(26, 29, 27, 0.70);
+    --fg-subtle: rgba(26, 29, 27, 0.52);
+    --border-ds: rgba(26, 29, 27, 0.14);     /* subtle borders */
+    --border-strong: rgba(26, 29, 27, 0.26); /* visible borders */
     --green-bg: oklch(0.96 0.03 155);
     --green-card: oklch(0.92 0.06 155);
     --green-icon: oklch(0.52 0.17 155);
@@ -156,8 +156,8 @@
     --shadow-sm: 0 1px 2px rgba(26, 29, 27, 0.06);
     --shadow-premium: inset 0 1px 0 rgba(255,255,255,0.9), 0 4px 16px -6px rgba(26, 29, 27, 0.06), 0 1px 2px rgba(26, 29, 27, 0.04);
     --shadow-hover: inset 0 1px 0 rgba(255,255,255,1), 0 8px 24px -8px rgba(26, 29, 27, 0.10), 0 2px 4px rgba(26, 29, 27, 0.05);
-    --glass-bg: rgba(255,255,255,0.85);
-    --glass-border: rgba(26,29,27,0.10);
+    --glass-bg: rgba(255,255,255,0.90);
+    --glass-border: rgba(26,29,27,0.14);
 
     --background: 130 10% 97%;
     --foreground: 150 8% 10%;
@@ -170,40 +170,40 @@
     --secondary: 130 10% 96%;
     --secondary-foreground: 150 8% 12%;
     --muted: 130 10% 96%;
-    --muted-foreground: 150 8% 40%;
+    --muted-foreground: 150 8% 34%;
     --accent: 155 30% 95%;
     --accent-foreground: 155 50% 22%;
     --destructive: 0 72% 46%;
     --destructive-foreground: 0 0% 100%;
-    --border: 150 8% 88%;
-    --input: 150 8% 88%;
+    --border: 150 10% 83%;
+    --input: 150 10% 84%;
     --ring: 155 50% 34%;
 
     /* ── Mo-glass tokens (light) — see DESIGN.mo-glass.md ────────────── */
     --glass-canvas:
-      radial-gradient(880px 680px at 100% 0%, #dce7f4 0%, transparent 52%),
-      radial-gradient(820px 640px at 0% 100%, #d7efe1 0%, transparent 54%),
-      radial-gradient(840px 660px at 100% 100%, #e4ecf4 0%, transparent 54%),
-      linear-gradient(135deg, #e9eef4 0%, #e8eef2 48%, #e8f1ec 100%);
-    --glass-surface: rgba(255, 255, 255, 0.72);
-    --glass-surface-2: rgba(255, 255, 255, 0.86);
-    --glass-hairline: rgba(17, 24, 39, 0.07);
+      radial-gradient(880px 680px at 100% 0%, #c3d6ec 0%, transparent 52%),
+      radial-gradient(820px 640px at 0% 100%, #c2e5d5 0%, transparent 54%),
+      radial-gradient(840px 660px at 100% 100%, #ccdcee 0%, transparent 54%),
+      linear-gradient(135deg, #d2ddeb 0%, #d1dce8 48%, #d2e6de 100%);
+    --glass-surface: rgba(255, 255, 255, 0.78);
+    --glass-surface-2: rgba(255, 255, 255, 0.90);
+    --glass-hairline: rgba(17, 24, 39, 0.12);
     --glass-hairline-top: rgba(255, 255, 255, 0.90);
     --glass-blur: 18px;
     --radius-card: 20px;
     --radius-control: 12px;
-    --shadow-card: inset 0 1px 0 rgba(255,255,255,0.8), 0 2px 8px rgba(23,32,56,0.04), 0 16px 40px -22px rgba(23,32,56,0.18);
+    --shadow-card: inset 0 1px 0 rgba(255,255,255,0.8), 0 2px 8px rgba(23,32,56,0.06), 0 18px 44px -22px rgba(23,32,56,0.22);
     --shadow-card-hover: inset 0 1px 0 rgba(255,255,255,0.95), 0 4px 12px rgba(23,32,56,0.06), 0 24px 56px -22px rgba(23,32,56,0.24);
     --ink: #1a2030;
     --ink-2: #434b5c;
-    --ink-muted: #697186;
-    --ink-faint: #99a0b0;
-    --acc-violet: #7c6cf0; --acc-violet-bg: #efeafe;
-    --acc-mint: #10b981;   --acc-mint-bg: #dcfaed;
-    --acc-peach: #f97316;  --acc-peach-bg: #ffede0;
-    --acc-sky: #0ea5e9;    --acc-sky-bg: #e2f3ff;
-    --acc-amber: #d97706;  --acc-amber-bg: #fdf0d9;
-    --acc-rose: #e11d6b;   --acc-rose-bg: #ffe4ee;
+    --ink-muted: #5c6475;
+    --ink-faint: #8b93a6;
+    --acc-violet: #6a57ee; --acc-violet-bg: #e8e1fe;
+    --acc-mint: #0a9d6e;   --acc-mint-bg: #cdf4e0;
+    --acc-peach: #ea6a0d;  --acc-peach-bg: #ffe6d4;
+    --acc-sky: #0b93d4;    --acc-sky-bg: #d6edff;
+    --acc-amber: #c76a06;  --acc-amber-bg: #fbe8c6;
+    --acc-rose: #d11a63;   --acc-rose-bg: #ffd7e6;
     --ease-glass: cubic-bezier(0.2, 0.8, 0.2, 1);
     --dur-1: 160ms; --dur-2: 220ms; --dur-3: 320ms;
   }
