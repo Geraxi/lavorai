@@ -11,7 +11,7 @@
  * sempre le iniziali finché un'icona non ha caricato con successo.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const iconUrl = (domain: string) =>
   `/api/company-icon?domain=${encodeURIComponent(domain)}`;
@@ -41,6 +41,15 @@ export function CompanyLogoImage({
   }, [domains.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
   const domain = candidates[i];
 
+  // A cached icon can finish loading before React attaches onLoad (hydration /
+  // client-nav race): the <img> is `complete` but the reveal never fires, so the
+  // logo stays hidden behind the initials. Re-check completion after each domain.
+  const imgRef = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img?.complete && img.naturalWidth > 0) setLoaded(true);
+  }, [domain]);
+
   return (
     <div
       className="company-logo"
@@ -61,6 +70,7 @@ export function CompanyLogoImage({
         // eslint-disable-next-line @next/next/no-img-element
         <img
           key={domain}
+          ref={imgRef}
           className="company-logo__img"
           src={iconUrl(domain)}
           alt=""
