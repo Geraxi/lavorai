@@ -133,3 +133,13 @@
 .qa-page .qa-header { flex-wrap: wrap; }
 .qa-page .qa-waiting { max-inline-size: 100%; white-space: normal; }
 .qa-page :is(.qa-options label, .qa-related, .qa-blocked-list) { overflow-wrap: anywhere; }
+
+/* B2 — precompilazione CV-grounded delle domande a testo libero */
+.qa-autofill { margin-top: 0; margin-bottom: 18px; }
+.qa-autofill strong { display: inline-flex; align-items: center; gap: 7px; }
+.qa-autofill strong svg { color: var(--qa-mint); }
+.qa-ai-note { display: flex; gap: 9px; margin: 0 0 15px; padding: 11px 13px; border: 1px solid hsl(var(--primary) / .3); border-radius: 9px; background: hsl(var(--primary) / .06); color: var(--qa-muted); font-size: 12px; line-height: 1.5; }
+.qa-ai-note svg { flex: none; margin-top: 1px; color: var(--qa-mint); }
+.qa-ai-note strong { color: var(--fg); font-weight: 700; }
+.lavorai-app-shell .qa-ai-note { border-color: var(--pm-line); background: var(--pm-card); color: var(--pm-muted, var(--fg-muted)); }
+.lavorai-app-shell :is(.qa-autofill strong svg, .qa-ai-note svg) { color: var(--pm-green); }

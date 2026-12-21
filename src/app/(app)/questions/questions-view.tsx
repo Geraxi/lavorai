@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AppTopbar } from "@/components/design/topbar";
 import { CompanyLogo, companyColor } from "@/components/design/company-logo";
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, ChevronDown, ChevronRight, CircleCheck, FileQuestion, LockKeyhole, Search, ShieldCheck, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, ChevronDown, ChevronRight, CircleCheck, FileQuestion, LockKeyhole, Search, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { displayOption, displayQuestion } from "@/lib/question-display-language";
 import { EmptyState } from "@/components/ui-premium/empty-state";
 import { AiPromptComposer } from "@/components/ui-premium/ai-prompt-composer";
@@ -22,7 +22,8 @@ interface Question {
   answer: string;
   source: string;
   suggestion?: string | null;
-  suggestionSource?: "cv" | "profile" | "preferences" | "previous_user" | null;
+  suggestionSource?: "cv" | "cv_ai" | "profile" | "preferences" | "previous_user" | null;
+  suggestionBasis?: string | null;
   conflict?: boolean;
   applications: ApplicationExample[];
 }
@@ -42,7 +43,7 @@ const categories = [
 
 function categoryFor(label: string) { return categories.find((category) => category.pattern.test(label)) ?? categories[categories.length - 1]; }
 function questionWording(question: Question, locale: string) { return question.requiresApplicationScope ? { text: question.label, translated: false } : displayQuestion(question.label, locale); }
-function suggestionLabel(question: Question) { return question.suggestionSource === "cv" ? "Dal tuo CV" : question.suggestionSource === "preferences" ? "Dalle tue preferenze" : question.suggestionSource === "profile" ? "Dal tuo profilo" : "Risposta esplicita precedente"; }
+function suggestionLabel(question: Question) { return question.suggestionSource === "cv_ai" ? "Bozza dal tuo CV" : question.suggestionSource === "cv" ? "Dal tuo CV" : question.suggestionSource === "preferences" ? "Dalle tue preferenze" : question.suggestionSource === "profile" ? "Dal tuo profilo" : "Risposta esplicita precedente"; }
 function needsReview(question: Question) { return Boolean(question.suggestion || (question.answer.trim() && !["user", "cv"].includes(question.source))); }
 function isEnglishQuestion(label: string) { return /\b(the|and|with|for|from|this|that|are|you|your|will|have|working|office|role|position)\b/i.test(label); }
 function optionLanguage(question: Question, locale: string) { return locale === "it" && isEnglishQuestion(question.label) ? "en" : locale; }
@@ -102,6 +103,7 @@ export function QuestionsView() {
   const [page, setPage] = useState(1);
   const [notice, setNotice] = useState("");
   const [locale, setLocale] = useState("it");
+  const [drafting, setDrafting] = useState(false);
 
   async function load() {
     setLoadError(false);
@@ -206,6 +208,36 @@ export function QuestionsView() {
     finally { saveInFlight.current = false; setSaving(false); }
   }
 
+  // Precompila dal CV: le domande a testo libero rimaste senza risposta vengono
+  // inviate alla rotta AI, che risponde SOLO quando il CV le fonda con chiarezza.
+  // Le bozze finiscono tra le risposte "da verificare" — niente viene inviato.
+  const draftablePending = pending.filter((question) => (question.kind === "text" || question.kind === "textarea") && !question.suggestion && !question.answer.trim());
+  async function draftFromCv() {
+    if (drafting) return;
+    const eligible = draftablePending.slice(0, 20);
+    if (!eligible.length) { setNotice("Nessuna domanda a testo libero da precompilare."); return; }
+    setDrafting(true); setNotice("");
+    try {
+      const response = await fetch("/api/questions/draft", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ questions: eligible.map((question) => ({ applicationId: question.applicationId, fingerprint: question.fingerprint })) }) });
+      if (response.status === 503) { setNotice("La precompilazione dal CV non è disponibile ora. Puoi rispondere manualmente."); return; }
+      if (!response.ok) throw new Error();
+      const data: { drafts?: Array<{ applicationId: string; fingerprint: string; answer: string; basis: string }> } = await response.json();
+      const drafts = data.drafts ?? [];
+      if (!drafts.length) { setNotice("Nessuna risposta è chiaramente desumibile dal CV: queste domande restano a te."); return; }
+      const byId = new Map(drafts.map((draft) => [`${draft.applicationId}:${draft.fingerprint}`, draft]));
+      setQuestions((current) => current.map((question) => {
+        const draft = byId.get(question.id);
+        return draft ? { ...question, suggestion: draft.answer, suggestionSource: "cv_ai", suggestionBasis: draft.basis } : question;
+      }));
+      setValues((current) => { const next = { ...current }; for (const draft of drafts) next[`${draft.applicationId}:${draft.fingerprint}`] = draft.answer; return next; });
+      const stayed = eligible.length - drafts.length;
+      setNotice(`${drafts.length} ${drafts.length === 1 ? "risposta precompilata" : "risposte precompilate"} dal CV. Verificale prima di confermare${stayed > 0 ? `; ${stayed} ${stayed === 1 ? "domanda resta a te" : "domande restano a te"}` : ""}.`);
+      setView("review"); setPage(1); setExpandedId(null);
+    } catch { setNotice("Precompilazione non riuscita. Riprova o rispondi manualmente."); }
+    finally { setDrafting(false); }
+  }
+
   async function saveAndNext() {
     if (!focused) return;
     const next = pending.find((question) => question.id !== focused.id);
@@ -289,6 +321,10 @@ export function QuestionsView() {
           <section className="qa-main">
             <div className="qa-overview"><div><strong>{answeredCount} di {total}</strong> risposte disponibili</div><span>{progress}%</span><div className="qa-progress"><span style={{ width: `${progress}%` }} /></div></div>
             <div className="qa-toolbar"><nav className="qa-tabs" aria-label="Stato domande">{([["pending", "Da rispondere", pending.length], ["review", "Da verificare", review.length], ["completed", "Completate", completed.length]] as const).map(([key, label, count]) => <button type="button" key={key} className={view === key ? "is-active" : ""} onClick={() => { setView(key); setExpandedId(null); setPage(1); }} aria-pressed={view === key}>{label}<span>{count}</span></button>)}</nav><label className="qa-search"><Search size={16} aria-hidden /><span className="sr-only">Cerca domande</span><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Cerca domande o aziende" /></label></div>
+            {view === "pending" && draftablePending.length > 0 && <div className="qa-batch qa-autofill">
+              <div><strong>Precompila dal tuo CV <Sparkles size={15} aria-hidden /></strong><span>Prepariamo una bozza solo per le domande a cui il tuo CV risponde con chiarezza. Le altre restano a te — e niente viene inviato.</span></div>
+              <button type="button" className="qa-primary" disabled={drafting} onClick={() => void draftFromCv()}>{drafting ? "Precompilazione…" : "Precompila dal CV"}<Sparkles size={15} aria-hidden /></button>
+            </div>}
             {pageCount > 1 && <nav className="qa-pagination" aria-label="Pagine delle domande">
               <span aria-live="polite">{pageStart + 1}–{Math.min(pageStart + QUESTIONS_PER_PAGE, filtered.length)} di {filtered.length} domande</span>
               <div>
@@ -302,7 +338,7 @@ export function QuestionsView() {
             <div className="qa-list">{pageQuestions.length ? pageQuestions.map((question, index) => {
               const expanded = expandedId === question.id;
               const wording = questionWording(question, locale);
-              return <article className={`qa-row ${expanded ? "is-expanded" : ""}`} key={question.id}><button type="button" className="qa-row-head" onClick={() => setExpandedId(expanded ? null : question.id)} aria-expanded={expanded}><span className="qa-number">{pageStart + index + 1}</span><span className="qa-question" title={wording.translated ? question.label : undefined}>{wording.text}<small>Solo per {question.applications[0]?.company ?? "questa azienda"} · {question.applications[0]?.title ?? "questa candidatura"} <span className="qa-row-category">· {categoryFor(question.label).label}{question.applications.length ? ` · ${question.applications.length} in attesa` : ""}</span></small>{question.conflict && !question.answer && <small>Dati discordanti: verifica e conferma il valore corretto per questa candidatura.</small>}{question.suggestion && !question.answer ? <small>{suggestionLabel(question)}: {displayOption(question.suggestion, optionLanguage(question, locale))}</small> : question.answer && <small>{question.source === "cv" ? "Dal tuo CV · " : ""}{displayOption(question.answer, optionLanguage(question, locale))}</small>}</span><ChevronDown size={16} aria-hidden /></button>{expanded && <div className="qa-row-body">{question.applications.length > 0 && <div className="qa-context"><span>Solo per questa candidatura</span><div>{question.applications.slice(0, 3).map((app) => <Link href={`/applications?id=${app.id}`} key={app.id}><strong>{app.company}</strong><small>{applicationLabel(app)}</small>{view === "review" && applicationDescription(app) && <em>{applicationDescription(app)}</em>}</Link>)}{question.applications.length > 3 && <small>e altre {question.applications.length - 3}</small>}</div></div>}<AnswerField question={question} locale={locale} value={values[question.id] ?? ""} onChange={(value) => setValues((current) => ({ ...current, [question.id]: value }))} /><div className="qa-row-actions">{view === "pending" && <button type="button" className="qa-secondary" onClick={() => { setFocusId(question.id); setView("focus"); }}>Apri a schermo intero</button>}<button type="button" className="qa-primary" disabled={saving} onClick={() => void save([question])}>{saving ? "Salvataggio…" : view === "review" ? "Conferma risposta" : "Salva risposta"}<ArrowRight size={15} aria-hidden /></button></div></div>}</article>;
+              return <article className={`qa-row ${expanded ? "is-expanded" : ""}`} key={question.id}><button type="button" className="qa-row-head" onClick={() => setExpandedId(expanded ? null : question.id)} aria-expanded={expanded}><span className="qa-number">{pageStart + index + 1}</span><span className="qa-question" title={wording.translated ? question.label : undefined}>{wording.text}<small>Solo per {question.applications[0]?.company ?? "questa azienda"} · {question.applications[0]?.title ?? "questa candidatura"} <span className="qa-row-category">· {categoryFor(question.label).label}{question.applications.length ? ` · ${question.applications.length} in attesa` : ""}</span></small>{question.conflict && !question.answer && <small>Dati discordanti: verifica e conferma il valore corretto per questa candidatura.</small>}{question.suggestion && !question.answer ? <small>{suggestionLabel(question)}: {displayOption(question.suggestion, optionLanguage(question, locale))}</small> : question.answer && <small>{question.source === "cv" ? "Dal tuo CV · " : ""}{displayOption(question.answer, optionLanguage(question, locale))}</small>}</span><ChevronDown size={16} aria-hidden /></button>{expanded && <div className="qa-row-body">{question.applications.length > 0 && <div className="qa-context"><span>Solo per questa candidatura</span><div>{question.applications.slice(0, 3).map((app) => <Link href={`/applications?id=${app.id}`} key={app.id}><strong>{app.company}</strong><small>{applicationLabel(app)}</small>{view === "review" && applicationDescription(app) && <em>{applicationDescription(app)}</em>}</Link>)}{question.applications.length > 3 && <small>e altre {question.applications.length - 3}</small>}</div></div>}{question.suggestionSource === "cv_ai" && question.suggestionBasis && <div className="qa-ai-note"><Sparkles size={15} aria-hidden /><span><strong>Bozza dal tuo CV.</strong> {question.suggestionBasis} · Verifica e modifica prima di confermare.</span></div>}<AnswerField question={question} locale={locale} value={values[question.id] ?? ""} onChange={(value) => setValues((current) => ({ ...current, [question.id]: value }))} /><div className="qa-row-actions">{view === "pending" && <button type="button" className="qa-secondary" onClick={() => { setFocusId(question.id); setView("focus"); }}>Apri a schermo intero</button>}<button type="button" className="qa-primary" disabled={saving} onClick={() => void save([question])}>{saving ? "Salvataggio…" : view === "review" ? "Conferma risposta" : "Salva risposta"}<ArrowRight size={15} aria-hidden /></button></div></div>}</article>;
             }) : <div className="qa-list-empty">{query ? "Nessuna domanda corrisponde alla ricerca." : view === "pending" ? "Hai risposto a tutte le domande in sospeso." : view === "review" ? "Nessuna risposta da verificare." : "Nessuna risposta completata."}</div>}</div>
             {view === "review" && cvSuggestions.length > 0 && <div className="qa-batch"><div><strong>{cvSuggestions.length} {cvSuggestions.length === 1 ? "risposta trovata" : "risposte trovate"} nel CV</strong><span>Controllale prima di usarle nelle candidature.</span></div><button type="button" className="qa-primary" disabled={saving} onClick={() => void save(cvSuggestions)}>{saving ? "Salvataggio…" : "Conferma quelle dal CV"}<ArrowRight size={15} aria-hidden /></button></div>}
             {pending.length > 0 && view === "pending" && <button type="button" className="qa-start" onClick={() => { setFocusId(pending[0].id); setView("focus"); }}>Rispondi una domanda alla volta <ArrowRight size={16} aria-hidden /></button>}
