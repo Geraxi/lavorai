@@ -23,10 +23,10 @@ import "./glass-dashboard.css";
  */
 const NAV = [
   { href: "/premium", label: "Panoramica", icon: LayoutGrid, active: true },
-  { href: "/applications", label: "Candidature", icon: SendHorizonal },
-  { href: "/discover", label: "Opportunità", icon: Compass },
-  { href: "/cv", label: "CV e lettere", icon: FileText },
-  { href: "/settings", label: "Abbonamento", icon: CreditCard },
+  { href: "/applications", label: "Candidature", icon: SendHorizonal, active: false },
+  { href: "/discover", label: "Opportunità", icon: Compass, active: false },
+  { href: "/cv", label: "CV e lettere", icon: FileText, active: false },
+  { href: "/settings", label: "Abbonamento", icon: CreditCard, active: false },
 ] as const;
 
 export function PremiumGlassFrame({ planLabel, children }: { planLabel: string; children: React.ReactNode }) {
