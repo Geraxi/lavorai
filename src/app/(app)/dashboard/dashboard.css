@@ -776,23 +776,29 @@
     display: flex; flex-direction: column; justify-content: space-between;
     overflow-y: auto;
   }
-  .dash-cv-panel > .dash-cv-summary-card { flex: 1 1 auto; display: flex; min-block-size: 0; }
+  .dash-cv-panel > .dash-cv-summary-card { flex: 1 1 auto; display: flex; min-block-size: 0; overflow: hidden; }
   /* The CV card becomes a centred document preview that fills the taller panel:
      a large A4-proportioned thumbnail (flex-sized so it scales with the card,
-     from a short laptop to a tall monitor) with the identity and action under it. */
+     from a short laptop to a tall monitor) with the identity and action under it.
+     `safe center` keeps the stack from spilling over the header/name when a short
+     window squeezes the panel below its content (it falls back to start-align on
+     overflow instead of centring the overflow symmetrically). */
   .dash .dash-cv-panel .dash-cv-trigger {
     flex: 1 1 auto; min-block-size: 0;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    display: flex; flex-direction: column; align-items: center; justify-content: safe center;
     gap: clamp(10px, 2vh, 18px); text-align: center; padding: 16px;
   }
   .dash .dash-cv-panel .dash-cv-summary-layout {
     flex: 1 1 auto; min-block-size: 0; inline-size: auto;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 12px;
   }
   /* Explicit height drives the width via aspect-ratio (reliable, unlike a
-     flex-grown height); height tiers below enlarge it on taller viewports. */
+     flex-grown height); height tiers below enlarge it on taller viewports.
+     It is the flexible element: it shrinks (keeping ratio, down to nothing) so a
+     squeezed panel scales the preview down instead of the name, count and
+     "CV preview" action overlapping each other. */
   .dash .dash-cv-panel .dash-cv-thumb {
-    flex: none; inline-size: auto; block-size: 112px; aspect-ratio: 1 / 1.32;
+    flex: 0 1 auto; min-block-size: 0; inline-size: auto; block-size: 112px; aspect-ratio: 1 / 1.32;
   }
   .dash .dash-cv-panel .dash-cv-thumb-paper { padding: 14px 13px; gap: 5px; }
   .dash .dash-cv-panel .dash-cv-thumb-name { font-size: 14px; }
