@@ -793,18 +793,32 @@
     display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 12px;
   }
   /* Explicit height drives the width via aspect-ratio (reliable, unlike a
-     flex-grown height); height tiers below enlarge it on taller viewports.
-     It is the flexible element: it shrinks (keeping ratio, down to nothing) so a
-     squeezed panel scales the preview down instead of the name, count and
-     "CV preview" action overlapping each other. */
+     flex-grown height); height tiers below enlarge it on taller viewports. It
+     shrinks (keeping ratio) down to a small floor so a squeezed panel scales the
+     preview down instead of the name, count and "CV preview" action overlapping. */
   .dash .dash-cv-panel .dash-cv-thumb {
-    flex: 0 1 auto; min-block-size: 0; inline-size: auto; block-size: 112px; aspect-ratio: 1 / 1.32;
+    flex: 0 1 auto; min-block-size: 76px; inline-size: auto; block-size: 112px; aspect-ratio: 1 / 1.32;
   }
-  .dash .dash-cv-panel .dash-cv-thumb-paper { padding: 14px 13px; gap: 5px; }
-  .dash .dash-cv-panel .dash-cv-thumb-name { font-size: 14px; }
-  .dash .dash-cv-panel .dash-cv-thumb-role { font-size: 10.5px; }
+  /* Draw the thumbnail as an abstract CV page — a brand-tinted header bar over
+     faint "text" lines — rather than the literal name. In a box this small real
+     text could only clip to a letter or two (to a single glyph once shrunk); the
+     real name, role and counts live in the identity block, and the thumb is
+     aria-hidden, so nothing is lost and it scales cleanly at any card height. */
+  .dash .dash-cv-panel .dash-cv-thumb-paper { padding: 14px 13px; gap: 7px; display: flex; flex-direction: column; }
+  .dash .dash-cv-panel .dash-cv-thumb-name {
+    font-size: 0; block-size: 8px; inline-size: 66%; border-radius: 2px;
+    background: color-mix(in srgb, var(--pm-green) 55%, #808990);
+  }
+  .dash .dash-cv-panel .dash-cv-thumb-role {
+    font-size: 0; block-size: 6px; inline-size: 46%; border-radius: 2px; background: #b7bec3;
+  }
+  /* Body "text" fills the remaining page height, so the lines scale with the
+     card — a few on a squeezed laptop, many on a tall monitor — and never
+     overflow a shrunk page. */
   .dash .dash-cv-panel .dash-cv-thumb-line {
-    font-size: 8.5px; margin-block-start: 6px; padding-block-start: 6px; -webkit-line-clamp: 7;
+    font-size: 0; display: block; flex: 1 1 auto; min-block-size: 0;
+    margin-block-start: 8px; padding-block-start: 8px; border-block-start: 1px solid #e4e7e9;
+    background-image: repeating-linear-gradient(to bottom, #d2d7db 0, #d2d7db 5px, transparent 5px, transparent 11px);
   }
   .dash .dash-cv-panel .dash-cv-identity-text { flex: none; justify-items: center; text-align: center; gap: 3px; }
   .dash .dash-cv-panel .dash-cv-identity-text strong { font-size: 16px; }
@@ -827,9 +841,11 @@
    card, while the compact base above keeps short laptops clip-free. */
 @media (min-width: 1101px) and (min-height: 980px) {
   .dash .dash-cv-panel .dash-cv-thumb { block-size: 166px; }
-  .dash .dash-cv-panel .dash-cv-thumb-name { font-size: 16px; }
-  .dash .dash-cv-panel .dash-cv-thumb-role { font-size: 12px; }
-  .dash .dash-cv-panel .dash-cv-thumb-line { font-size: 9.5px; -webkit-line-clamp: 9; }
+  .dash .dash-cv-panel .dash-cv-thumb-name { block-size: 10px; }
+  .dash .dash-cv-panel .dash-cv-thumb-role { block-size: 7px; }
+  .dash .dash-cv-panel .dash-cv-thumb-line {
+    background-image: repeating-linear-gradient(to bottom, #d2d7db 0, #d2d7db 6px, transparent 6px, transparent 13px);
+  }
 }
 @media (min-width: 1101px) and (min-height: 1140px) {
   .dash .dash-cv-panel .dash-cv-thumb { block-size: 200px; }
