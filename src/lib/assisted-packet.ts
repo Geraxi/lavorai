@@ -1,7 +1,9 @@
 import {createHash} from 'node:crypto';
 import {canonicalRecruiteeOffer} from './recruitee-form-capability';
 export type ReviewQuestion={id:string;label:string;options:string[];required:boolean;unsupported:boolean};
-export type AssistedPacket={version:1;kind:'assisted';state:'draft'|'handoff'|'reported'|'cancelled';url:string;formHash:string;questions:ReviewQuestion[];cvId:string;cvName:string;coverRequired:boolean;cover:string;answers:Record<string,string>;approvedAt?:string};
+export type ReviewedFormSpec={phone:'required'|'optional'|'disabled';cover:'required'|'optional'|'disabled';questions:Array<{id:string;kind:'boolean'|'text'}>};
+export type ReviewedSendData={name:string;email:string;phone:string;cvSha256:string;cvSize:number;cvMime:'application/pdf'|'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
+export type AssistedPacket={version:1;kind:'assisted';state:'draft'|'handoff'|'reported'|'cancelled'|'sending'|'submitted'|'unconfirmed'| 'rejected';url:string;formHash:string;questions:ReviewQuestion[];cvId:string;cvName:string;coverRequired:boolean;cover:string;answers:Record<string,string>;approvedAt?:string;directForm?:ReviewedFormSpec;reviewedSend?:ReviewedSendData};
 export function digest(value:unknown){return createHash('sha256').update(JSON.stringify(value)).digest('hex');}
 const plain=(value:unknown)=>String(value??'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,2000);
 export function formSnapshot(offer:Record<string,unknown>,externalId:string){
@@ -15,7 +17,19 @@ export function formSnapshot(offer:Record<string,unknown>,externalId:string){
  const required=(v:unknown)=>v===true||v==='required'||v==='on';
  for(const [k,v] of Object.entries(offer))if(k.startsWith('options_')&&required(v)&&!['options_cv','options_cover_letter','options_phone','options_name','options_email','options_referrer'].includes(k))questions.push({id:k,label:plain(k),options:[],required:true,unsupported:true});
  const coverRequired=required(offer.options_cover_letter);
- return {questions,coverRequired,formHash:digest([questions,coverRequired,offer.options_cv,offer.options_phone])};
+ // Do not modify the legacy digest. Add a separate, exact direct-submit
+ // specification only for currently supported, known form shapes.
+ const mode=(v:unknown):'required'|'optional'|'disabled'=>required(v)?'required':v==='optional'?'optional':'disabled';
+ const directQuestions:ReviewedFormSpec['questions']=[];
+ let directSupported=mode(offer.options_cv)!=='disabled'&&!questions.some(q=>q.required&&q.unsupported)
+   && !offer.requires_captcha&&!offer.captcha&&!offer.recaptcha_required;
+ for(const q of offer.open_questions as Array<any>){
+  if(q.kind==='infobox')continue;
+  if(!['boolean','text','string','single_line'].includes(q.kind)||!/^[0-9]+$/.test(String(q.id))){directSupported=false;break;}
+  directQuestions.push({id:String(q.id),kind:q.kind==='boolean'?'boolean':'text'});
+ }
+ const directForm:ReviewedFormSpec|undefined=directSupported?{phone:mode(offer.options_phone),cover:mode(offer.options_cover_letter),questions:directQuestions}:undefined;
+ return {questions,coverRequired,formHash:digest([questions,coverRequired,offer.options_cv,offer.options_phone]),directForm};
 }
 export async function readAssistedForm(url:string,externalId:string,fetcher:typeof fetch=fetch){
  const canonical=canonicalRecruiteeOffer(url);if(!canonical)throw Error('invalid_destination');
@@ -30,7 +44,7 @@ export function revisePacket(p:AssistedPacket,answers:Record<string,string>,cove
  if(typeof cover!=='string'||cover.length>10000||!answers||Array.isArray(answers)||typeof answers!=='object')throw Error('invalid_answers');
  const valid=new Set(p.questions.map(q=>q.id));const clean:Record<string,string>={};
  for(const [id,value] of Object.entries(answers)){if(!valid.has(id)||typeof value!=='string'||value.length>2000)throw Error('invalid_answers');const q=p.questions.find(x=>x.id===id)!;if(value&&q.options.length&&!q.options.includes(value))throw Error('invalid_option');clean[id]=value.trim();}
- return {...p,answers:clean,cover:cover.trim()};
+ return {...p,answers:clean,cover:cover.trim(),reviewedSend:undefined};
 }
 export function approvePacket(p:AssistedPacket,expectedDigest:string,formHash:string,now=new Date()){
  if(p.state!=='draft')throw Error('already_handed_off');if(expectedDigest!==digest(p))throw Error('review_changed');if(formHash!==p.formHash)throw Error('form_changed');
@@ -39,5 +53,5 @@ export function approvePacket(p:AssistedPacket,expectedDigest:string,formHash:st
 }
 export function finishPacket(p:AssistedPacket,action:'report'|'cancel'){
  if(action==='report'){if(p.state!=='handoff'&&p.state!=='reported')throw Error('handoff_required');return {...p,state:'reported' as const};}
- if(p.state==='reported')throw Error('outcome_unconfirmed');return {...p,state:'cancelled' as const};
+ if(['reported','sending','submitted','unconfirmed','rejected'].includes(p.state))throw Error('outcome_unconfirmed');return {...p,state:'cancelled' as const};
 }

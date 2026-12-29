@@ -24,6 +24,9 @@ export function applicationDeliveryView(app: {
     detail: "Controlla documenti e risposte in Offerte → Opportunità con completamento manuale. Nessun invio effettuato." };
   if (app.status === "assisted_cancelled") return { phase: "manual", label: "Preparazione interrotta", tone: "neutral",
     detail: "La preparazione è stata interrotta prima del passaggio al datore di lavoro. Nessun invio effettuato." };
+  if (app.status === "assisted_unconfirmed" && app.submitConfirmation === "SUBMISSION_STARTED") return { phase: "unconfirmed", label: "Invio in verifica", tone: "warning", detail: "L'esito non è ancora verificato. Non ripetere automaticamente la candidatura." };
+  if (app.status === "assisted_unconfirmed" && ["NOT_SUBMITTED", "REJECTED_NOT_SENT"].includes(app.submitConfirmation ?? "")) return { phase: "failed", label: "Non inviata o rifiutata", tone: "warning", detail: "Nessuna accettazione verificata. Non ripetiamo automaticamente la candidatura." };
+  if (app.status === "assisted_unconfirmed" && app.errorMessage?.startsWith("Esito invio")) return { phase: "unconfirmed", label: "Invio non verificato", tone: "warning", detail: "Non è disponibile una ricevuta. Verifica prima di ripetere." };
   if (app.status === "assisted_unconfirmed") return { phase: "unconfirmed", label: "Completamento esterno, non verificato", tone: "warning",
     detail: "L'apertura del modulo e la dichiarazione del candidato non provano l'accettazione. Non ripetiamo l'invio automaticamente." };
   if (app.status === "diagnostic") {

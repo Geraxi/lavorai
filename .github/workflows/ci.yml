@@ -200,3 +200,19 @@ jobs:
           node --import tsx scripts/test-assisted-opportunity.ts
           node --import tsx scripts/test-assisted-packet.ts
           node --import tsx scripts/test-assisted-route-postgres.ts
+
+      - name: Paid screening review recovery (synthetic PostgreSQL)
+        env:
+          PGPASSWORD: ci_password
+          PAID_REVIEW_TEST_DATABASE_URL: "postgresql://ci_user:ci_password@127.0.0.1:5432/lavorai_paid_review_test?connection_limit=16"
+        run: |
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_paid_review_test'
+          npm run test:paid-review-postgres
+
+      - name: Explicit reviewed Recruitee send (synthetic PostgreSQL and fake transport)
+        env:
+          PGPASSWORD: ci_password
+          REVIEWED_SEND_TEST_DATABASE_URL: "postgresql://ci_user:ci_password@127.0.0.1:5432/lavorai_reviewed_send_test?connection_limit=16"
+        run: |
+          psql -h 127.0.0.1 -U ci_user -d ci_db -c 'CREATE DATABASE lavorai_reviewed_send_test'
+          npm run test:reviewed-send-postgres

@@ -76,6 +76,7 @@
     "test:live-apply-fixes": "node --import tsx scripts/test-live-apply-fixes.ts && node --import tsx scripts/test-material-preparation-intent.ts && node --import tsx scripts/test-phone-country.ts && node --import tsx scripts/test-candidate-facts.ts && node --import tsx scripts/test-form-probe.ts",
     "test:ordinary-pipeline-postgres": "node --import tsx scripts/test-ordinary-pipeline-postgres.ts",
     "test:paid-review-postgres": "node --import tsx scripts/test-paid-assisted-review-postgres.ts",
+    "test:reviewed-send-postgres": "node --import tsx scripts/test-reviewed-recruitee-postgres.ts",
     "test:gmail-sync": "node --import tsx scripts/test-gmail-sync.ts && node scripts/test-gmail-workflow-status.mjs",
     "test:gmail-sync-postgres": "node --import tsx scripts/test-gmail-sync-postgres.ts",
     "test:job-catalogue": "node --import tsx scripts/test-job-catalogue.ts && node --import tsx scripts/test-recruitee-catalogue-refresh.ts",
