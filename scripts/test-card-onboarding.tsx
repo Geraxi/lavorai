@@ -119,7 +119,7 @@ common["@/components/support-link"] = loadModule("src/components/support-link.ts
   "next/link": { __esModule: true, default: ({ children, prefetch, ...props }: any) => <a {...props}>{children}</a> },
 });
 const membership = loadModule("src/app/start-membership/page.tsx", {
-  ...common, "./start-membership-actions": { StartMembershipActions: (props: any) => <div id="qa-actions"><actions.StartMembershipActions {...props} /></div> }, "@/components/user-popup": { UserPopup: () => null },
+  ...common, "next/link": { __esModule: true, default: ({ children, prefetch, ...props }: any) => <a {...props}>{children}</a> }, "./start-membership-actions": { StartMembershipActions: (props: any) => <div id="qa-actions"><actions.StartMembershipActions {...props} /></div> }, "@/components/user-popup": { UserPopup: () => null },
 }).default;
 const onboarding = loadModule("src/app/onboarding/page.tsx", {
   ...common, "@/lib/cv-profile": {}, "./onboarding-client": { __esModule: true, default: () => <div>CV setup</div> },
@@ -416,7 +416,7 @@ async function main() {
   let adminReads = 0;
   const olderPaid = { ...adminUsers[3], name: "Older Paying Fixture", currentPeriodEnd: null };
   const adminPage = loadModule("src/app/(app)/admin/users/page.tsx", { "@/components/h-scroll": hScrollStub,
-    ...common, "next/link": Link, "../_ui": ui, "lucide-react": await import("lucide-react"),
+    ...common, "./users-layout.css": {}, "next/link": Link, "../_ui": ui, "lucide-react": await import("lucide-react"),
     "@/lib/auto-apply-selection": await import("../src/lib/auto-apply-selection"),
     "@/lib/admin": { ...admin, isAdmin: () => authorizedAdmin },
     "next/navigation": { notFound: () => { throw new Error("NOT_FOUND"); } },

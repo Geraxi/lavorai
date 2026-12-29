@@ -1,3 +1,4 @@
+import { assistedReviewEnabled } from "@/lib/assisted-review-feature";
 import {reviewedOfferUrls} from '@/lib/assisted-reviewed-offers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -8,9 +9,9 @@ import { assistedOpportunity } from '@/lib/assisted-opportunity';
 import { PUBLICATION_FRESH_MS } from '@/lib/job-catalogue-policy';
 
 export const dynamic = 'force-dynamic';
-/** Disabled until separately reviewed for release. No writes, files or provider calls. */
+/** Review-only discovery. No writes, files or provider calls. */
 export default async function ReviewOpportunities() {
- if (process.env.ASSISTED_OPPORTUNITIES_REVIEW !== 'true') redirect('/jobs');
+ if (!assistedReviewEnabled()) redirect('/jobs');
  const user = await getCurrentUser();
  if (!user) redirect('/login');
  const owner = await prisma.user.findUnique({where:{id:user.id},include:{preferences:true}});

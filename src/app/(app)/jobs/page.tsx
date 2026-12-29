@@ -1,3 +1,4 @@
+import { assistedReviewEnabled } from "@/lib/assisted-review-feature";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { AppTopbar } from "@/components/design/topbar";
@@ -256,7 +257,7 @@ function JobsFrame({ title, breadcrumb, resultSummary, what, where, remoteOnly, 
   return (
     <>
       <AppTopbar title={title} breadcrumb={breadcrumb} />
-      {process.env.ASSISTED_OPPORTUNITIES_REVIEW === "true" && <Link href="/jobs/review">Opportunità con completamento manuale</Link>}
+      {assistedReviewEnabled() && <Link href="/jobs/review">Opportunità con completamento manuale</Link>}
       <div className="pm-page jobs-page">
         <header className="pm-page-head">
           <div>
