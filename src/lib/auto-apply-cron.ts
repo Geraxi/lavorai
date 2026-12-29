@@ -418,6 +418,7 @@ export async function runAutoApplyCron(): Promise<RunStats> {
   ] as const;
   const paidStages = Object.fromEntries(paidStageKeys.map((key) => [key, 0])) as Record<(typeof paidStageKeys)[number], number>;
   const paidChannelAdmissions: Record<string, number> = {};
+  const paidReviewDiagnostics: import("@/lib/paid-assisted-review").PaidReviewDiagnostics = {};
   const paidScanDeadline = Date.now() + 60_000;
   // Separate bounded preparation budget: never expands the send queue.
   const reviewDeadline = Date.now() + 80_000;
@@ -433,11 +434,15 @@ export async function runAutoApplyCron(): Promise<RunStats> {
         user, stats, todayStart, monthStart, resolutionDeadline, livenessGate, handoffLivenessGate, paidScanDeadline,
         isCurrentStripePlan ? paidThresholdRejects : undefined,
       );
-      if (isCurrentStripePlan && stats.applicationsEnqueued + stats.applicationsAwaitingConsent + stats.applicationsHandedOff === beforeAction && Date.now() + 13_000 < reviewDeadline) {
-        try {
-          const { preparePaidAssistedReview } = await import("@/lib/paid-assisted-review");
-          if (await preparePaidAssistedReview(prisma, user.id, reviewDeadline) === "prepared") stats.applicationsReviewDrafts++;
-        } catch { console.warn("[auto-apply-cron] review preparation unavailable"); }
+      if (isCurrentStripePlan) {
+        if (stats.applicationsEnqueued + stats.applicationsAwaitingConsent + stats.applicationsHandedOff !== beforeAction) {
+          paidReviewDiagnostics.standard_action_exists=(paidReviewDiagnostics.standard_action_exists??0)+1;
+        } else {
+          try {
+            const { preparePaidAssistedReview } = await import("@/lib/paid-assisted-review");
+            if (await preparePaidAssistedReview(prisma, user.id, reviewDeadline, undefined, paidReviewDiagnostics) === "prepared") stats.applicationsReviewDrafts++;
+          } catch { paidReviewDiagnostics.review_error=(paidReviewDiagnostics.review_error??0)+1; }
+        }
       }
     } catch (err) {
       console.error(`[auto-apply-cron] user ${user.id} errored`, err);
@@ -452,7 +457,7 @@ export async function runAutoApplyCron(): Promise<RunStats> {
       }
     }
   }
-  console.info("[auto-apply-cron] active paid plans (matching, not delivery)", { ...paidStages, paidThresholdRejects, paidChannelAdmissions });
+  console.info("[auto-apply-cron] active paid plans (matching, not delivery)", { ...paidStages, paidThresholdRejects, paidChannelAdmissions, paidReviewDiagnostics });
 
   // Daily summary: al termine, invia un'email onesta a ogni utente con
   // attività nelle 24h ("N inviate + N preparate"). Idempotente lato
