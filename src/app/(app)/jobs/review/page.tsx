@@ -14,7 +14,7 @@ export default async function ReviewOpportunities() {
  if (!assistedReviewEnabled()) redirect('/jobs');
  const user = await getCurrentUser();
  if (!user) redirect('/login');
- const owner = await prisma.user.findUnique({where:{id:user.id},include:{preferences:true}});
+ const owner = await prisma.user.findUnique({where:{id:user.id},omit:{productTourSeenAt:true},include:{preferences:true}});
  const prefs = owner?.preferences;
  if (!owner || owner.suspendedAt || !owner.privacyConsentAt || !owner.emailVerified ||
      !prefs || !['manual','hybrid','auto'].includes(prefs.autoApplyMode)) redirect('/settings');

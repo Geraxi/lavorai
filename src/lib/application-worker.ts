@@ -167,6 +167,9 @@ async function processApplicationRun(
       job: true,
       session: { select: { id: true, title: true, customContext: true } },
       user: {
+        // Presentation-only tour metadata is not part of submission. Keep the
+        // worker compatible while its additive migration is being rolled out.
+        omit: { productTourSeenAt: true },
         include: {
           cvDocuments: { orderBy: { createdAt: "desc" }, take: 1 },
           portalSessions: true,

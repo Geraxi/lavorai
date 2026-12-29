@@ -20,7 +20,7 @@ export const runtime='nodejs';
 export const maxDuration=120;
 function enabled(){if(!assistedReviewEnabled())throw new WorkspaceError('not_found',404);}
 async function ownerContext(id:string){
- const u=await prisma.user.findUnique({where:{id},include:{preferences:true}});const p=u?.preferences;
+ const u=await prisma.user.findUnique({where:{id},omit:{productTourSeenAt:true},include:{preferences:true}});const p=u?.preferences;
  if(!u||u.suspendedAt||!u.privacyConsentAt||!u.emailVerified||!p||!['auto','hybrid','manual'].includes(p.autoApplyMode)||u.subscriptionStatus==='paused'||u.pausedUntil&&u.pausedUntil>new Date()||isApplicationAccessPaused(u)||!hasPaidOrTrialApplicationAccess(u)&&!usesFreeWeeklyQuota(u))throw new WorkspaceError('account_action_required',403);
  return {u,p};
 }
@@ -76,7 +76,7 @@ export async function POST(req:NextRequest){try{enabled();const owner=await work
   if(!providerApplicationAllowed(app))throw new WorkspaceError('provider_not_enabled',409);
   if(await tx.application.count({where:{userId:owner,jobId:app.jobId,id:{not:app.id}}}))throw new WorkspaceError('existing_application',409);
   if(applicationsPaused())throw new WorkspaceError('applications_paused',409);
-  const currentUser=await tx.user.findUnique({where:{id:owner},include:{preferences:true}});
+  const currentUser=await tx.user.findUnique({where:{id:owner},omit:{productTourSeenAt:true},include:{preferences:true}});
   if(!currentUser||!currentUser.privacyConsentAt||!currentUser.emailVerified||currentUser.suspendedAt||!['auto','hybrid','manual'].includes(currentUser.preferences?.autoApplyMode??'')||!hasPaidOrTrialApplicationAccess(currentUser)||currentUser.subscriptionStatus==='paused'||currentUser.pausedUntil&&currentUser.pausedUntil>new Date())throw new WorkspaceError('account_action_required',403);
   const currentJob=await tx.job.findUnique({where:{id:app.jobId}});const currentPreferences=currentUser.preferences!;
   if(!currentJob||!assistedOpportunity(currentJob,{...currentPreferences,roles:parsePreferenceList(currentPreferences.rolesJson)??[],locations:parsePreferenceList(currentPreferences.locationsJson)??[],seniority:currentUser.seniority,avoidCompanies:currentUser.avoidCompanies}))throw new WorkspaceError('job_not_eligible',409);

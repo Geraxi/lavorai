@@ -93,14 +93,18 @@ async function main() {
     await db.userInbox.create({data:{userId:id,slug:'legacy.synthetic',address:'legacy.synthetic@apply.example.test',domain:'apply.example.test'}});
     process.env.INBOUND_EMAIL_DOMAIN='inbound.example.test';
     assert.equal(await db.account.count({where:{userId:id}}),0,'ordinary alias routing must not require Gmail OAuth');
-    await run(id);
+    // Reproduce the exact pre-tour production schema using the disposable DB.
+    await db.$executeRawUnsafe('ALTER TABLE "User" DROP COLUMN "productTourSeenAt"');
+    try { await run(id); } finally {
+      await db.$executeRawUnsafe('ALTER TABLE "User" ADD COLUMN "productTourSeenAt" TIMESTAMP(3)');
+    }
     assert.equal(fake.requests.find(r=>r.method==='POST' && r.path.endsWith('/candidates'))?.fields['candidate[email]'],`reply+${id}@inbound.example.test`,'actual ordinary adapter must use exact application alias before legacy inbox');
     delete process.env.INBOUND_EMAIL_DOMAIN;
     let row=await db.application.findUniqueOrThrow({where:{id}});
     assert.equal(row.status,'success',row.errorMessage); assert.equal(row.submittedVia,'portal_recruitee');
     assert.equal(row.submitConfirmation,'DETECTED_HTTP_201'); assert.ok(row.submissionReceiptJson); assert.ok(row.submittedAt); assert.equal(view(row).phase,'confirmed');
     assert.equal(posts(),1); assert.ok(aiCalls>0); await run(id); assert.equal(posts(),1,'success never replayed');
-    console.log('PASS ordinary success: AI, documents, actual adapter, gates, durable receipt; no repeat');
+    console.log('PASS ordinary success even before tour-column migration: AI, documents, actual adapter, gates, durable receipt; no repeat');
     const excluded = await fixture('excluded-provider');
     const excludedRow = await db.application.findUniqueOrThrow({where:{id:excluded}});
     await db.job.update({where:{id:excludedRow.jobId},data:{url:'https://other.example.test/o/engineer'}});
