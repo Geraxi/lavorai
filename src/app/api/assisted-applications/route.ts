@@ -1,3 +1,6 @@
+import { attachReviewedSend, reviewedRecruiteeSubmitEnabled } from '@/lib/reviewed-recruitee-submit';
+import { submitReviewedApplication } from '@/lib/reviewed-recruitee-application';
+import { hasVerifiedSubmissionReceipt } from '@/lib/submission-receipt';
 import { assistedReviewEnabled } from "@/lib/assisted-review-feature";
 import {NextRequest,NextResponse} from 'next/server';
 import {prisma} from '@/lib/db';
@@ -14,17 +17,18 @@ import {countDailyCapUsage,monthlyQuotaUsageWhere} from '@/lib/daily-application
 import {monthlyQuotaSince} from '@/lib/admin-user-actions';
 import {reserveSubmissionBudget,submissionSubjectKey} from '@/lib/application-submission-budget';
 export const runtime='nodejs';
+export const maxDuration=120;
 function enabled(){if(!assistedReviewEnabled())throw new WorkspaceError('not_found',404);}
 async function ownerContext(id:string){
  const u=await prisma.user.findUnique({where:{id},include:{preferences:true}});const p=u?.preferences;
  if(!u||u.suspendedAt||!u.privacyConsentAt||!u.emailVerified||!p||!['auto','hybrid','manual'].includes(p.autoApplyMode)||u.subscriptionStatus==='paused'||u.pausedUntil&&u.pausedUntil>new Date()||isApplicationAccessPaused(u)||!hasPaidOrTrialApplicationAccess(u)&&!usesFreeWeeklyQuota(u))throw new WorkspaceError('account_action_required',403);
  return {u,p};
 }
-function safe(error:unknown){if(error instanceof WorkspaceError)return workspaceError(error);const code=error instanceof Error?error.message:'';return workspaceError(new WorkspaceError(['offer_unavailable','form_unknown','form_too_large','invalid_destination','form_changed','review_changed','answers_incomplete','invalid_answers','invalid_option','already_handed_off','handoff_required','outcome_unconfirmed'].includes(code)?code:'service_unavailable',409));}
-function view(app:{id:string;suggestionsJson:string|null;status:string},packet:AssistedPacket){return {id:app.id,packet,reviewDigest:digest(packet),status:app.status,verifiedAcceptance:false};}
+function safe(error:unknown){if(error instanceof WorkspaceError)return workspaceError(error);const code=error instanceof Error?error.message:'';return workspaceError(new WorkspaceError(['offer_unavailable','form_unknown','form_too_large','invalid_destination','form_changed','review_changed','answers_incomplete','invalid_answers','invalid_option','already_handed_off','handoff_required','outcome_unconfirmed','direct_review_unavailable','contact_invalid','document_format_unsupported','cover_too_long','document_unavailable','account_action_required','job_not_eligible','session_inactive','existing_application','daily_cap','monthly_quota'].includes(code)?code:'service_unavailable',409));}
+function view(app:{id:string;suggestionsJson:string|null;status:string;submissionReceiptJson?:string|null;submittedVia?:string|null},packet:AssistedPacket){return {id:app.id,packet,reviewDigest:digest(packet),status:app.status,directSubmitAvailable:reviewedRecruiteeSubmitEnabled()&&!!packet.directForm,verifiedAcceptance:app.status==='success'&&hasVerifiedSubmissionReceipt(app.submissionReceiptJson,app.submittedVia)};}
 export async function GET(req:NextRequest){try{enabled();const owner=await workspaceReadOwner();await ownerContext(owner);const id=req.nextUrl.searchParams.get('id');const jobId=req.nextUrl.searchParams.get('jobId');
  if(!id){if(!jobId)throw new WorkspaceError('missing_job');const job=await prisma.job.findUnique({where:{id:jobId}});if(!job)throw new WorkspaceError('not_found',404);const {u,p}=await ownerContext(owner);
- const existing=await prisma.application.findFirst({where:{userId:owner,jobId},orderBy:{createdAt:'desc'},select:{id:true,status:true,suggestionsJson:true,portal:true}});
+ const existing=await prisma.application.findFirst({where:{userId:owner,jobId},orderBy:{createdAt:'desc'},select:{id:true,status:true,suggestionsJson:true,portal:true,submissionReceiptJson:true,submittedVia:true}});
  // A previously saved review stays readable/cancellable even if the listing ages out. Approval still rechecks eligibility and the live form.
  if(existing?.portal!=='assisted_recruitee'&&!assistedOpportunity(job,{...p,roles:parsePreferenceList(p.rolesJson)??[],locations:parsePreferenceList(p.locationsJson)??[],seniority:u.seniority,avoidCompanies:u.avoidCompanies}))throw new WorkspaceError('job_not_eligible',409);
  const cvs=await prisma.cVDocument.findMany({where:{userId:owner},select:{id:true,originalFilename:true},orderBy:{createdAt:'desc'}});
@@ -49,8 +53,16 @@ export async function POST(req:NextRequest){try{enabled();const owner=await work
  if(typeof body.id!=='string')throw new WorkspaceError('invalid_payload');const app=await prisma.application.findFirst({where:{id:body.id,userId:owner,portal:'assisted_recruitee'},include:{job:true}});if(!app)throw new WorkspaceError('not_found',404);
  if(app.submittedAt||app.submittedVia||app.submissionReceiptJson||app.status==='success')throw new WorkspaceError('outcome_recorded',409);
  const packet=parsePacket(app.suggestionsJson);let next:AssistedPacket;
- if(body.action==='save'){next=revisePacket(packet,body.answers,body.cover);if(body.cvId){const selected=await prisma.cVDocument.findFirst({where:{id:body.cvId,userId:owner}});if(!selected)throw new WorkspaceError('document_unavailable',409);next={...next,cvId:selected.id,cvName:selected.originalFilename};}}
- else if(body.action==='refresh'){if(packet.state!=='draft')throw new WorkspaceError('already_handed_off',409);const fresh=await readAssistedForm(app.job.url,app.job.externalId);next={...packet,...fresh,answers:{}};}
+ if(body.action==='submit_reviewed'){
+   if(body.approve!==true||typeof body.reviewDigest!=='string')throw new WorkspaceError('explicit_approval_required');
+   const result=await submitReviewedApplication(prisma,owner,app,packet,body.reviewDigest);
+   return NextResponse.json(view({...app,status:result.status,submissionReceiptJson:result.receipt?JSON.stringify(result.receipt):null,submittedVia:result.receipt?'portal_recruitee':null},result.packet),{headers:{'Cache-Control':'no-store'}});
+ }
+
+ if(body.action==='save'){next=revisePacket(packet,body.answers,body.cover);if(body.cvId){const selected=await prisma.cVDocument.findFirst({where:{id:body.cvId,userId:owner}});if(!selected)throw new WorkspaceError('document_unavailable',409);next={...next,cvId:selected.id,cvName:selected.originalFilename};}
+ if(body.directReview){if(!reviewedRecruiteeSubmitEnabled())throw new WorkspaceError('direct_review_unavailable',409);const selected=await prisma.cVDocument.findFirst({where:{id:next.cvId,userId:owner},select:{storagePath:true,originalFilename:true}});if(!selected)throw new WorkspaceError('document_unavailable',409);next=attachReviewedSend(next,{name:body.directReview.name,phone:body.directReview.phone,email:u.email,cvName:selected.originalFilename,bytes:new Uint8Array(await readUserFile(selected.storagePath))});}}
+
+ else if(body.action==='refresh'){if(packet.state!=='draft')throw new WorkspaceError('already_handed_off',409);const fresh=await readAssistedForm(app.job.url,app.job.externalId);next={...packet,...fresh,answers:{},reviewedSend:undefined};}
  else if(body.action==='approve'){
  if(body.approve!==true||typeof body.reviewDigest!=='string')throw new WorkspaceError('explicit_approval_required');
  if(!assistedOpportunity(app.job,{...p,roles:parsePreferenceList(p.rolesJson)??[],locations:parsePreferenceList(p.locationsJson)??[],seniority:u.seniority,avoidCompanies:u.avoidCompanies}))throw new WorkspaceError('job_not_eligible',409);

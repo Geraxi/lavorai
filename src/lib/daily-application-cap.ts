@@ -182,12 +182,20 @@ export function quotaConsumingFilter() {
   };
 }
 
+/** Assisted packets may have been prepared days before the actual candidate
+ * approval; count the confirmed/reserved reviewed attempt on its approval day. */
+function quotaDateFilter(since: Date) {
+  return [
+    { status: { not: "assisted_unconfirmed" }, portal: { not: "assisted_recruitee" }, createdAt: { gte: since } },
+    { OR: [{ status: "assisted_unconfirmed" }, { portal: "assisted_recruitee" }], consentGrantedAt: { gte: since } },
+  ];
+}
+
 /** Prisma `where` for today's cap usage for one user. */
 export function dailyCapUsageWhere(userId: string, now = new Date()) {
   return {
     userId,
-    OR: [{ status: { not: "assisted_unconfirmed" }, createdAt: { gte: romeDayStart(now) } },
-      { status: "assisted_unconfirmed", consentGrantedAt: { gte: romeDayStart(now) } }],
+    OR: quotaDateFilter(romeDayStart(now)),
     ...excludeAtsTestJobRelationWhere(),
     ...quotaConsumingFilter(),
   };
@@ -196,8 +204,7 @@ export function dailyCapUsageWhere(userId: string, now = new Date()) {
 export function monthlyQuotaUsageWhere(userId: string, since: Date) {
   return {
     userId,
-    OR: [{ status: { not: "assisted_unconfirmed" }, createdAt: { gte: since } },
-      { status: "assisted_unconfirmed", consentGrantedAt: { gte: since } }],
+    OR: quotaDateFilter(since),
     ...excludeAtsTestJobRelationWhere(),
     ...quotaConsumingFilter(),
   };
@@ -206,8 +213,7 @@ export function monthlyQuotaUsageWhere(userId: string, since: Date) {
 export function companyCapUsageWhere(userId: string, since: Date) {
   return {
     userId,
-    OR: [{ status: { not: "assisted_unconfirmed" }, createdAt: { gte: since } },
-      { status: "assisted_unconfirmed", consentGrantedAt: { gte: since } }],
+    OR: quotaDateFilter(since),
     ...excludeAtsTestJobRelationWhere(),
     ...quotaConsumingFilter(),
   };
