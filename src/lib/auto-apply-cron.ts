@@ -114,6 +114,7 @@ export interface RunStats {
   applicationsHandedOff: number;
   applicationsHeld: number;
   applicationsAwaitingConsent: number;
+  applicationsReviewDrafts: number;
   skippedIncompleteProfile: number;
   skippedDailyCap: number;
   skippedMonthlyPaywall: number;
@@ -175,6 +176,7 @@ function emptyRunStats(): RunStats {
     applicationsHandedOff: 0,
     applicationsHeld: 0,
     applicationsAwaitingConsent: 0,
+    applicationsReviewDrafts: 0,
     skippedIncompleteProfile: 0,
     skippedDailyCap: 0,
     skippedMonthlyPaywall: 0,
@@ -236,7 +238,7 @@ export function finalizeRunStats(stats: RunStats): RunStats {
   stats.accepted = 0;
   stats.failed = stats.errors;
   stats.blockedByReason = blockedByReason;
-  stats.awaitingAction = stats.applicationsHandedOff + stats.applicationsAwaitingConsent;
+  stats.awaitingAction = stats.applicationsHandedOff + stats.applicationsAwaitingConsent + stats.applicationsReviewDrafts;
   stats.deployedVersion = deployedAppVersion();
   if (Object.keys(stats.provenChannelAdmissions ?? {}).length) {
     console.log("[auto-apply] proven-channel admissions", JSON.stringify(stats.provenChannelAdmissions));
@@ -409,7 +411,7 @@ export async function runAutoApplyCron(): Promise<RunStats> {
   // never record names, IDs, profile data or job titles in this aggregate.
   const paidStageKeys = [
     "usersProcessed", "candidatesFetched", "paidCandidateRowsScanned", "paidCandidateScansIncomplete", "applicationsEnqueued",
-    "applicationsAwaitingConsent", "applicationsHandedOff", "applicationsHeld",
+    "applicationsAwaitingConsent", "applicationsReviewDrafts", "applicationsHandedOff", "applicationsHeld",
     "skippedIncompleteProfile", "skippedMatchThreshold", "skippedRoleMismatch", "skippedEmploymentMismatch",
     "skippedUnprovenChannel", "skippedPrivacyConsent", "skippedDailyCap",
     "skippedMonthlyPaywall", "skippedJobClosed", "skippedSessionPaused", "errors",
@@ -417,6 +419,8 @@ export async function runAutoApplyCron(): Promise<RunStats> {
   const paidStages = Object.fromEntries(paidStageKeys.map((key) => [key, 0])) as Record<(typeof paidStageKeys)[number], number>;
   const paidChannelAdmissions: Record<string, number> = {};
   const paidScanDeadline = Date.now() + 60_000;
+  // Separate bounded preparation budget: never expands the send queue.
+  const reviewDeadline = Date.now() + 80_000;
   const paidThresholdRejects: PaidThresholdRejectCounts = { gap1To5: 0, gap6To15: 0, gapOver15: 0, zeroScore: 0 };
   for (const user of orderedUsers) {
     const isCurrentStripePlan = !isTestAccount(user.email) && isCurrentPaidPlan(user, now);
@@ -424,10 +428,17 @@ export async function runAutoApplyCron(): Promise<RunStats> {
     const beforeChannels = isCurrentStripePlan ? { ...stats.provenChannelAdmissions } : null;
     try {
       stats.usersProcessed++;
+      const beforeAction = stats.applicationsEnqueued + stats.applicationsAwaitingConsent + stats.applicationsHandedOff;
       await processUser(
         user, stats, todayStart, monthStart, resolutionDeadline, livenessGate, handoffLivenessGate, paidScanDeadline,
         isCurrentStripePlan ? paidThresholdRejects : undefined,
       );
+      if (isCurrentStripePlan && stats.applicationsEnqueued + stats.applicationsAwaitingConsent + stats.applicationsHandedOff === beforeAction && Date.now() + 13_000 < reviewDeadline) {
+        try {
+          const { preparePaidAssistedReview } = await import("@/lib/paid-assisted-review");
+          if (await preparePaidAssistedReview(prisma, user.id, reviewDeadline) === "prepared") stats.applicationsReviewDrafts++;
+        } catch { console.warn("[auto-apply-cron] review preparation unavailable"); }
+      }
     } catch (err) {
       console.error(`[auto-apply-cron] user ${user.id} errored`, err);
       stats.errors++;
@@ -598,6 +609,17 @@ async function processUser(
     };
   }
 
+  // Classify only candidates that pass the cheap matching gates; memoize
+  // across both company-diversity passes so rejected forms don't exhaust the
+  // per-user provider probe budget or inflate skip counters.
+  const recruiteePrechecks = new Map<string, boolean>();
+  const precheckRecruitee = async (job: RecruiteeProbeJob) => {
+    const cached = recruiteePrechecks.get(job.id);
+    if (cached !== undefined) return cached;
+    const ok = await ensureRecruiteeSendableForAutoApply(job, formBudget, stats);
+    recruiteePrechecks.set(job.id, ok);
+    return ok;
+  };
   const provenByJob = new Map<string, boolean>();
   const admitProven = async (job: {
     id: string;
@@ -1071,7 +1093,6 @@ async function processUser(
   for (const job of jobs) {
     if (!providerOfferAllowed(job.url) || !catalogueJobVisible(job)) continue;
     if (isAshbyExcludedFromAutoApply(job)) continue;
-    if (!(await ensureRecruiteeSendableForAutoApply(job, formBudget, stats))) continue;
     if (enqueued >= remainingToday) break;
     const cKey = (job.company ?? "").toLowerCase();
     if (cKey && usedThisRun.has(cKey)) continue; // pass 1: skip duplicates
@@ -1120,6 +1141,8 @@ async function processUser(
       if (paidThresholdRejects) countPaidThresholdReject(paidThresholdRejects, score, prefs.matchMin);
       continue;
     }
+
+    if (!(await precheckRecruitee(job))) continue;
 
     // Trova la sessione (round) a cui appartiene questo job. Se è
     // partito da un round attivo (sessionByRole popolato), usa quello.
@@ -1208,9 +1231,8 @@ async function processUser(
   // pool), allenta il vincolo e ammetti ripetizioni.
   if (enqueued < remainingToday) {
     for (const job of jobs) {
-    if (!providerOfferAllowed(job.url) || !catalogueJobVisible(job)) continue;
+      if (!providerOfferAllowed(job.url) || !catalogueJobVisible(job)) continue;
       if (isAshbyExcludedFromAutoApply(job)) continue;
-      if (!(await ensureRecruiteeSendableForAutoApply(job, formBudget, stats))) continue;
       if (enqueued >= remainingToday) break;
       if (autoApplyPreferenceMismatch(job, prefs, locationPrefs)) continue;
       // Salta job già processati nel pass 1 (rate-limited per company)
@@ -1226,6 +1248,8 @@ async function processUser(
       const score = scoreOf(job);
       if (score === null) continue;
       if (prefs.matchMin > 0 && score < prefs.matchMin) continue;
+
+      if (!(await precheckRecruitee(job))) continue;
 
       // Salta se già candidato a questo job (pass 1)
       const exists = await prisma.application.findFirst({

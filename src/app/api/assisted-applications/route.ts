@@ -1,3 +1,4 @@
+import { assistedReviewEnabled } from "@/lib/assisted-review-feature";
 import {NextRequest,NextResponse} from 'next/server';
 import {prisma} from '@/lib/db';
 import {workspaceOwner,workspaceReadOwner,workspaceError,WorkspaceError} from '@/lib/workspace-mutation';
@@ -9,11 +10,11 @@ import {readUserFile} from '@/lib/storage';
 import {providerApplicationAllowed} from '@/lib/application-provider-policy';
 import {applicationsPaused} from '@/lib/application-pause';
 import {dailyApplicationLimit,effectiveTier,getLimits} from '@/lib/billing';
-import {countDailyCapUsage} from '@/lib/daily-application-cap';
+import {countDailyCapUsage,monthlyQuotaUsageWhere} from '@/lib/daily-application-cap';
 import {monthlyQuotaSince} from '@/lib/admin-user-actions';
 import {reserveSubmissionBudget,submissionSubjectKey} from '@/lib/application-submission-budget';
 export const runtime='nodejs';
-function enabled(){if(process.env.ASSISTED_OPPORTUNITIES_REVIEW!=='true')throw new WorkspaceError('not_found',404);}
+function enabled(){if(!assistedReviewEnabled())throw new WorkspaceError('not_found',404);}
 async function ownerContext(id:string){
  const u=await prisma.user.findUnique({where:{id},include:{preferences:true}});const p=u?.preferences;
  if(!u||u.suspendedAt||!u.privacyConsentAt||!u.emailVerified||!p||!['auto','hybrid','manual'].includes(p.autoApplyMode)||u.subscriptionStatus==='paused'||u.pausedUntil&&u.pausedUntil>new Date()||isApplicationAccessPaused(u)||!hasPaidOrTrialApplicationAccess(u)&&!usesFreeWeeklyQuota(u))throw new WorkspaceError('account_action_required',403);
@@ -22,10 +23,12 @@ async function ownerContext(id:string){
 function safe(error:unknown){if(error instanceof WorkspaceError)return workspaceError(error);const code=error instanceof Error?error.message:'';return workspaceError(new WorkspaceError(['offer_unavailable','form_unknown','form_too_large','invalid_destination','form_changed','review_changed','answers_incomplete','invalid_answers','invalid_option','already_handed_off','handoff_required','outcome_unconfirmed'].includes(code)?code:'service_unavailable',409));}
 function view(app:{id:string;suggestionsJson:string|null;status:string},packet:AssistedPacket){return {id:app.id,packet,reviewDigest:digest(packet),status:app.status,verifiedAcceptance:false};}
 export async function GET(req:NextRequest){try{enabled();const owner=await workspaceReadOwner();await ownerContext(owner);const id=req.nextUrl.searchParams.get('id');const jobId=req.nextUrl.searchParams.get('jobId');
- if(!id){if(!jobId)throw new WorkspaceError('missing_job');const job=await prisma.job.findUnique({where:{id:jobId}});if(!job)throw new WorkspaceError('not_found',404);const {u,p}=await ownerContext(owner);if(!assistedOpportunity(job,{...p,roles:parsePreferenceList(p.rolesJson)??[],locations:parsePreferenceList(p.locationsJson)??[],seniority:u.seniority,avoidCompanies:u.avoidCompanies}))throw new WorkspaceError('job_not_eligible',409);
- const existing=await prisma.application.findFirst({where:{userId:owner,jobId},orderBy:{createdAt:'desc'},select:{id:true,status:true,suggestionsJson:true}});
+ if(!id){if(!jobId)throw new WorkspaceError('missing_job');const job=await prisma.job.findUnique({where:{id:jobId}});if(!job)throw new WorkspaceError('not_found',404);const {u,p}=await ownerContext(owner);
+ const existing=await prisma.application.findFirst({where:{userId:owner,jobId},orderBy:{createdAt:'desc'},select:{id:true,status:true,suggestionsJson:true,portal:true}});
+ // A previously saved review stays readable/cancellable even if the listing ages out. Approval still rechecks eligibility and the live form.
+ if(existing?.portal!=='assisted_recruitee'&&!assistedOpportunity(job,{...p,roles:parsePreferenceList(p.rolesJson)??[],locations:parsePreferenceList(p.locationsJson)??[],seniority:u.seniority,avoidCompanies:u.avoidCompanies}))throw new WorkspaceError('job_not_eligible',409);
  const cvs=await prisma.cVDocument.findMany({where:{userId:owner},select:{id:true,originalFilename:true},orderBy:{createdAt:'desc'}});
- return NextResponse.json({job:{id:job.id,title:job.title,company:job.company},cvs,existing:existing?.suggestionsJson?.includes('"kind":"assisted"')?view(existing,parsePacket(existing.suggestionsJson)):existing?{blocked:true}:null},{headers:{'Cache-Control':'no-store'}});}
+ return NextResponse.json({job:{id:job.id,title:job.title,company:job.company},cvs,existing:existing?.portal==='assisted_recruitee'?view(existing,parsePacket(existing.suggestionsJson)):existing?{blocked:true}:null},{headers:{'Cache-Control':'no-store'}});}
  const app=await prisma.application.findFirst({where:{id,userId:owner}});if(!app)throw new WorkspaceError('not_found',404);const packet=parsePacket(app.suggestionsJson);const kind=req.nextUrl.searchParams.get('download');
  if(kind==='cv'){const cv=await prisma.cVDocument.findFirst({where:{id:packet.cvId,userId:owner}});if(!cv)throw new WorkspaceError('document_unavailable',409);const bytes=await readUserFile(cv.storagePath);return new NextResponse(new Uint8Array(bytes),{headers:{'Content-Type':'application/octet-stream','Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(cv.originalFilename)}`,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});}
  if(kind==='cover'){if(!packet.cover)throw new WorkspaceError('document_unavailable',409);return new NextResponse(packet.cover,{headers:{'Content-Type':'text/plain; charset=utf-8','Content-Disposition':'attachment; filename="cover-letter.txt"','Cache-Control':'no-store'}});}
@@ -67,7 +70,7 @@ export async function POST(req:NextRequest){try{enabled();const owner=await work
   if(!currentJob||!assistedOpportunity(currentJob,{...currentPreferences,roles:parsePreferenceList(currentPreferences.rolesJson)??[],locations:parsePreferenceList(currentPreferences.locationsJson)??[],seniority:currentUser.seniority,avoidCompanies:currentUser.avoidCompanies}))throw new WorkspaceError('job_not_eligible',409);
   if(!await tx.cVDocument.findFirst({where:{id:packet.cvId,userId:owner},select:{id:true}}))throw new WorkspaceError('document_unavailable',409);
   if(await countDailyCapUsage(tx,owner)>=dailyApplicationLimit(currentUser,currentUser.preferences?.dailyCap))throw new WorkspaceError('daily_cap',409);
-  const monthly=await tx.application.count({where:{userId:owner,id:{not:app.id},createdAt:{gte:monthlyQuotaSince(currentUser.quotaResetAt)},status:{notIn:['failed','diagnostic','assisted_cancelled']}}});
+  const monthly=await tx.application.count({where:{...monthlyQuotaUsageWhere(owner,monthlyQuotaSince(currentUser.quotaResetAt)),id:{not:app.id}}});
   if(monthly>=getLimits(effectiveTier(currentUser)).monthlyApplications)throw new WorkspaceError('monthly_quota',409);
   const budget=await reserveSubmissionBudget(tx,{applicationId:app.id,subjectKey:submissionSubjectKey(owner,app.jobId),attemptStartedAt:new Date(next.approvedAt!),channel:'portal_recruitee'},'begin');if(budget)throw new WorkspaceError(budget,409);
  }

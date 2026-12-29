@@ -9,6 +9,8 @@ import { appActivationRedirect, ACTIVATION_GATE_SINCE } from "../src/lib/onboard
 // onboarding) but still face the pre-existing trial/payment gates. This guards
 // that funnel ordering, the grandfathering cutoff, and the admin bypass.
 
+// Test the intended active-trial scenario at the rollout date, not weeks later.
+Date.now = () => ACTIVATION_GATE_SINCE.getTime() + 2 * 86_400_000;
 const newAccount = new Date(ACTIVATION_GATE_SINCE.getTime() + 86_400_000); // created after launch
 const oldAccount = new Date(ACTIVATION_GATE_SINCE.getTime() - 86_400_000); // pre-launch → grandfathered
 const future = new Date(Date.now() + 5 * 86_400_000);                      // 5 days out → trial active

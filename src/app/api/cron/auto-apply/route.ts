@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
       stats.accepted = drain.accepted;
       stats.failed = drain.failed + stats.errors;
       stats.blockedByReason = { ...stats.blockedByReason, ...drain.blockedByReason };
-      stats.awaitingAction = drain.awaitingAction + stats.applicationsHandedOff + stats.applicationsAwaitingConsent;
+      stats.awaitingAction = drain.awaitingAction + stats.applicationsHandedOff + stats.applicationsAwaitingConsent + stats.applicationsReviewDrafts;
       stats.deployedVersion = drain.deployedVersion;
     }
     const ms = Date.now() - t0;
