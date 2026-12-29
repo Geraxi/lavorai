@@ -27,7 +27,7 @@ const enabled=()=>assistedReviewEnabled()&&reviewedRecruiteeSubmitEnabled()&&!ap
 
 async function validateCurrent(tx:Prisma.TransactionClient,owner:string,row:Row,packet:AssistedPacket,alreadyReserved=false){
   if(!enabled()||!providerApplicationAllowed(row)||rolloutApplicationIneligibility({...row,consentGrantedAt:packet.approvedAt?new Date(packet.approvedAt):null}))throw Error('direct_review_unavailable');
-  const u=await tx.user.findUnique({where:{id:owner},include:{preferences:true,applicationSessions:{select:{title:true,label:true,status:true,completedAt:true,sentCount:true,targetCount:true}}}});
+  const u=await tx.user.findUnique({where:{id:owner},omit:{productTourSeenAt:true},include:{preferences:true,applicationSessions:{select:{title:true,label:true,status:true,completedAt:true,sentCount:true,targetCount:true}}}});
   const p=u?.preferences;
   if(!u||!p||u.suspendedAt||!u.emailVerified||!u.privacyConsentAt||!hasPaidOrTrialApplicationAccess(u)||u.subscriptionStatus==='paused'||u.pausedUntil&&u.pausedUntil>new Date()||!['auto','hybrid','manual'].includes(p.autoApplyMode)||u.email!==packet.reviewedSend?.email)throw Error('account_action_required');
   const job=await tx.job.findUnique({where:{id:row.jobId}});
