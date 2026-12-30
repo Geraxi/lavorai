@@ -13,73 +13,134 @@ import { abortIfFieldsWrong, inspectLivePage } from "./page-guards";
  * Campi: firstName, lastName, email, phone, resume upload, GDPR consent.
  */
 
-const HOSTS = [
-  /(^|\.)smartrecruiters\.com$/i,
-  /(^|\.)jobs\.smartrecruiters\.com$/i,
-  /(^|\.)careers\.smartrecruiters\.com$/i,
-];
+function trustedUrl(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.port || !/(^|\.)smartrecruiters\.com$/i.test(url.hostname)) return null;
+    return url;
+  } catch { return null; }
+}
+
+function oneClickCompany(url: URL): string | null {
+  const match = url.pathname.match(/^\/oneclick-ui\/company\/([^/]+)\/publication\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i);
+  return match?.[1]?.toLowerCase() ?? null;
+}
+
+function sameListing(target: URL, actual: URL): boolean {
+  const [, company, id] = target.pathname.split("/");
+  const [, actualCompany, actualId] = actual.pathname.split("/");
+  if (!company || !id || company.toLowerCase() !== actualCompany?.toLowerCase() || !actualId) return false;
+  if (id === actualId) return true;
+  // Public SmartRecruiters listings may append the human-readable slug to the
+  // same numeric ID. Never accept a redirect to a different posting.
+  const key = (part: string) => part.match(/^(\d+)(?:-|$)/)?.[1];
+  return !!key(id) && key(id) === key(actualId);
+}
+
+const LEGACY_FIRST = 'input[name="firstName"], input[id*="firstName" i], input[placeholder*="First name" i], input[name="lastName"]';
+const ONE_CLICK_FIRST = 'input#first-name-input';
+const ONE_CLICK_LAST = 'input#last-name-input';
+const ONE_CLICK_EMAIL = 'input#email-input, input#confirm-email-input';
+
+// The current OneClick flow has a Next step and different shadow DOM controls,
+// including a profile-photo upload, a second email and a country-coded phone.
+// Opening its official public link is safe; uploading or advancing it is not
+// supported yet. Use the existing manual queue, with no candidate transmission.
+function oneClickHandoff(visible: boolean): ApplyOutcome {
+  return {
+    ok: false, status: "missing_field", refusedBeforeSubmit: true,
+    error: visible
+      ? "Il sistema di candidatura ufficiale SmartRecruiters richiede più passaggi. Completa il modulo del datore di lavoro con i documenti preparati. Nessun dato del candidato trasmesso e nessuna candidatura inviata."
+      : "Il sistema di candidatura ufficiale SmartRecruiters richiede un controllo manuale. Nessun dato del candidato trasmesso e nessuna candidatura inviata.",
+  };
+}
+
+function unsafeDestination(): ApplyOutcome {
+  return { ok: false, status: "not_eligible", refusedBeforeSubmit: true,
+    error: "Destinazione SmartRecruiters non verificabile. Nessun dato del candidato trasmesso e nessuna candidatura inviata." };
+}
 
 export const smartrecruitersAdapter: PortalAdapter = {
   id: "smartrecruiters",
   label: "SmartRecruiters",
   matches(url: string): boolean {
-    try {
-      const u = new URL(url);
-      return HOSTS.some((re) => re.test(u.hostname));
-    } catch {
-      return false;
-    }
+    return !!trustedUrl(url);
   },
   async apply(page, input: ApplyInput): Promise<ApplyOutcome> {
-    const base = input.jobUrl.replace(/\/$/, "").replace(/\/apply$/, "");
-    const candidates = [`${base}/apply`, base];
+    const target = trustedUrl(input.jobUrl);
+    if (!target) return unsafeDestination();
+    const company = target.pathname.split("/")[1]?.toLowerCase();
+    if (oneClickCompany(target)) return oneClickHandoff(false);
+    if (!company) return unsafeDestination();
+    target.pathname = target.pathname.replace(/\/$/, "").replace(/\/apply$/i, "");
+    target.hash = "";
+    const derived = new URL(target);
+    derived.pathname += "/apply";
+    // Open the real listing first; its visible CTA binds the UUID public form
+    // to the posting. /apply is only a fallback for older forms.
+    const candidates = [target.toString(), derived.toString()];
 
     let formFound = false;
     let lastTriedUrl = "";
     for (const tryUrl of candidates) {
       lastTriedUrl = tryUrl;
       try {
-        await page.goto(tryUrl, {
-          waitUntil: "domcontentloaded",
-          timeout: 45_000,
-        });
-      } catch {
-        continue;
+        await page.goto(tryUrl, { waitUntil: "domcontentloaded", timeout: 45_000 });
+      } catch { continue; }
+      const landed = trustedUrl(page.url());
+      if (!landed) return unsafeDestination();
+      if (oneClickCompany(landed)) {
+        if (oneClickCompany(landed) !== company) return unsafeDestination();
+        return oneClickHandoff(false); // not linked from the observed listing
       }
+      if (!sameListing(target, landed)) return unsafeDestination();
+      const stopped = await inspectLivePage(page);
+      if (stopped) return stopped;
 
-      const finalHost = (() => {
-        try {
-          return new URL(page.url()).hostname.toLowerCase();
-        } catch {
-          return "";
+      const official = page.locator('a#st-apply:visible, a[href*="/oneclick-ui/company/"]:visible').first();
+      if (await official.count()) {
+        const href = await official.getAttribute("href");
+        let destination: URL | null = null;
+        try { destination = href ? trustedUrl(new URL(href, landed).toString()) : null; } catch { /* invalid link */ }
+        if (!destination) return unsafeDestination();
+        const formCompany = oneClickCompany(destination);
+        if (formCompany) {
+          if (formCompany !== company || landed.hostname !== destination.hostname) return unsafeDestination();
+          try {
+            await page.goto(destination.toString(), { waitUntil: "domcontentloaded", timeout: 15_000 });
+          } catch { return oneClickHandoff(false); }
+          const actual = trustedUrl(page.url());
+          if (!actual || actual.origin !== destination.origin || actual.pathname !== destination.pathname) return unsafeDestination();
+          try {
+            await page.locator(ONE_CLICK_FIRST).first().waitFor({ state: "visible", timeout: 8_000 });
+            const visible = await page.locator(ONE_CLICK_LAST).first().isVisible() && await page.locator(ONE_CLICK_EMAIL).count() >= 2;
+            return oneClickHandoff(visible);
+          } catch { return oneClickHandoff(false); }
         }
-      })();
-      if (!finalHost.includes("smartrecruiters.com")) continue;
-
-      // Job page → click "I'm interested" / "Apply Now" per aprire il form
-      const interestedBtn = page.locator(
-        'button:has-text("I\'m interested"), a:has-text("I\'m interested"), button:has-text("Apply"), a:has-text("Apply Now"), button:has-text("Mi interessa")',
-      );
-      if ((await interestedBtn.count()) > 0) {
-        await interestedBtn
-          .first()
-          .click({ timeout: 2_000 })
-          .catch(() => void 0);
-        await page.waitForTimeout(800);
       }
 
+      // Legacy form. Never click a CTA after form fields are already visible,
+      // and recheck the destination after navigation before touching data.
+      if (!await page.locator(LEGACY_FIRST).first().isVisible().catch(() => false)) {
+        const interestedBtn = page.locator(
+          'button:has-text("I\'m interested"), a:has-text("I\'m interested"), button:has-text("Apply"), a:has-text("Apply Now"), button:has-text("Mi interessa")',
+        );
+        if ((await interestedBtn.count()) > 0) {
+          await interestedBtn.first().click({ timeout: 2_000 }).catch(() => void 0);
+          await page.waitForTimeout(800);
+        }
+      }
+      const resolved = trustedUrl(page.url());
+      if (!resolved) return unsafeDestination();
+      if (oneClickCompany(resolved)) return oneClickCompany(resolved) === company ? oneClickHandoff(false) : unsafeDestination();
+      if (!sameListing(target, resolved)) return unsafeDestination();
       try {
-        await page
-          .locator(
-            'input[name="firstName"], input[id*="firstName" i], input[placeholder*="First name" i], input[name="lastName"]',
-          )
-          .first()
-          .waitFor({ timeout: 8_000 });
+        await page.locator(LEGACY_FIRST).first().waitFor({ timeout: 8_000 });
+        const ready = trustedUrl(page.url());
+        if (!ready || !sameListing(target, ready)) return unsafeDestination();
         formFound = true;
         break;
-      } catch {
-        // niente
-      }
+      } catch { /* no legacy fields */ }
     }
 
     if (!formFound) {
