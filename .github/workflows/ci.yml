@@ -41,6 +41,7 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:candidate-autofill
+          node --import tsx scripts/test-smartrecruiters-oneclick-browser.ts
 
       - name: Install isolated local observer SDK
         run: npm ci --prefix tools/stagehand-observer --ignore-scripts --no-audit --no-fund
